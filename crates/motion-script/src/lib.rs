@@ -6,9 +6,11 @@ mod camera_presets;
 pub mod compiler;
 mod continuity;
 pub mod event_log;
+mod foot_lock;
 pub mod format;
 mod holds;
 pub mod intent;
+mod motion_catalog;
 mod principles;
 mod prop_cues;
 mod rules;
@@ -33,8 +35,12 @@ pub use continuity::{
     AXIS_NEUTRAL_TOLERANCE, CUT_ON_ACTION_WINDOW, JUMP_CUT_MAX_SHIFT, JUMP_CUT_MAX_ZOOM_RATIO,
 };
 pub use event_log::{EventLog, EventLogError, EventSource, ExternalEvent, LoggedEvent};
+pub use foot_lock::{set_foot_lock, FOOT_LOCK_GAITS, FOOT_LOCK_JOINTS};
 pub use holds::{held_rig, HeldProp, HoldsError};
 pub use motion_animation::{ClipWeights, HUMANOID_BONES};
+pub use motion_catalog::{
+    check_named_motion, named_motion, MotionKind, NamedMotion, NAMED_MOTIONS,
+};
 pub use principles::{
     anticipation_fits, character_principles, gesture_principles, timed_gesture_principles,
     PrinciplesSpec,
@@ -259,6 +265,10 @@ pub struct Composition {
     /// Timed hand-offs, set-downs and state changes of held props.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub props: Vec<PropCue>,
+    /// Actors whose `walk` and `stroll` moves plant each foot on the floor
+    /// instead of sliding it (see `foot_lock`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub foot_lock: Vec<String>,
 }
 /// Maximum gaze keys per actor and scene.
 pub const MAX_GAZE_KEYS: usize = 256;
@@ -387,6 +397,7 @@ impl Default for Composition {
             timing: Timing::default(),
             anchors: BTreeMap::new(),
             props: Vec::new(),
+            foot_lock: Vec::new(),
         }
     }
 }
@@ -1678,6 +1689,7 @@ pub fn remove_character(source: &str, id: &str) -> Result<String, Error> {
             scene.composition.clip_weight_tracks.remove(id);
             scene.composition.screens.retain(|cue| cue.actor != id);
             scene.composition.props.retain(|cue| cue.actor != id);
+            scene.composition.foot_lock.retain(|actor| actor != id);
             scene
                 .composition
                 .clip_instances
@@ -2212,6 +2224,7 @@ impl Script {
                 }
             }
             self.validate_screens(s)?;
+            self.validate_foot_lock(s)?;
             self.resolve_prop_cues(s)?;
             if s.composition.audio_cues.len() > MAX_AUDIO_CUES {
                 return Err(fail(format!(
@@ -2486,7 +2499,7 @@ fn gesture_joint(gesture: motion_animation::Gesture) -> &'static str {
         Gesture::Wave | Gesture::Point | Gesture::Facepalm | Gesture::ThumbsUp | Gesture::Think => {
             "upper_arm_r"
         }
-        Gesture::Nod | Gesture::ShakeHead | Gesture::Bow => "head",
+        Gesture::Nod | Gesture::ShakeHead | Gesture::Bow | Gesture::Laugh => "head",
         Gesture::Stumble => "torso",
         Gesture::Shrug | Gesture::ArmsCrossed | Gesture::Clap => "upper_arm_l",
         Gesture::Jump => "root",
