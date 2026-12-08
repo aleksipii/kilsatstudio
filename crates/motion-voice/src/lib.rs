@@ -176,6 +176,7 @@ mod tests {
     }
 }
 
+pub mod mix;
 pub mod timeline;
 
 pub mod cues;

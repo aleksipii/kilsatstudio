@@ -441,14 +441,14 @@ fn validate_mode(
         || m.schema_version != 1
         || m.scene_id != scene.id
         || m.sample_rate != SAMPLE_RATE
-        || m.channels != 1
+        || !(1..=2).contains(&m.channels)
         || m.total_frames != expected_samples
         || rendered.audio.sample_rate != SAMPLE_RATE
-        || rendered.audio.channels != 1
+        || rendered.audio.channels != m.channels
         || rendered.audio.frames() as u64 != expected_samples
     {
         return Err(invalid(
-            "scene identity, duration, schema or 24 kHz mono audio mismatch",
+            "scene identity, duration, schema or 24 kHz mono or stereo audio mismatch",
         ));
     }
     rendered

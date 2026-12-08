@@ -59,3 +59,23 @@ They persist per scene/actor and participate in shared preview/export and Undo.
 This is a skeletal foundation, not a complete character animation milestone.
 There are no external character assets, copied character systems or added model
 requirements.
+
+## Named motion library and foot lock
+
+`motion_script::NAMED_MOTIONS` names the ready-made actions: point, shrug, wave,
+nod, laugh (gestures), walk and run (gaits) and sit (body pose).
+`check_named_motion` reports which joints a custom rig is missing.
+
+A scene can plant the feet of listed actors during `walk` and `stroll` moves:
+
+```yaml
+composition:
+  foot_lock: [SANNA]
+```
+
+The supporting foot stays within one scene pixel. The steps follow the distance
+travelled (`pace` does not change them). Custom rigs need `root` and
+`thigh → shin → foot` chains for `_l` and `_r`; the built-in figure also works.
+A locked move must be straight and level, without actor keyframes, a turn or
+sitting in the middle, or a `jump`/`stumble`; a turn at its start is immediate.
+In the desktop palette this is the block "Kävely, jalka lukittu".

@@ -4,6 +4,7 @@ mod alignment_worker;
 mod art_editor;
 mod art_resources;
 mod asset_worker;
+mod audio_mix_editor;
 mod bone_editor;
 mod brand;
 mod bundled_speech;
@@ -1103,7 +1104,15 @@ impl Studio {
                     .map_err(|e| e.to_string())
             }
             _ => motion_blocks::events(script, scene_index, actor, time, block)
-                .and_then(|events| motion_blocks::insert(&self.source, scene_index, first, events)),
+                .and_then(|events| motion_blocks::insert(&self.source, scene_index, first, events))
+                .and_then(|(source, inserted)| {
+                    if *block != motion_blocks::Block::LockedWalk {
+                        return Ok((source, inserted));
+                    }
+                    motion_script::set_foot_lock(&source, scene_index, actor)
+                        .map(|source| (source, inserted))
+                        .map_err(|e| e.to_string())
+                }),
         };
         match result {
             Ok((source, _)) if source.len() > MAX_SOURCE_BYTES => {
@@ -6753,8 +6762,8 @@ fn timeline_event_at(position: egui::Pos2, boxes: &[(usize, egui::Rect)]) -> Opt
 /// A draggable palette block. Disabled blocks still show what is available.
 fn block_chip(ui: &mut egui::Ui, block: motion_blocks::Block, enabled: bool) -> egui::Response {
     let color = match block {
-        motion_blocks::Block::Gait(_) => MOVE,
-        motion_blocks::Block::Gesture(_) => GESTURE,
+        motion_blocks::Block::Gait(_) | motion_blocks::Block::LockedWalk => MOVE,
+        motion_blocks::Block::Gesture(_) | motion_blocks::Block::Pose(_) => GESTURE,
         motion_blocks::Block::Face(_) => FACE,
         motion_blocks::Block::Clip(_) => ACCENT,
     };
@@ -7035,6 +7044,7 @@ fn waveform(ui: &mut egui::Ui, peaks: &[WaveformPeak], position: f64) {
             egui::Stroke::new(2.0_f32, egui::Color32::YELLOW),
         );
     }
+    audio_mix_editor::peak_label(ui, peaks);
 }
 fn mouth_preview(ui: &mut egui::Ui, viseme: Viseme) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(170.0, 100.0), egui::Sense::hover());
@@ -8825,6 +8835,10 @@ mod bone_and_compositor_tests {
             gain: 1.0,
             trim_start: 0.0,
             duration: None,
+            track: Default::default(),
+            pan: 0.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
         });
         studio.cue_draft = Some((studio.source.clone(), cues));
         studio.apply_cue_draft();
@@ -8860,6 +8874,10 @@ mod bone_and_compositor_tests {
                 gain: 1.0,
                 trim_start: 0.0,
                 duration: None,
+                track: Default::default(),
+                pan: 0.0,
+                fade_in: 0.0,
+                fade_out: 0.0,
             });
             studio.cue_draft = Some((studio.source.clone(), cues));
             match context {

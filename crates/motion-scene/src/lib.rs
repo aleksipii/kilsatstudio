@@ -13,6 +13,7 @@ mod sequence;
 pub use sequence::{SceneContribution, SceneSpan, SequenceTimeline};
 pub mod time;
 pub use time::SEQUENCE_SAMPLE_RATE;
+mod foot_lock;
 mod hands;
 mod props;
 mod taps;
@@ -1139,8 +1140,8 @@ fn evaluate_validated(
                     | Event::Pose { .. } => {}
                 }
             }
-            let (view, mirror) = facing_at(&events, id, time_seconds, timing.turn);
-            pose.view = if reversed { turned_around(view) } else { view };
+            let (mut view, mut mirror) = facing_at(&events, id, time_seconds, timing.turn);
+            let mut locked_walk = None;
             if let Some(track) = prepared.moves[scene_index].get(id) {
                 // Each move starts where the previous one ended (resolved once);
                 // the actor walks only while the active move is still changing.
@@ -1179,6 +1180,15 @@ fn evaluate_validated(
                             *seconds *= pace;
                         }
                     }
+                    if scene.composition.foot_lock.contains(id)
+                        && motion_script::FOOT_LOCK_GAITS.contains(&gait.name())
+                    {
+                        // A turn would squash the planted feet sideways, so a
+                        // locked walk faces its direction at once.
+                        (view, mirror) =
+                            facing_at(&events, id, span.at, motion_script::timing::Turn::Snap);
+                        locked_walk = Some(foot_lock::Walk::new(span, time_seconds, mirror));
+                    }
                     let dx = span.to.x - span.from.x;
                     world_travel = if dx > 0.0 {
                         1.0
@@ -1189,6 +1199,7 @@ fn evaluate_validated(
                     };
                 }
             }
+            pose.view = if reversed { turned_around(view) } else { view };
             // Gait cycles are authored travelling toward local +x.
             let travel = world_travel * mirror.signum();
             let emotion_changes: Vec<_> = emotion_changes
@@ -1202,6 +1213,11 @@ fn evaluate_validated(
                 .and_then(|p| p.get(id.as_str()));
             let mut prop_hands = None;
             let weights = scene.composition.sample_clip_weights(id, time_seconds);
+            // The upper body swings in step with the planted feet.
+            if let Some(walk) = &locked_walk {
+                let rig = prepared.rig_at(script, &events, id, time_seconds);
+                walk_seconds = Some(walk.gait_seconds(gait, rig.map(|(rig, _)| rig)));
+            }
             pose.wave *= weights.gesture;
             pose.skeleton = motion_animation::evaluate_humanoid_with_weights_and_offsets(
                 &HumanoidState {
@@ -1215,6 +1231,9 @@ fn evaluate_validated(
                 &offsets,
                 weights,
             )?;
+            if let Some(walk) = &locked_walk {
+                walk.plant_skeleton(&mut pose.skeleton);
+            }
             if let Some((rig, _)) = prepared.rig_at(script, &events, id, time_seconds) {
                 // Validation already accepted the profile.
                 let acting = motion_script::character_acting(
@@ -1320,6 +1339,12 @@ fn evaluate_validated(
                         pose.view == FaceView::Side,
                     );
                     add_rig_motion(rig, &mut offsets, &motion);
+                }
+                // Planted feet override the leg layers above.
+                if let Some(walk) = &locked_walk {
+                    walk.plant_rig(rig, &mut offsets).map_err(|reason| {
+                        Error::InvalidAnimation(format!("foot_lock for {id}: {reason}"))
+                    })?;
                 }
                 // Screen taps: the free hand presses the glass, last so it
                 // reaches the screen wherever the pose above put it.

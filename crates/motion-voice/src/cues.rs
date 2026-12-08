@@ -3,7 +3,7 @@
 //! together with dialogue, so preview and export share one clock and one mixer.
 use crate::export::SAMPLE_RATE;
 use motion_audio::{AudioBuffer, MixClip};
-use motion_script::{AudioCue, Scene};
+use motion_script::{AudioCue, AudioTrack, Scene};
 use motion_tts::{CancellationToken, SpeechError};
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::Arc};
@@ -20,6 +20,10 @@ pub struct CueClip {
     /// Effective playback length after source and scene-end truncation.
     pub duration_frames: u64,
     pub gain: f32,
+    pub track: AudioTrack,
+    pub pan: f32,
+    pub fade_in_frames: u64,
+    pub fade_out_frames: u64,
     pub audio: AudioBuffer,
     /// Process-budget bytes for `audio`, held while any clone of this clip lives.
     pub reservation: Option<Arc<motion_jobs::Reservation>>,
@@ -43,6 +47,17 @@ pub struct CueManifest {
     pub duration_frames: u64,
     pub trim_start_frame: u64,
     pub gain: f32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub track: AudioTrack,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub pan: f32,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fade_in_frames: u64,
+    #[serde(default, skip_serializing_if = "is_default")]
+    pub fade_out_frames: u64,
+}
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 fn frames(seconds: f64) -> u64 {
@@ -68,6 +83,12 @@ pub fn build_clip(
     {
         return Err(fail("invalid time or gain"));
     }
+    if !(-1.0..=1.0).contains(&cue.pan)
+        || !(cue.fade_in.is_finite() && cue.fade_in >= 0.0)
+        || !(cue.fade_out.is_finite() && cue.fade_out >= 0.0)
+    {
+        return Err(fail("invalid pan or fade"));
+    }
     let start = frames(cue.at);
     if start >= scene_frames {
         return Err(fail("starts at or after the scene end"));
@@ -89,6 +110,10 @@ pub fn build_clip(
         trim_start_frame: trim,
         duration_frames: length,
         gain: cue.gain as f32,
+        track: cue.track,
+        pan: cue.pan as f32,
+        fade_in_frames: frames(cue.fade_in),
+        fade_out_frames: frames(cue.fade_out),
         audio,
         reservation: None,
     })
@@ -182,6 +207,10 @@ pub fn manifest(clips: &[CueClip]) -> Vec<CueManifest> {
             duration_frames: c.duration_frames,
             trim_start_frame: c.trim_start_frame,
             gain: c.gain,
+            track: c.track,
+            pan: c.pan,
+            fade_in_frames: c.fade_in_frames,
+            fade_out_frames: c.fade_out_frames,
         })
         .collect()
 }
