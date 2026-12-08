@@ -154,9 +154,8 @@ impl Document {
         )
         .map_err(|e| audio_error(e, root, "Kohtauksen ääntä ei toisteta."))?;
         let audio = prepared.rendered.audio;
-        if audio.sample_rate != SAMPLE_RATE || audio.channels != 1 {
-            return Err("Kohtauksen ääni ei ole 24 kHz:n monoääntä.".into());
-        }
+        let samples = mono(audio.sample_rate, audio.channels, audio.samples)
+            .ok_or("Kohtauksen ääni ei ole 24 kHz:n ääntä.")?;
         let preview = ScenePreview::new(
             self.script.clone(),
             scene,
@@ -168,7 +167,7 @@ impl Document {
             .lock()
             .map_err(|_| "Esikatselu on lukossa.")?
             .insert(scene, Arc::new(preview));
-        Ok(Some(audio.samples))
+        Ok(Some(samples))
     }
 
     /// Frame that shows `sample` on the shared clock.
@@ -304,6 +303,23 @@ impl Document {
     }
 }
 
+/// The iPad plays and exports mono: a panned (stereo) mix is folded down as the
+/// channel average, identically for playback and export.
+fn mono(sample_rate: u32, channels: u16, samples: Vec<f32>) -> Option<Vec<f32>> {
+    match (sample_rate, channels) {
+        (SAMPLE_RATE, 1) => Some(samples),
+        (SAMPLE_RATE, 2) => Some(
+            samples
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[left, right]| (left + right) * 0.5)
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
 /// A prepared movie export: full-size frames and the mix, from `Document::export`.
 pub struct Export {
     frames: ExportFrames,
@@ -338,10 +354,8 @@ impl Export {
             .frames
             .mix_audio(&self.cancel)
             .map_err(|e| self.failure(e))?;
-        if audio.sample_rate != SAMPLE_RATE || audio.channels != 1 {
-            return Err("Viennin ääni ei ole 24 kHz:n monoääntä.".into());
-        }
-        Ok(audio.samples)
+        mono(audio.sample_rate, audio.channels, audio.samples)
+            .ok_or_else(|| "Viennin ääni ei ole 24 kHz:n ääntä.".into())
     }
     /// Stop rendering and mixing from any thread; later calls fail.
     pub fn cancel(&self) {

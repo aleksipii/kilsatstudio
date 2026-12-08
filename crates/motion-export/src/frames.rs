@@ -214,6 +214,21 @@ scenes:
     }
 
     #[test]
+    fn stereo_scenes_pass_preview_and_export_validation() {
+        let script = Arc::new(motion_script::parse(SOURCE).unwrap());
+        let mut rendered = silent(&script);
+        rendered[1].audio.channels = 2;
+        rendered[1].manifest.channels = 2;
+        rendered[1].audio.samples = [0.5, -0.5].repeat(12_000);
+        let cancel = CancellationToken::new();
+        let frames = ExportFrames::new(script.clone(), rendered.clone(), None, &cancel).unwrap();
+        let audio = frames.mix_audio(&cancel).unwrap();
+        assert_eq!((audio.channels, audio.frames()), (2, 36_000));
+        assert_eq!(audio.samples[48_000..48_002], [0.5, -0.5]);
+        SequencePreview::new(script, Arc::new(rendered), None, &cancel).unwrap();
+    }
+
+    #[test]
     fn single_scene_is_cut_from_the_sequence() {
         let script = motion_script::parse(SOURCE).unwrap();
         let rendered = silent(&script).remove(1);

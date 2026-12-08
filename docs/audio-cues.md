@@ -25,6 +25,42 @@ scenes:
 | `trim_start` | Source seconds skipped (rounded to samples), default 0 |
 | `duration` | Playback seconds; must end within the scene. Omitted plays the rest of the source |
 
+| `track` | `effects` (default) or `music` |
+| `pan` | `-1` left .. `1` right, default 0 |
+| `fade_in`, `fade_out` | Linear fade seconds, default 0, no longer than the cue |
+
+## Mixer
+
+Speech plays on the dialogue track; cues on the effects or music track.
+`composition.audio_mix` is optional:
+
+```yaml
+composition:
+  audio_mix:
+    dialogue: { gain: 1.0, pan: 0.0, mute: false, solo: false }
+    music: { gain: 0.8 }
+    ducking: { gain: 0.25, attack: 0.1, release: 0.4 }
+  audio_cues:
+    - { id: theme, asset: audio/theme.wav, at: 0, track: music, fade_in: 1, fade_out: 2 }
+```
+
+- Track gain (`0..4`) multiplies the clip gain; track pan adds to the cue pan and is
+  clamped to `-1..1`. While any track is soloed only soloed tracks play; mute wins.
+  Muting speech does not stop mouth animation.
+- Fades are measured on the played length (after trim and scene-end truncation).
+- Ducking lowers only the music track: it ramps down over `attack` so that the level is
+  reached where a line starts, and back over `release` after the line ends. It follows
+  dialogue placement, not speech level, so pauses inside a line stay ducked. If the
+  dialogue track is not audible nothing is ducked.
+- Pan uses a balance law (centre is unity on both sides). A scene is stereo only when an
+  audible source is panned; one stereo scene makes the whole sequence stereo, with mono
+  scenes centred. The iPad folds a stereo mix down to mono (channel average) for both
+  playback and export.
+- The desktop waveform views show the sample peak in dBFS and warn above 0 dBFS, where
+  PCM16 writing clips. This is not true-peak or loudness (LUFS) measurement.
+- With none of these settings the mix is bit-for-bit what it was before them.
+- Mixer settings are not part of `AudioTimeline` v1, which describes dialogue only.
+
 ## Diagnostics
 
 - Syntax: unknown fields or missing `id`/`asset`/`at` (`MotionScript syntax`).
@@ -64,7 +100,8 @@ egui draws plus Studio-level Apply/Undo/stale-context checks; no GUI was exercis
 
 ## Not covered
 
-No resampling or format conversion, MP3/AAC, per-cue fades or envelopes, looping,
+No resampling or format conversion, stereo source files, MP3/AAC, volume automation or
+fade curves other than linear, per-actor or per-line pan and fades, looping, a limiter,
 a cue waveform display or file picker, and no perceptual loudness
 management. Tests are headless sample-level checks (`crates/motion-voice/tests/cues.rs`);
 no audio device or GUI was exercised.

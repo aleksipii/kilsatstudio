@@ -1,5 +1,6 @@
 //! Strict MotionScript scene and dialogue schema.
 mod acting;
+mod audio_mix;
 pub mod auto_direction;
 mod camera_presets;
 pub mod compiler;
@@ -24,6 +25,9 @@ pub mod timing;
 pub use acting::{
     character_acting, validate_intensity, ActingProfile, ActingSpec, ACTING_PRESETS,
     DEFAULT_INTENSITY,
+};
+pub use audio_mix::{
+    apply_audio_mix, AudioMix, AudioTrack, Ducking, TrackSettings, MAX_DUCK_RAMP_SECONDS,
 };
 pub use camera_presets::{apply_camera_preset, camera_preset_keys, CameraPreset};
 pub use continuity::{
@@ -245,6 +249,9 @@ pub struct Composition {
     /// Non-speech audio placed on the scene's shared 24 kHz sample clock.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub audio_cues: Vec<AudioCue>,
+    /// Mixer settings for the dialogue, effects and music tracks.
+    #[serde(skip_serializing_if = "AudioMix::is_default")]
+    pub audio_mix: AudioMix,
     /// What actors' rig screen slots show over scene time.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub screens: Vec<ScreenCue>,
@@ -298,6 +305,21 @@ pub struct AudioCue {
     /// Playback length; omitted plays the remaining source, truncated at scene end.
     #[serde(default)]
     pub duration: Option<f64>,
+    /// Mixer track; omitted is the effects track.
+    #[serde(default, skip_serializing_if = "AudioTrack::is_effects")]
+    pub track: AudioTrack,
+    /// `-1` is left, `0` centre, `1` right.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pan: f64,
+    /// Linear fade from silence, in seconds from the cue start.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fade_in: f64,
+    /// Linear fade to silence, in seconds before the cue's played end.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub fade_out: f64,
+}
+fn is_zero(value: &f64) -> bool {
+    *value == 0.0
 }
 impl AudioCue {
     fn validate(&self, scene: &str, scene_duration: f64) -> Result<(), Error> {
@@ -337,6 +359,17 @@ impl AudioCue {
                 return Err(fail("duration must be positive and end within the scene"));
             }
         }
+        if !(-1.0..=1.0).contains(&self.pan) {
+            return Err(fail("pan must be finite within -1..1"));
+        }
+        let longest = self.duration.unwrap_or(scene_duration - self.at);
+        for fade in [self.fade_in, self.fade_out] {
+            if !(0.0..=longest).contains(&fade) {
+                return Err(fail(
+                    "fade_in and fade_out must be finite, non-negative and no longer than the cue",
+                ));
+            }
+        }
         Ok(())
     }
 }
@@ -359,6 +392,7 @@ impl Default for Composition {
             fade_in: 0.0,
             fade_out: 0.0,
             audio_cues: Vec::new(),
+            audio_mix: AudioMix::default(),
             screens: Vec::new(),
             timing: Timing::default(),
             anchors: BTreeMap::new(),
@@ -2198,6 +2232,7 @@ impl Script {
                     s.id
                 )));
             }
+            s.composition.audio_mix.validate(&s.id)?;
             let mut cue_ids = std::collections::BTreeSet::new();
             for cue in &s.composition.audio_cues {
                 cue.validate(&s.id, s.duration)?;

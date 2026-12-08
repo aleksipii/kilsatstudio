@@ -4,6 +4,7 @@ mod alignment_worker;
 mod art_editor;
 mod art_resources;
 mod asset_worker;
+mod audio_mix_editor;
 mod bone_editor;
 mod brand;
 mod bundled_speech;
@@ -7013,6 +7014,7 @@ fn waveform(ui: &mut egui::Ui, peaks: &[WaveformPeak], position: f64) {
             egui::Stroke::new(2.0_f32, egui::Color32::YELLOW),
         );
     }
+    audio_mix_editor::peak_label(ui, peaks);
 }
 fn mouth_preview(ui: &mut egui::Ui, viseme: Viseme) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(170.0, 100.0), egui::Sense::hover());
@@ -8803,6 +8805,10 @@ mod bone_and_compositor_tests {
             gain: 1.0,
             trim_start: 0.0,
             duration: None,
+            track: Default::default(),
+            pan: 0.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
         });
         studio.cue_draft = Some((studio.source.clone(), cues));
         studio.apply_cue_draft();
@@ -8838,6 +8844,10 @@ mod bone_and_compositor_tests {
                 gain: 1.0,
                 trim_start: 0.0,
                 duration: None,
+                track: Default::default(),
+                pan: 0.0,
+                fade_in: 0.0,
+                fade_out: 0.0,
             });
             studio.cue_draft = Some((studio.source.clone(), cues));
             match context {

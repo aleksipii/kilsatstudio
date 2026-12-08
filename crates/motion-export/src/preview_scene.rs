@@ -149,7 +149,7 @@ impl ScenePreview {
             if m.schema_version != 1
                 || m.scene_id != scene.id
                 || m.sample_rate != SAMPLE_RATE
-                || m.channels != 1
+                || !(1..=2).contains(&m.channels)
                 || m.total_frames != total_samples
                 || m.dialogue.len() > MAX_DIALOGUE
             {

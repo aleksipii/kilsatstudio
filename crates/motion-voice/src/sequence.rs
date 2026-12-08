@@ -47,11 +47,11 @@ pub fn mix_sequence(
         if m.schema_version != 1
             || m.scene_id != span.scene_id
             || m.sample_rate != SAMPLE_RATE
-            || m.channels != 1
+            || !(1..=2).contains(&m.channels)
             || m.total_frames != span.duration_samples
             || scene.audio.sample_rate != SAMPLE_RATE
-            || scene.audio.channels != 1
-            || scene.audio.samples.len() as u64 != span.duration_samples
+            || scene.audio.channels != m.channels
+            || scene.audio.samples.len() as u64 != span.duration_samples * u64::from(m.channels)
         {
             return Err(invalid(
                 "ordered scene identity, schema, rate or length mismatch",
@@ -135,8 +135,13 @@ pub fn mix_sequence(
         }
     }
     cancel.check()?;
+    // One panned scene makes the sequence stereo; mono scenes play centred.
+    let channels = scenes.iter().map(|s| s.audio.channels).max().unwrap_or(1);
+    let out = usize::from(channels);
     let length = usize::try_from(timeline.total_samples())
-        .map_err(|_| invalid("platform length overflow"))?;
+        .ok()
+        .and_then(|n| n.checked_mul(out))
+        .ok_or_else(|| invalid("platform length overflow"))?;
     let mut samples = Vec::new();
     samples
         .try_reserve_exact(length)
@@ -147,9 +152,10 @@ pub fn mix_sequence(
             .checked_sub(1)
             .map(|i| timeline.spans()[i].outgoing_overlap)
             .unwrap_or(0);
-        for (chunk_index, chunk) in scene.audio.samples.chunks(CHUNK).enumerate() {
+        let source = usize::from(scene.audio.channels);
+        for (chunk_index, chunk) in scene.audio.samples.chunks(CHUNK * source).enumerate() {
             cancel.check()?;
-            for (offset, sample) in chunk.iter().enumerate() {
+            for (offset, frame) in chunk.chunks_exact(source).enumerate() {
                 let local = (chunk_index * CHUNK + offset) as u64;
                 let mut weight = 1.0;
                 if incoming > 0 && local < incoming {
@@ -159,19 +165,22 @@ pub fn mix_sequence(
                 if span.outgoing_overlap > 0 && local >= outgoing_start {
                     weight = 1.0 - (local - outgoing_start) as f64 / span.outgoing_overlap as f64;
                 }
-                let target = (span.start_sample + local) as usize;
-                let mixed = samples[target] as f64 + *sample as f64 * weight;
-                if !mixed.is_finite() || mixed.abs() > f32::MAX as f64 {
-                    return Err(invalid("mix overflow"));
+                let target = (span.start_sample + local) as usize * out;
+                for channel in 0..out {
+                    let sample = frame[channel.min(source - 1)];
+                    let mixed = samples[target + channel] as f64 + sample as f64 * weight;
+                    if !mixed.is_finite() || mixed.abs() > f32::MAX as f64 {
+                        return Err(invalid("mix overflow"));
+                    }
+                    samples[target + channel] = mixed as f32;
                 }
-                samples[target] = mixed as f32;
             }
         }
     }
     cancel.check()?;
     Ok(AudioBuffer {
         sample_rate: SAMPLE_RATE,
-        channels: 1,
+        channels,
         samples,
     })
 }
@@ -275,6 +284,18 @@ mod tests {
         let cancel = CancellationToken::default();
         cancel.cancel();
         assert!(mix_sequence(&timeline, &[], &cancel).is_err());
+    }
+    #[test]
+    fn a_stereo_scene_upmixes_the_sequence_and_keeps_crossfade_weights() {
+        let (timeline, mut scenes) = fixture(&[0.002, 0.002], Some(0.001));
+        scenes[1].audio.channels = 2;
+        scenes[1].manifest.channels = 2;
+        scenes[1].audio.samples = [0.75, -0.75].repeat(48);
+        let result = mix_sequence(&timeline, &scenes, &CancellationToken::default()).unwrap();
+        assert_eq!((result.channels, result.frames()), (2, 72));
+        assert_eq!(result.samples[..2], [0.25, 0.25]);
+        assert_eq!(result.samples[72..74], [0.5, -0.25]);
+        assert_eq!(result.samples[142..], [0.75, -0.75]);
     }
     #[test]
     fn rejects_budget_before_validating_or_allocating_scene_buffers() {
