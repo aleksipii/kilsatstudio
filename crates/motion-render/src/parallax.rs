@@ -60,6 +60,22 @@ pub struct Multiplane {
 }
 
 impl Multiplane {
+    /// The planes of a built background (`motion_art::background`), read from
+    /// its layer ids; `None` when the document has none.
+    pub fn of_built_background(document: &Document) -> Option<Self> {
+        let factors: BTreeMap<String, f64> = document
+            .layers
+            .iter()
+            .filter_map(|l| {
+                motion_art::background::parallax_factor(&l.id).map(|p| (l.id.clone(), p))
+            })
+            .collect();
+        (!factors.is_empty()).then_some(Self {
+            factors,
+            atmosphere: None,
+        })
+    }
+
     /// `factors` maps document layer ids to parallax factors (for example
     /// `motion_library::Assembled::parallax`). Unknown ids are harmless.
     pub fn new(

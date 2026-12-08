@@ -552,7 +552,7 @@ pub fn render_svg_with_art(
         mouths,
         Some((scene_id, document, images)),
         true,
-        None,
+        parallax::Multiplane::of_built_background(document).as_ref(),
     )
 }
 
@@ -579,7 +579,7 @@ pub fn render_svg_with_art_transparent(
         mouths,
         Some((scene_id, document, images)),
         false,
-        None,
+        parallax::Multiplane::of_built_background(document).as_ref(),
     )
 }
 

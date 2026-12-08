@@ -417,8 +417,17 @@ pub fn build_with_art(
     document: &motion_art::Document,
     images: &std::collections::BTreeMap<String, motion_art::ImageResource>,
 ) -> Result<SceneCommands, Error> {
+    let planes = crate::parallax::Multiplane::of_built_background(document);
     build_art_inner(
-        scene, width, height, mouths, labels, scene_id, document, images, None,
+        scene,
+        width,
+        height,
+        mouths,
+        labels,
+        scene_id,
+        document,
+        images,
+        planes.as_ref(),
     )
 }
 
