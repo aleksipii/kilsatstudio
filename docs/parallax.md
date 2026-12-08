@@ -2,8 +2,13 @@
 
 Status: implemented in `motion-render` (`src/parallax.rs`) and
 `motion-library` (manifest/assembly). Opt-in: nothing changes unless a caller
-passes a `Multiplane`. The desktop app and the export pipeline do not pass one
-yet, so parallax is not visible in the UI.
+passes a `Multiplane`, with one exception: artwork made by the background builder
+(`motion_art::background`, desktop panel "Taustarakentaja") carries its depth in
+the layer id (`bgb<N>_<band>_<i>`). `render_svg_with_art`, its transparent
+variant and `scene_commands::build_with_art` read it back
+(`Multiplane::of_built_background`), so desktop preview and export show parallax
+for it: sky 0, far 0.3, mid 0.6, ground and props 1.0, front 1.25. Other artwork
+renders as before. The builder applies no aerial perspective.
 
 ## Data
 
@@ -53,6 +58,9 @@ yet, so parallax is not visible in the UI.
 
 ## Limitations
 
-- Not wired into `studio-desktop` or the export job; no MotionScript key yet.
+- Library `Assembled::parallax` and `atmosphere` are still not wired into
+  `studio-desktop` or the export job; no MotionScript key yet.
+- Builder choices (place, palette, items) are not stored in the project; only the
+  resulting layers and time-of-day lights are.
 - No per-layer blur (depth of field); haze is colour only.
 - Image layers are moved by parallax but not hazed.

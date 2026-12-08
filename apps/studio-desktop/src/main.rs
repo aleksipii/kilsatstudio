@@ -4,6 +4,7 @@ mod alignment_worker;
 mod art_editor;
 mod art_resources;
 mod asset_worker;
+mod background_panel;
 mod bone_editor;
 mod brand;
 mod bundled_speech;
@@ -211,6 +212,7 @@ struct Studio {
     onion_skin: onion_skin::OnionSkin,
     /// Set dressing and time-of-day panel; UI state only.
     set_dressing: set_dressing::SetDressing,
+    background_panel: background_panel::BackgroundPanel,
     sequence_revision: u64,
     document_revision: u64,
     sequence_images: Option<Arc<std::collections::BTreeMap<String, motion_art::ImageResource>>>,
@@ -399,6 +401,7 @@ impl Default for Studio {
             shot_board: Default::default(),
             onion_skin: Default::default(),
             set_dressing: Default::default(),
+            background_panel: Default::default(),
             sequence_revision: 0,
             document_revision: 0,
             sequence_images: None,
@@ -2046,11 +2049,13 @@ impl Studio {
             .and_then(|s| s.scenes.get(self.scene_index))
             .zip(self.project_document.as_ref())
             .is_some_and(|(scene, doc)| {
-                requires_composited_preview(
-                    &doc.art,
-                    &scene.id,
-                    self.playhead.clamp(0.0, scene.duration),
-                )
+                // Only the compositor draws parallax, exactly as export does.
+                motion_art::background::has_background(&doc.art, &scene.id)
+                    || requires_composited_preview(
+                        &doc.art,
+                        &scene.id,
+                        self.playhead.clamp(0.0, scene.duration),
+                    )
             })
     }
     fn editing_idle(&self) -> bool {
@@ -4920,6 +4925,13 @@ impl Studio {
             ui.add_enabled_ui(
                 !self.busy && !self.diagnostics_busy && !self.export_busy,
                 |ui| {
+                    self.background_panel.ui(
+                        ui,
+                        &mut document.art,
+                        &scene.id,
+                        (script.project.width, script.project.height),
+                        &mut self.art_editor,
+                    );
                     self.set_dressing.ui(
                         ui,
                         &mut document.art,
