@@ -191,7 +191,13 @@ fn prepare_scene_common(
     cancel.check()?;
     let cues = crate::cues::prepare_cues(scene, project_root, cancel)?;
     cancel.check()?;
-    let rendered = export::render_scene_with_cues(&scene.id, scene.duration, &clips, &cues)?;
+    let rendered = export::render_scene_mixed(
+        &scene.id,
+        scene.duration,
+        &clips,
+        &cues,
+        &scene.composition.audio_mix,
+    )?;
     cancel.check()?;
     Ok(PreparedScene {
         scene_id: scene.id.clone(),

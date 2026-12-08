@@ -273,6 +273,10 @@ fn apply_rules_and_audio_cues_are_atomic_and_validated() {
         gain: 1.0,
         trim_start: 0.0,
         duration: None,
+        track: Default::default(),
+        pan: 0.0,
+        fade_in: 0.0,
+        fade_out: 0.0,
     };
     let with = crate::apply_audio_cues(&source, 0, &[cue("door", 1.5)]).unwrap();
     assert_eq!(

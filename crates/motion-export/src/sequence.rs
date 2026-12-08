@@ -242,8 +242,9 @@ pub(super) fn preflight(
     if total_samples > 24_000 * 600 || source_samples > 24_000 * 1200 {
         return Err(invalid("sequence exceeds audio duration budget"));
     }
+    let channels = u64::from(rendered.iter().map(|r| r.audio.channels).fold(1, u16::max));
     let source_bytes = source_samples
-        .checked_mul(4)
+        .checked_mul(4 * channels.min(2))
         .ok_or_else(|| invalid("source audio byte overflow"))?;
     // Conservative working set includes retained source/mixed PCM, two RGBA frames,
     // raster/PNG scratch and retained artwork encoding/decoding copies.
@@ -254,7 +255,11 @@ pub(super) fn preflight(
     };
     let mut working = raster_pixels
         .checked_mul(24)
-        .and_then(|n| total_samples.checked_mul(4).and_then(|a| n.checked_add(a)))
+        .and_then(|n| {
+            total_samples
+                .checked_mul(4 * channels.min(2))
+                .and_then(|a| n.checked_add(a))
+        })
         .and_then(|n| n.checked_add(source_bytes))
         .ok_or_else(|| invalid("sequence working-set overflow"))?;
     if working > MAX_BYTES {
