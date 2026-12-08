@@ -11,7 +11,7 @@ serde.workspace = true
 motion-art = { path = "../../crates/motion-art" }
 motion-jobs = { path = "../../crates/motion-jobs" }
 motion-library = { path = "../../crates/motion-library" }
-eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "x11", "wayland"] }
+eframe = { version = "0.31.1", default-features = false, features = ["accesskit", "default_fonts", "glow", "x11", "wayland"] }
 motion-project = { path = "../../crates/motion-project" }
 motion-rig = { path = "../../crates/motion-rig" }
 motion-scene = { path = "../../crates/motion-scene" }
