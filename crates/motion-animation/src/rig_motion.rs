@@ -786,6 +786,20 @@ pub fn rig_gesture_with(
             motion[UPPER_ARM_R] = rotation(-1.3 * trail);
             motion[FOREARM_L] = rotation(-0.4 * trail);
         }
+        Gesture::Laugh => {
+            // Head back, a few quick shakes of chest and head, hands to belly.
+            let shake = (TAU * 4.0 * p).sin() * trail.max(0.0);
+            motion[TORSO] = rotation(-0.08 * lead + 0.035 * shake);
+            motion[HEAD] = Transform2 {
+                translation: Vec2::new(0.0, 3.0 * shake),
+                rotation: -0.18 * trail,
+                ..Default::default()
+            };
+            motion[UPPER_ARM_L] = rotation(-0.3 * lead);
+            motion[UPPER_ARM_R] = rotation(0.3 * lead);
+            motion[FOREARM_L] = rotation(-1.3 * trail);
+            motion[FOREARM_R] = rotation(1.3 * trail);
+        }
         Gesture::Think => {
             // Hand to the chin, head tilted.
             motion[UPPER_ARM_R] = rotation(1.4 * lead);
