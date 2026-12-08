@@ -266,6 +266,8 @@ impl Panel {
             .show(ctx, |ui| {
                 ui.horizontal_top(|ui| {
                     ui.vertical(|ui| {
+                        // Separators otherwise take the whole screen width.
+                        ui.set_max_width(300.0);
                         self.choices(ui);
                         ui.separator();
                         ui.label("Hahmon tunnus (A–Z, 0–9, _ tai -)");
