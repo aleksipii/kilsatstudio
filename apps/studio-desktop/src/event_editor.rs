@@ -237,6 +237,7 @@ pub(crate) fn gesture_label(value: &str) -> &str {
         "clap" => "Taputus",
         "think" => "Mietintä",
         "stumble" => "Kompastuminen",
+        "laugh" => "Naurahdus",
         _ => value,
     }
 }

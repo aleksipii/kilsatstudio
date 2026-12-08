@@ -1100,7 +1100,15 @@ impl Studio {
                     .map_err(|e| e.to_string())
             }
             _ => motion_blocks::events(script, scene_index, actor, time, block)
-                .and_then(|events| motion_blocks::insert(&self.source, scene_index, first, events)),
+                .and_then(|events| motion_blocks::insert(&self.source, scene_index, first, events))
+                .and_then(|(source, inserted)| {
+                    if *block != motion_blocks::Block::LockedWalk {
+                        return Ok((source, inserted));
+                    }
+                    motion_script::set_foot_lock(&source, scene_index, actor)
+                        .map(|source| (source, inserted))
+                        .map_err(|e| e.to_string())
+                }),
         };
         match result {
             Ok((source, _)) if source.len() > MAX_SOURCE_BYTES => {
@@ -6724,8 +6732,8 @@ fn timeline_event_at(position: egui::Pos2, boxes: &[(usize, egui::Rect)]) -> Opt
 /// A draggable palette block. Disabled blocks still show what is available.
 fn block_chip(ui: &mut egui::Ui, block: motion_blocks::Block, enabled: bool) -> egui::Response {
     let color = match block {
-        motion_blocks::Block::Gait(_) => MOVE,
-        motion_blocks::Block::Gesture(_) => GESTURE,
+        motion_blocks::Block::Gait(_) | motion_blocks::Block::LockedWalk => MOVE,
+        motion_blocks::Block::Gesture(_) | motion_blocks::Block::Pose(_) => GESTURE,
         motion_blocks::Block::Face(_) => FACE,
         motion_blocks::Block::Clip(_) => ACCENT,
     };

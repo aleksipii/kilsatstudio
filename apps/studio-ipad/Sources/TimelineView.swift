@@ -469,7 +469,7 @@ enum EventLabels {
         "wave": "Vilkutus", "point": "Osoitus", "nod": "Nyökkäys", "shrug": "Olankohautus",
         "shake_head": "Päänpudistus", "facepalm": "Facepalm", "arms_crossed": "Kädet puuskassa",
         "thumbs_up": "Peukku ylös", "bow": "Kumarrus", "jump": "Hyppy", "clap": "Taputus",
-        "think": "Mietintä", "stumble": "Kompastuminen",
+        "think": "Mietintä", "stumble": "Kompastuminen", "laugh": "Naurahdus",
     ]
     private static let emotions = [
         "neutral": "Neutraali", "happy": "Iloinen", "sad": "Surullinen",

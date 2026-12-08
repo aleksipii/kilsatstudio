@@ -26,7 +26,7 @@ fn gesture_hands(gesture: Gesture) -> [Option<HandShape>; 2] {
         Gesture::Shrug | Gesture::Clap | Gesture::Stumble | Gesture::Jump => {
             [Some(Open), Some(Open)]
         }
-        Gesture::Nod | Gesture::ShakeHead | Gesture::Bow => [None, None],
+        Gesture::Nod | Gesture::ShakeHead | Gesture::Bow | Gesture::Laugh => [None, None],
     }
 }
 

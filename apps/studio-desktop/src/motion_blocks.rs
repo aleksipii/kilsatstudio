@@ -9,16 +9,22 @@ pub enum Block {
     Gait(&'static str),
     Gesture(&'static str),
     Face(&'static str),
+    /// A body pose that lasts until the next one.
+    Pose(&'static str),
+    /// A walk whose supporting foot stays planted.
+    LockedWalk,
     /// A saved clip from the project's clip library, by name.
     Clip(String),
 }
 
 /// Built-in blocks in palette order, grouped by heading.
-pub fn builtin() -> [(&'static str, Vec<Block>); 3] {
+pub fn builtin() -> [(&'static str, Vec<Block>); 4] {
     [
         (
             "Liikkuminen",
-            motion_scene::GAITS.iter().map(|g| Block::Gait(g)).collect(),
+            std::iter::once(Block::LockedWalk)
+                .chain(motion_scene::GAITS.iter().map(|g| Block::Gait(g)))
+                .collect(),
         ),
         (
             "Eleet",
@@ -27,6 +33,7 @@ pub fn builtin() -> [(&'static str, Vec<Block>); 3] {
                 .map(|g| Block::Gesture(g))
                 .collect(),
         ),
+        ("Asennot", vec![Block::Pose("sit"), Block::Pose("stand")]),
         (
             "Suunta",
             motion_scene::FACINGS
@@ -61,6 +68,8 @@ impl Block {
             Self::Gait(g) => crate::event_editor::gait_label(g).to_owned(),
             Self::Gesture(g) => crate::event_editor::gesture_label(g).to_owned(),
             Self::Face(f) => crate::event_editor::facing_label(f).to_owned(),
+            Self::Pose(p) => crate::event_editor::pose_label(p).to_owned(),
+            Self::LockedWalk => "Kävely, jalka lukittu".to_owned(),
             Self::Clip(name) => name.clone(),
         }
     }
@@ -69,6 +78,8 @@ impl Block {
             Self::Gait(_) => "Vedä hahmon raidalle. Hahmo liikkuu kohti näyttämön keskustaa ja kääntyy kulkusuuntaan. Muuta määränpäätä vetämällä hahmoa näyttämöllä, pituutta palkin oikeasta reunasta.",
             Self::Gesture(_) => "Vedä hahmon raidalle. Muuta kestoa palkin oikeasta reunasta.",
             Self::Face(_) => "Vedä hahmon raidalle. Hahmo kääntyy tästä kohdasta alkaen, kunnes seuraava suuntapalikka kääntää sen.",
+            Self::Pose(_) => "Vedä hahmon raidalle. Asento pysyy seuraavaan asentopalikkaan asti.",
+            Self::LockedWalk => "Vedä hahmon raidalle. Hahmo kävelee, eikä tukijalka luista. Liikkeen on oltava suora ja vaakasuora.",
             Self::Clip(_) => "Tallennettu liike. Vedä hahmon raidalle; liike lisätään nivelten avainruutuina.",
         }
     }
@@ -142,6 +153,20 @@ pub fn events(
     let rate = f64::from(script.project.fps);
     // Round down to whole frames so the event ends on or before the scene end.
     let length = |wanted: f64| ((wanted.min(remaining) * rate).floor() / rate).max(1.0 / rate);
+    // Explain an incompatible rig before anything is written.
+    let named = match block {
+        Block::Gait(value) | Block::Gesture(value) | Block::Pose(value) => {
+            motion_script::named_motion(value)
+        }
+        Block::LockedWalk => motion_script::named_motion("walk"),
+        Block::Face(_) | Block::Clip(_) => None,
+    };
+    if let Some(motion) = named {
+        motion_script::check_named_motion(script, actor, motion.id).map_err(|e| e.to_string())?;
+    }
+    if *block == Block::LockedWalk {
+        return self::events(script, scene_index, actor, at, &Block::Gait("walk"));
+    }
     let actor = actor.to_owned();
     Ok(match block {
         Block::Gesture(value) => vec![Event::Gesture {
@@ -150,6 +175,11 @@ pub fn events(
             value: (*value).into(),
             duration: length(DEFAULT_SECONDS),
             principles: None,
+        }],
+        Block::Pose(value) => vec![Event::Pose {
+            at,
+            actor,
+            value: (*value).into(),
         }],
         Block::Face(value) => vec![Event::Face {
             at,
@@ -232,7 +262,9 @@ pub fn events(
             });
             events
         }
-        Block::Clip(_) => return Err("Tallennettu liike lisätään liikekirjaston kautta.".into()),
+        Block::LockedWalk | Block::Clip(_) => {
+            return Err("Tallennettu liike lisätään liikekirjaston kautta.".into())
+        }
     })
 }
 
@@ -306,6 +338,19 @@ mod tests {
         // After the move A stands at x = 100 and faces nothing yet: heads right.
         let after = super::events(&script, 0, "A", 3.5, &Block::Gait("walk")).unwrap();
         assert!(matches!(&after[0], Event::Face { value, .. } if value == "right"));
+    }
+
+    #[test]
+    fn locked_walk_block_writes_a_valid_locked_walk_and_sit_needs_a_rig() {
+        let script = script(SOURCE);
+        let walk = events(&script, 0, "A", 0.0, &Block::LockedWalk).unwrap();
+        let (source, _) = insert(SOURCE, 0, 1, walk).unwrap();
+        let source = motion_script::set_foot_lock(&source, 0, "A").unwrap();
+        let locked = motion_script::parse(&source).unwrap();
+        assert_eq!(locked.scenes[0].composition.foot_lock, ["A"]);
+        assert!(events(&script, 0, "A", 0.0, &Block::Pose("sit"))
+            .unwrap_err()
+            .contains("custom rig"));
     }
 
     #[test]
