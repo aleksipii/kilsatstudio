@@ -2421,7 +2421,7 @@ impl Script {
             }
             for (actor, intervals) in &mut moves {
                 intervals.sort_by(|a, b| a.0.total_cmp(&b.0));
-                if intervals.windows(2).any(|w| w[0].1 > w[1].0) {
+                if intervals.windows(2).any(|w| w[0].1 > w[1].0 + TIME_EPSILON) {
                     return Err(fail(format!(
                         "{actor}: overlapping move events in scene {}",
                         s.id
@@ -2513,8 +2513,10 @@ fn validate_emotion(value: &str) -> Result<(), Error> {
     }
     Ok(())
 }
+/// Slack for sums such as 0.1 + 0.2: far below one 24 kHz audio sample.
+pub(crate) const TIME_EPSILON: f64 = 1e-9;
 fn validate_duration(duration: f64, at: f64, scene_duration: f64) -> Result<(), Error> {
-    if !duration.is_finite() || duration <= 0.0 || at + duration > scene_duration {
+    if !duration.is_finite() || duration <= 0.0 || at + duration > scene_duration + TIME_EPSILON {
         return Err(Error::Validation(
             "event duration must be positive, finite, and end within scene".into(),
         ));
