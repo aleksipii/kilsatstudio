@@ -3077,3 +3077,22 @@ Yhä auki:
   tarvitsee Rosettan.
 - GPL-osat (FFmpeg/x264, piper-tts, eSpeak NG): julkinen jakelu vaatii lähdetarjouksen.
 - Developer ID -allekirjoitus, notarisointi, iPadin TestFlight ja `v1.0.0`-tagi.
+
+## 2026-12-08 — Studioaalto S01–S04: PR #192, #193, #195 ja #194 yhdistetty
+
+Yhdistetty käyttäjän luvalla merge-committeina, jokainen vasta kaikkien tarkistusten
+ollessa vihreinä päivitetyllä haaralla (#192 ennen muita).
+- #192 (`75508a8`): `laugh`-ele, nimetty liikekirjasto, valinnainen jalan lukitus.
+- #193 (`108e932`): tehoste- ja musiikkiraidat, mikseri, häivytykset, musiikin vaimennus
+  puheen alla, näytehuipun mittari.
+- #195 (`a662297`): hahmonrakentaja (rigi valinnoista, työpöytäikkuna).
+- #194 (`f5979a2`): taustarakentaja (viisi paikkatyyppiä, parallaksi, vuorokaudenaika);
+  `main.rs`:n moduulirivien ristiriita ratkaistu, paikallisesti fmt ja check OK.
+
+macOS-töitä kaatui kahdesti, koska GitHub ei saanut ajokonetta; ne ajettiin uudelleen.
+
+Yhä auki: yhtäkään uutta toimintoa ei ole kokeiltu käynnissä olevassa sovelluksessa eikä
+arvioitu katsomalla tai kuuntelemalla. Hahmon ja taustan rakentajan valintoja ei tallenneta
+projektiin. Äänestä puuttuvat limitteri ja LUFS-mittaus, stereovientiä ei ole ajettu
+FFmpegillä, ja iPad laskee stereon monoksi. Jalan lukituksen saa pois vain YAMLista tai
+Kumoa-toiminnolla.
