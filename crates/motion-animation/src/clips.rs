@@ -208,7 +208,7 @@ impl MoveEase {
 }
 
 /// MotionScript gesture names, in the order editors should present them.
-pub const GESTURES: [&str; 13] = [
+pub const GESTURES: [&str; 14] = [
     "wave",
     "point",
     "nod",
@@ -222,6 +222,7 @@ pub const GESTURES: [&str; 13] = [
     "clap",
     "think",
     "stumble",
+    "laugh",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +241,8 @@ pub enum Gesture {
     Think,
     /// Trip: the body pitches forward, the arms fling out and it recovers.
     Stumble,
+    /// Chuckle: the head tips back while head and chest shake.
+    Laugh,
 }
 impl Gesture {
     pub fn parse(name: &str) -> Option<Self> {
@@ -257,6 +260,7 @@ impl Gesture {
             "clap" => Self::Clap,
             "think" => Self::Think,
             "stumble" => Self::Stumble,
+            "laugh" => Self::Laugh,
             _ => return None,
         })
     }
@@ -298,7 +302,7 @@ struct Library {
     rig: Rig,
     /// Step cycles indexed by `Gait as usize`; the leap is procedural.
     gaits: Vec<Vec<Option<Track>>>,
-    gestures: [Vec<Option<Track>>; 13],
+    gestures: [Vec<Option<Track>>; 14],
 }
 
 fn offset(time: f64, x: f64, y: f64) -> Keyframe {
@@ -570,6 +574,15 @@ fn library() -> &'static Library {
                 ],
             ),
         ]);
+        let bounce = |y: f64| -> [(f64, f64, f64); 9] {
+            std::array::from_fn(|i| (i as f64 / 8.0, 0.0, if i % 2 == 0 { y } else { 0.0 }))
+        };
+        let laugh = clip(&[
+            (HEAD, &bounce(-5.0)),
+            (CHEST, &bounce(-2.5)),
+            (LEFT_HAND, &[(0.0, 10.0, -6.0)]),
+            (RIGHT_HAND, &[(0.0, -10.0, -6.0)]),
+        ]);
         Library {
             rig,
             gaits,
@@ -587,6 +600,7 @@ fn library() -> &'static Library {
                 clap,
                 think,
                 stumble,
+                laugh,
             ],
         }
     })

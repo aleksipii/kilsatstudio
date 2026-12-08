@@ -4,8 +4,8 @@
 //! paths only: nothing here opens or decodes a file.
 use eframe::egui;
 use motion_script::{
-    AudioCue, ClipBlendMode, Rule, RuleCameraPreset, RuleCondition, RuleEffect, RuleTrigger, Rules,
-    Scene, MAX_AUDIO_CUES, MAX_RULES, MAX_RULE_NAME,
+    AudioCue, AudioMix, ClipBlendMode, Rule, RuleCameraPreset, RuleCondition, RuleEffect,
+    RuleTrigger, Rules, Scene, MAX_AUDIO_CUES, MAX_RULES, MAX_RULE_NAME,
 };
 
 const ID_LIMIT: usize = 64;
@@ -20,6 +20,8 @@ pub struct CueDraft {
     pub scene_id: String,
     pub cues: Vec<AudioCue>,
     original: Vec<AudioCue>,
+    pub mix: AudioMix,
+    original_mix: AudioMix,
 }
 
 impl CueDraft {
@@ -30,15 +32,22 @@ impl CueDraft {
             scene_id: scene.id.clone(),
             original: cues.clone(),
             cues,
+            mix: scene.composition.audio_mix.clone(),
+            original_mix: scene.composition.audio_mix.clone(),
         }
     }
 
     pub fn apply(&self, source: &str) -> Result<String, motion_script::Error> {
-        motion_script::apply_audio_cues(source, self.scene_index, &self.cues)
+        let source = motion_script::apply_audio_cues(source, self.scene_index, &self.cues)?;
+        if self.mix == self.original_mix {
+            return Ok(source);
+        }
+        motion_script::apply_audio_mix(&source, self.scene_index, &self.mix)
     }
 
     pub fn reset(&mut self) {
         self.cues.clone_from(&self.original);
+        self.mix.clone_from(&self.original_mix);
     }
 
     fn add_cue(&mut self) {
@@ -54,6 +63,10 @@ impl CueDraft {
                 gain: 1.0,
                 trim_start: 0.0,
                 duration: None,
+                track: Default::default(),
+                pan: 0.0,
+                fade_in: 0.0,
+                fade_out: 0.0,
             });
         }
     }
@@ -103,6 +116,7 @@ impl CueDraft {
                             }
                         });
                         ui.end_row();
+                        crate::audio_mix_editor::cue_rows(ui, cue);
                     });
                     if ui.button("Poista äänitehoste").clicked() {
                         remove = Some(index);
@@ -125,6 +139,7 @@ impl CueDraft {
         }
         ui.small("Käytä tarkistaa käsikirjoituksen ja tallentaa kumottavan muokkauksen. Puuttuva tai sopimaton äänitiedosto ilmoitetaan äänen valmistelussa.");
         let mut apply = false;
+        crate::audio_mix_editor::mix_ui(ui, &mut self.mix);
         ui.horizontal(|ui| {
             apply = ui.button("Käytä äänitehosteita").clicked();
             if ui.button("Palauta äänitehosteluonnos").clicked() {
@@ -517,6 +532,14 @@ mod tests {
                 .audio_cues,
             draft.cues
         );
+        draft.mix.music.mute = true;
+        let mixed = draft.apply(SOURCE).unwrap();
+        assert_eq!(
+            motion_script::parse(&mixed).unwrap().scenes[0]
+                .composition
+                .audio_mix,
+            draft.mix
+        );
         draft.cues[0].at = 9.0;
         assert!(draft.apply(SOURCE).is_err());
         draft.reset();
@@ -536,10 +559,15 @@ mod tests {
             gain: 0.987654321,
             trim_start: 0.0,
             duration: Some(0.5),
+            track: motion_script::AudioTrack::Music,
+            pan: -0.123456789,
+            fade_in: 0.1,
+            fade_out: 0.2,
         });
-        let expected = draft.cues.clone();
+        draft.mix.ducking = Some(Default::default());
+        let expected = (draft.cues.clone(), draft.mix.clone());
         run(|ui| draft.ui(ui));
-        assert_eq!(draft.cues, expected);
+        assert_eq!((draft.cues.clone(), draft.mix.clone()), expected);
     }
     #[test]
     fn rule_draft_round_trips_applies_and_rejects_invalid() {

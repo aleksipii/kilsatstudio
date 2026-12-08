@@ -3,6 +3,7 @@
 use crate::timeline::DialogueClip;
 use motion_audio::AudioBuffer;
 use motion_lipsync::{AlignmentSource, Viseme};
+use motion_script::AudioMix;
 use motion_tts::SpeechError;
 use serde::{Deserialize, Serialize};
 
@@ -56,12 +57,30 @@ pub fn render_scene(
     render_scene_with_cues(scene_id, duration_seconds, clips, &[])
 }
 
-/// Dialogue first, then cues, in one `mix_timeline` call: a single clock and mixer.
+/// [`render_scene_mixed`] with default mixer settings.
 pub fn render_scene_with_cues(
     scene_id: &str,
     duration_seconds: f64,
     clips: &[DialogueClip],
     cues: &[crate::cues::CueClip],
+) -> Result<RenderedScene, SpeechError> {
+    render_scene_mixed(
+        scene_id,
+        duration_seconds,
+        clips,
+        cues,
+        &AudioMix::default(),
+    )
+}
+
+/// Dialogue first, then cues, in one mixer call: a single clock for preview and
+/// export. The result is stereo only when an audible source is panned.
+pub fn render_scene_mixed(
+    scene_id: &str,
+    duration_seconds: f64,
+    clips: &[DialogueClip],
+    cues: &[crate::cues::CueClip],
+    mix: &AudioMix,
 ) -> Result<RenderedScene, SpeechError> {
     if scene_id.trim().is_empty()
         || !duration_seconds.is_finite()
@@ -198,17 +217,15 @@ pub fn render_scene_with_cues(
             )));
         }
     }
-    let mut mix_clips: Vec<_> = clips.iter().map(DialogueClip::mix_clip).collect();
-    mix_clips.extend(cues.iter().map(crate::cues::CueClip::mix_clip));
-    let mixed = motion_audio::mix_timeline(&mix_clips, SAMPLE_RATE, 1, total_frames as usize)
-        .map_err(|e| SpeechError(e.to_string()))?;
+    let mixed = crate::mix::mix_scene(clips, cues, mix, total_frames as usize)?;
+    let channels = mixed.channels;
     Ok(RenderedScene {
         audio: mixed,
         manifest: SceneManifest {
             schema_version: 1,
             scene_id: scene_id.into(),
             sample_rate: SAMPLE_RATE,
-            channels: 1,
+            channels,
             total_frames,
             dialogue,
             cues: crate::cues::manifest(cues),

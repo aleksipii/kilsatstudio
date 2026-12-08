@@ -4,11 +4,13 @@ mod alignment_worker;
 mod art_editor;
 mod art_resources;
 mod asset_worker;
+mod audio_mix_editor;
 mod background_panel;
 mod bone_editor;
 mod brand;
 mod bundled_speech;
 mod camera_framing;
+mod character_builder_panel;
 mod clip_editor;
 mod clip_library;
 mod composition_editor;
@@ -206,6 +208,7 @@ struct Studio {
     native_canvas_generation: u64,
     gpu_check: gpu_check_panel::Panel,
     model_sheet: model_sheet_panel::Panel,
+    character_builder: character_builder_panel::Panel,
     sequence_panel: sequence_panel::Panel,
     shot_board: shot_board::ShotBoard,
     /// Onion-skin settings; UI state only.
@@ -397,6 +400,7 @@ impl Default for Studio {
             native_canvas_generation: 0,
             gpu_check: Default::default(),
             model_sheet: Default::default(),
+            character_builder: Default::default(),
             sequence_panel: Default::default(),
             shot_board: Default::default(),
             onion_skin: Default::default(),
@@ -1103,7 +1107,15 @@ impl Studio {
                     .map_err(|e| e.to_string())
             }
             _ => motion_blocks::events(script, scene_index, actor, time, block)
-                .and_then(|events| motion_blocks::insert(&self.source, scene_index, first, events)),
+                .and_then(|events| motion_blocks::insert(&self.source, scene_index, first, events))
+                .and_then(|(source, inserted)| {
+                    if *block != motion_blocks::Block::LockedWalk {
+                        return Ok((source, inserted));
+                    }
+                    motion_script::set_foot_lock(&source, scene_index, actor)
+                        .map(|source| (source, inserted))
+                        .map_err(|e| e.to_string())
+                }),
         };
         match result {
             Ok((source, _)) if source.len() > MAX_SOURCE_BYTES => {
@@ -2382,6 +2394,29 @@ impl Studio {
                 ui.weak("Käytettävissä: Tikku-ukkostudion hahmot, lavasteet ja käsiesineet sekä avoimen projektin omat rigatut hahmot ja kuvitetut kohtaukset. Kopioi ohje uudelleen, kun lisäät omia hahmoja tai taustoja.");
             });
     }
+    fn character_builder_ui(&mut self, ctx: &egui::Context) {
+        let editable = self.editing_idle() && self.script.is_some();
+        if let Some((id, recipe)) = self.character_builder.ui(ctx, editable) {
+            self.add_built_character(&id, &recipe);
+        }
+    }
+    fn add_built_character(
+        &mut self,
+        id: &str,
+        recipe: &motion_library::character_builder::Recipe,
+    ) {
+        match character_builder_panel::add_to_source(&self.source, id, recipe, self.scene_index) {
+            Ok(source) => {
+                self.apply_structure(Ok(source));
+                self.selected_actor = self
+                    .script
+                    .as_ref()
+                    .filter(|s| s.characters.contains_key(id))
+                    .map(|_| id.to_string());
+            }
+            Err(error) => self.status = format!("Hahmon lisääminen epäonnistui: {error}"),
+        }
+    }
     fn creation_ui(&mut self, ui: &mut egui::Ui) {
         ui.add_enabled_ui(self.editing_idle(), |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -2390,6 +2425,9 @@ impl Studio {
                 if ui.button("Tikku-ukkostudio")
                     .on_hover_text("Avaa kuusi alkuperäistä nivelhahmoa, taustat ja esineet. Tallenna nykyinen työ ensin, jos haluat erillisen tiedoston. Kumoa palauttaa sen sisällön.")
                     .clicked() { self.load_stick_studio(); }
+                if ui.button("Hahmonrakentaja")
+                    .on_hover_text("Rakenna oma hahmo vartalosta, päästä, hiuksista, vaatteista ja väreistä.")
+                    .clicked() { self.character_builder.open = true; }
             });
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
@@ -6736,8 +6774,8 @@ fn timeline_event_at(position: egui::Pos2, boxes: &[(usize, egui::Rect)]) -> Opt
 /// A draggable palette block. Disabled blocks still show what is available.
 fn block_chip(ui: &mut egui::Ui, block: motion_blocks::Block, enabled: bool) -> egui::Response {
     let color = match block {
-        motion_blocks::Block::Gait(_) => MOVE,
-        motion_blocks::Block::Gesture(_) => GESTURE,
+        motion_blocks::Block::Gait(_) | motion_blocks::Block::LockedWalk => MOVE,
+        motion_blocks::Block::Gesture(_) | motion_blocks::Block::Pose(_) => GESTURE,
         motion_blocks::Block::Face(_) => FACE,
         motion_blocks::Block::Clip(_) => ACCENT,
     };
@@ -6981,6 +7019,7 @@ impl eframe::App for Studio {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
         self.workspace_ui(ctx);
+        self.character_builder_ui(ctx);
         if self.character_drag.is_none() {
             self.drag_recorder.cancel();
         }
@@ -7017,6 +7056,7 @@ fn waveform(ui: &mut egui::Ui, peaks: &[WaveformPeak], position: f64) {
             egui::Stroke::new(2.0_f32, egui::Color32::YELLOW),
         );
     }
+    audio_mix_editor::peak_label(ui, peaks);
 }
 fn mouth_preview(ui: &mut egui::Ui, viseme: Viseme) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(170.0, 100.0), egui::Sense::hover());
@@ -8807,6 +8847,10 @@ mod bone_and_compositor_tests {
             gain: 1.0,
             trim_start: 0.0,
             duration: None,
+            track: Default::default(),
+            pan: 0.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
         });
         studio.cue_draft = Some((studio.source.clone(), cues));
         studio.apply_cue_draft();
@@ -8842,6 +8886,10 @@ mod bone_and_compositor_tests {
                 gain: 1.0,
                 trim_start: 0.0,
                 duration: None,
+                track: Default::default(),
+                pan: 0.0,
+                fade_in: 0.0,
+                fade_out: 0.0,
             });
             studio.cue_draft = Some((studio.source.clone(), cues));
             match context {

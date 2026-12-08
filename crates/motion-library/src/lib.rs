@@ -6,10 +6,13 @@
 //! * [`store`] — content-addressed store (CAS) for large blobs kept outside Git.
 //! * [`assemble`] — kit-bash assembly of locations and sets into a
 //!   [`motion_art::Document`] plus world-space anchors, cameras and marks.
+//! * [`character_builder`] — a custom rig from body, head, hair, clothes and
+//!   colours.
 //! * [`room`] — deterministic parametric room generator and its standard variants.
 //!
 //! See `docs/asset-library.md` for the format and its limitations.
 pub mod assemble;
+pub mod character_builder;
 pub mod library;
 pub mod manifest;
 pub mod room;
