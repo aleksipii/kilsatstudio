@@ -268,7 +268,7 @@ impl Compiler<'_> {
                 if let Event::Move { duration, .. } | Event::Gesture { duration, .. } = &event {
                     if !duration.is_finite()
                         || *duration <= 0.0
-                        || offset + duration > span
+                        || offset + duration > span + crate::TIME_EPSILON
                         || offset + duration <= offset
                     {
                         return Err(fail(
@@ -289,7 +289,7 @@ impl Compiler<'_> {
                 if let Event::Move { duration, .. } | Event::Gesture { duration, .. } = &event {
                     if !(at + duration).is_finite()
                         || at + duration <= at
-                        || at + duration > start + span
+                        || at + duration > start + span + crate::TIME_EPSILON
                     {
                         return Err(fail(
                             DiagnosticCode::Time,
@@ -370,7 +370,10 @@ impl Compiler<'_> {
             }
         };
         let end = start + duration;
-        if !end.is_finite() || end <= start || end > self.script.scenes[self.scene].duration {
+        if !end.is_finite()
+            || end <= start
+            || end > self.script.scenes[self.scene].duration + crate::TIME_EPSILON
+        {
             return Err(fail(
                 DiagnosticCode::Time,
                 path,

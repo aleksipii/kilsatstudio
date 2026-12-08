@@ -352,6 +352,20 @@ impl EventLog {
         Ok(())
     }
 
+    /// A copy without events whose scene, time, actor or joint no longer exists
+    /// in `script`, e.g. after the scene they were recorded in was deleted.
+    pub fn retain_for(&self, script: &Script) -> Self {
+        let mut kept = self.clone();
+        kept.events.retain(|event| {
+            let single = Self {
+                events: vec![event.clone()],
+                ..self.clone()
+            };
+            single.validate_for(script).is_ok()
+        });
+        kept
+    }
+
     /// Events of one scene in log order, with their log indices.
     pub fn scene_events<'a>(
         &'a self,

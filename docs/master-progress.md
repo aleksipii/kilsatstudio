@@ -3096,3 +3096,15 @@ arvioitu katsomalla tai kuuntelemalla. Hahmon ja taustan rakentajan valintoja ei
 projektiin. Äänestä puuttuvat limitteri ja LUFS-mittaus, stereovientiä ei ole ajettu
 FFmpegillä, ja iPad laskee stereon monoksi. Jalan lukituksen saa pois vain YAMLista tai
 Kumoa-toiminnolla.
+
+## 2026-12-08 — Testiagenttien T01–T03 löydöksien korjaukset
+
+- Tallennus ei enää kaadu poistetun kohtauksen tai vanhan projektin tapahtumalokiin.
+- Mikseri, hahmon lisäys ja muut rakennemuutokset säilyttävät suun ajoituksen, kun
+  repliikit ja äänet eivät muutu.
+- Toisiaan vain koskettavat liikkeet hyväksytään (liukulukuvara 1e-9 s).
+- Avaa, Ääniesimerkki ja ikkunan sulkeminen kysyvät ennen tallentamattomien muutosten
+  hylkäämistä. Ikkunaa ei ole kokeiltu käsin.
+
+Auki: englanninkieliset virheilmoitukset, lähdettä pidempi häivytys, taustan
+liukulukujen tavutarkkuus, hahmonrakentajan sivuprofiili ja lantio.

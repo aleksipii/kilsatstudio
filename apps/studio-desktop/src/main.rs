@@ -57,6 +57,7 @@ mod studio_help;
 mod timeline_edit;
 mod ui_levels;
 mod ui_metrics;
+mod unsaved_guard;
 mod voice_editor;
 mod webcam_pose;
 mod xsheet_panel;
@@ -103,6 +104,7 @@ fn main() -> eframe::Result {
                 studio.open_script();
             } else {
                 studio.validate();
+                studio.mark_saved();
             }
             Ok(Box::new(studio))
         }),
@@ -285,6 +287,7 @@ struct Studio {
     model_policy: motion_project::ModelPolicy,
     /// Canvas drags as EventLog v1, persisted in `.kilsat` documents.
     drag_recorder: ui_levels::DragRecorder,
+    unsaved: unsaved_guard::Guard,
     ffmpeg_path: String,
     export_progress: Option<motion_export::Progress>,
     selected_actor: Option<String>,
@@ -546,6 +549,7 @@ impl Default for Studio {
             ui_level: Default::default(),
             model_policy: Default::default(),
             drag_recorder: Default::default(),
+            unsaved: Default::default(),
             ffmpeg_path: String::new(),
             export_progress: None,
         }
@@ -570,10 +574,13 @@ impl Studio {
                 }
                 self.flush_text_edit();
                 self.record_source_edit(&self.source.clone(), &source);
+                let keep_timing = unsaved_guard::same_dialogue(&self.source, &source);
                 self.source = source;
                 self.document_changed();
-                self.alignment.clear();
-                self.scene_alignment.clear();
+                if !keep_timing {
+                    self.alignment.clear();
+                    self.scene_alignment.clear();
+                }
                 self.preview = None;
                 self.selected_actor = None;
                 self.validate();
@@ -1267,6 +1274,9 @@ impl Studio {
                 let art_changed = self.project_document.as_ref().map(|d| &d.art)
                     != restored_document.as_ref().map(|d| &d.art);
                 let art_dirty = self.art_editor.dirty || art_changed;
+                let kept_timing = (restored_document.is_none()
+                    && unsaved_guard::same_dialogue(&self.source, &snapshot.source))
+                .then(|| (self.alignment.clone(), self.scene_alignment.clone()));
                 self.project_document = restored_document;
                 self.source = snapshot.source;
                 self.document_changed();
@@ -1285,6 +1295,10 @@ impl Studio {
                     .as_ref()
                     .map(|d| d.timing.scene.clone())
                     .unwrap_or_default();
+                if let Some((line, scene)) = kept_timing {
+                    self.alignment = line;
+                    self.scene_alignment = scene;
+                }
                 self.stop_playback();
                 self.invalidate_scene();
                 self.jobs.clear();
@@ -1407,6 +1421,7 @@ impl Studio {
                 self.art_editor.reset();
                 self.project_document = None;
                 self.production = Default::default();
+                self.drag_recorder.clear();
                 self.shot_board.reset();
                 self.asset_dirty = false;
                 self.source = assets.source.clone();
@@ -1423,6 +1438,7 @@ impl Studio {
                 self.alignment.clear();
                 self.demo_assets = Some(assets);
                 self.validate();
+                self.mark_saved();
                 if self.script.is_some() {
                     self.prepare_scene_audio();
                     self.status = "Valmistellaan synteettistä ääniesimerkkiä. Äänet ovat testiääniä ja suun ajoitus havainnollinen. Kuuntele painamalla Toista ääni.".into();
@@ -1595,6 +1611,7 @@ impl Studio {
                     self.preview = None;
                     self.scene_index = 0;
                     self.validate();
+                    self.mark_saved();
                 }
                 Err(error) => self.status = format!("Projektin avaaminen: {error}"),
             }
@@ -1634,6 +1651,7 @@ impl Studio {
                 self.invalidate_scene();
                 self.jobs.clear();
                 self.preview = None;
+                self.mark_saved();
                 self.status = "Käsikirjoitus avattu; paina Tarkista ennen äänen valmistelua. Tuodut äänet käyttävät asetettua projektikansiota.".into();
             }
             Err(e) => self.status = e,
@@ -1675,7 +1693,14 @@ impl Studio {
                 doc.caption_mode = self.caption_mode;
                 doc.production = self.production.clone();
                 doc.model_policy = self.model_policy;
-                doc.event_log = self.drag_recorder.project_log();
+                doc.event_log = match self.drag_recorder.project_log() {
+                    Some(log) => {
+                        let script =
+                            motion_script::parse(&self.source).map_err(|e| e.to_string())?;
+                        Some(log.retain_for(&script)).filter(|log| !log.events.is_empty())
+                    }
+                    None => None,
+                };
                 motion_project::save_atomic(Path::new(&self.script_path), &doc)
                     .map_err(|e| e.to_string())?;
                 Ok(doc)
@@ -1689,6 +1714,7 @@ impl Studio {
                     self.art_editor.dirty = false;
                     self.flush_text_edit();
                     self.asset_dirty = false;
+                    self.mark_saved();
                     self.status = "Projekti ja resurssiluettelo tallennettu.".into();
                 }
                 Err(error) => self.status = format!("Projektin tallentaminen: {error}"),
@@ -1722,7 +1748,10 @@ impl Studio {
             return;
         }
         self.status = match std::fs::write(&self.script_path, &self.source) {
-            Ok(()) => format!("Käsikirjoitus tallennettu: {}", self.script_path),
+            Ok(()) => {
+                self.mark_saved();
+                format!("Käsikirjoitus tallennettu: {}", self.script_path)
+            }
             Err(e) => format!("Tiedoston {} tallentaminen: {e}", self.script_path),
         };
     }
@@ -2136,6 +2165,7 @@ impl Studio {
                 self.source = source;
                 self.project_document = None;
                 self.production = Default::default();
+                self.drag_recorder.clear();
                 self.shot_board.reset();
                 self.script_path.clear();
                 self.asset_dirty = false;
@@ -4534,7 +4564,7 @@ impl Studio {
                             .on_hover_text("Avaa projekti vasemman paneelin tiedostopolusta. Polku löytyy myös MotionScript-välilehdeltä.")
                             .clicked()
                         {
-                            self.open_script();
+                            self.request_discard(unsaved_guard::Action::Open);
                         }
                         if ui
                             .button("Tallenna")
@@ -4577,7 +4607,7 @@ impl Studio {
                             )
                             .clicked()
                         {
-                            self.load_sound_check();
+                            self.request_discard(unsaved_guard::Action::SoundCheck);
                         }
                     });
                     if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
@@ -7020,6 +7050,7 @@ impl eframe::App for Studio {
         }
         self.workspace_ui(ctx);
         self.character_builder_ui(ctx);
+        self.unsaved_ui(ctx);
         if self.character_drag.is_none() {
             self.drag_recorder.cancel();
         }
