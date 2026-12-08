@@ -1707,6 +1707,7 @@ name = "motion-library"
 version = "1.0.0"
 dependencies = [
  "motion-art",
+ "motion-rig",
  "serde",
  "serde_json",
  "serde_yaml",
@@ -2980,6 +2981,7 @@ dependencies = [
  "motion-audio",
  "motion-export",
  "motion-jobs",
+ "motion-library",
  "motion-lipsync",
  "motion-project",
  "motion-render",
