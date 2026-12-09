@@ -1,4 +1,5 @@
 //! Detached live clip instance controls; all mutations use validated source actions.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{ActorEasing, ClipBlendMode, ClipInstance, InstanceWeightKey, Script};
 
@@ -131,7 +132,11 @@ impl State {
         };
         if self.editing {
             ui.label(format!("Viittauksen tunnus: {}", draft.id));
-        } else if ui.text_edit_singleline(&mut draft.id).changed() {
+        } else if ui
+            .add(crate::a11y::line(&mut draft.id))
+            .named("Viittauksen tunnus")
+            .changed()
+        {
             self.confirm_delete = false;
         }
         ui.small(
@@ -144,7 +149,8 @@ impl State {
                 for name in script.animation_clips.keys() {
                     ui.selectable_value(&mut draft.clip, name.clone(), name);
                 }
-            });
+            })
+            .named("Liikekatkelma");
         if previous != draft.clip {
             self.confirm_delete = false;
         }
@@ -162,7 +168,8 @@ impl State {
                         }
                     }
                 }
-            });
+            })
+            .named("Yhdistämistapa");
         let mut grouped = draft.normalized_group.is_some();
         if ui
             .checkbox(&mut grouped, "Normalisoi korvaavien liikkeiden ryhmä")
@@ -177,7 +184,11 @@ impl State {
         if let Some(group) = &mut draft.normalized_group {
             ui.horizontal(|ui| {
                 ui.label("Ryhmän tunnus");
-                if ui.text_edit_singleline(group).changed() {
+                if ui
+                    .add(crate::a11y::line(group))
+                    .named("Ryhmän tunnus")
+                    .changed()
+                {
                     self.confirm_delete = false;
                 }
             });
@@ -235,7 +246,7 @@ impl State {
         ] {
             ui.horizontal(|ui| {
                 ui.label(label);
-                if number_field(ui, value) {
+                if number_field(ui, label, value) {
                     self.confirm_delete = false;
                 }
             });
@@ -246,9 +257,9 @@ impl State {
             ui.push_id(index, |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Aika");
-                    let time_changed = number_field(ui, &mut key.time);
+                    let time_changed = number_field(ui, "Aika", &mut key.time);
                     ui.label("Paino (0–1)");
-                    let weight_changed = number_field(ui, &mut key.weight);
+                    let weight_changed = number_field(ui, "Paino (0–1)", &mut key.weight);
                     if time_changed || weight_changed {
                         self.confirm_delete = false;
                     }
@@ -267,7 +278,8 @@ impl State {
                                     self.confirm_delete = false;
                                 }
                             }
-                        });
+                        })
+                        .named("Siirtymätapa");
                     if ui.button("Poista avainruutu").clicked() {
                         remove = Some(index);
                     }
@@ -510,7 +522,7 @@ fn easing_label(easing: ActorEasing) -> &'static str {
     }
 }
 
-fn number_field(ui: &mut egui::Ui, value: &mut f64) -> bool {
+fn number_field(ui: &mut egui::Ui, name: &str, value: &mut f64) -> bool {
     if !value.is_finite() {
         ui.colored_label(egui::Color32::LIGHT_RED, value.to_string());
         return false;
@@ -518,6 +530,7 @@ fn number_field(ui: &mut egui::Ui, value: &mut f64) -> bool {
     let mut edited = *value;
     if ui
         .add(egui::DragValue::new(&mut edited).speed(0.05))
+        .named(name)
         .changed()
     {
         *value = edited;

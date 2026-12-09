@@ -1,10 +1,11 @@
 //! Controls for a cue's track, pan and fades and for the scene's mixer settings.
 //! Edits stay in the cue draft until it is applied.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{AudioCue, AudioMix, AudioTrack, Ducking, TrackSettings};
 
-fn drag(ui: &mut egui::Ui, value: &mut f64) {
-    ui.add(egui::DragValue::new(value).speed(0.01));
+fn drag(ui: &mut egui::Ui, name: &str, value: &mut f64) {
+    ui.add(egui::DragValue::new(value).speed(0.01)).named(name);
 }
 
 /// Extra rows of a cue's two-column grid.
@@ -21,7 +22,7 @@ pub fn cue_rows(ui: &mut egui::Ui, cue: &mut AudioCue) {
         ("Häivytys ulos (s)", &mut cue.fade_out),
     ] {
         ui.label(label);
-        drag(ui, value);
+        drag(ui, label, value);
         ui.end_row();
     }
 }
@@ -42,10 +43,12 @@ pub fn mix_ui(ui: &mut egui::Ui, mix: &mut AudioMix) {
                 ];
                 for (name, track) in tracks {
                     ui.label(name);
-                    drag(ui, &mut track.gain);
-                    drag(ui, &mut track.pan);
-                    ui.checkbox(&mut track.mute, "");
-                    ui.checkbox(&mut track.solo, "");
+                    drag(ui, &format!("{name}: voimakkuus"), &mut track.gain);
+                    drag(ui, &format!("{name}: panorointi"), &mut track.pan);
+                    ui.checkbox(&mut track.mute, "")
+                        .named(format!("{name}: mykistä"));
+                    ui.checkbox(&mut track.solo, "")
+                        .named(format!("{name}: soolo"));
                     ui.end_row();
                 }
             });
@@ -66,7 +69,7 @@ pub fn mix_ui(ui: &mut egui::Ui, mix: &mut AudioMix) {
                         ("Palautus (s)", &mut duck.release),
                     ] {
                         ui.label(label);
-                        drag(ui, value);
+                        drag(ui, label, value);
                         ui.end_row();
                     }
                 });

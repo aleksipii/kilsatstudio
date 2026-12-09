@@ -1,4 +1,5 @@
 //! Detached character voice settings, committed only through an explicit Apply.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{Script, VoiceConfig};
 
@@ -60,7 +61,8 @@ impl Draft {
                 }
             }
             ui.label("Äänen tunnus (asennettava erikseen)");
-            ui.add(egui::TextEdit::singleline(&mut voice.preset).char_limit(128));
+            ui.add(crate::a11y::line(&mut voice.preset).char_limit(128))
+                .named("Äänen tunnus");
             if voice.provider == "piper" {
                 egui::ComboBox::from_label("Suomenkielinen ääni")
                     .selected_text(
@@ -114,7 +116,8 @@ impl Draft {
                     egui::DragValue::new(&mut voice.speed)
                         .range(0.5..=2.0)
                         .speed(0.05),
-                );
+                )
+                .named("Puheen nopeus");
             });
             ui.small("Valitun äänen tiedostojen pitää olla asennettuina paikallisesti. Tämä muokkain ei lataa malleja tai ääniä.");
             ui.small("Hahmon ilmeet eivät muuta Kokoron puheääntä.");

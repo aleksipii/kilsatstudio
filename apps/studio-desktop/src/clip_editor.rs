@@ -1,4 +1,5 @@
 //! Detached scene-local rule clip intensities. Only Apply changes screenplay data.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{ActorEasing, ClipWeightKeyframe, ClipWeights, Scene};
 
@@ -184,7 +185,7 @@ impl TrackDraft {
                             if key.time.is_finite() {
                                 let mut edited = key.time;
                                 if ui
-                                    .add(egui::DragValue::new(&mut edited).speed(0.05))
+                                    .add(egui::DragValue::new(&mut edited).speed(0.05)).named("Aika (sekuntia)")
                                     .changed()
                                 {
                                     key.time = edited;
@@ -230,7 +231,7 @@ impl TrackDraft {
                                         easing_label(easing),
                                     );
                                 }
-                            });
+                            }).named("Siirtymätapa");
                         if ui.button("Poista voimakkuuden avainruutu").clicked() {
                             remove = Some(index);
                         }
@@ -241,15 +242,15 @@ impl TrackDraft {
             self.keys.remove(index);
         }
         let next_time = self.next_key_time();
-        if ui
+        let add = ui
             .add_enabled(
                 next_time.is_some(),
                 egui::Button::new("Lisää voimakkuuden avainruutu"),
             )
-            .clicked()
-        {
+            .clicked();
+        if let (true, Some(time)) = (add, next_time) {
             self.keys.push(ClipWeightKeyframe {
-                time: next_time.expect("enabled Add requires an available key time"),
+                time,
                 weights: self
                     .keys
                     .last()

@@ -3,6 +3,7 @@
 //! future poses green, fading with distance. The poses come from the same
 //! scene evaluation as playback; the current frame's camera frames them, so
 //! movement on screen reads against a still view. UI state only, never saved.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::Script;
 
@@ -126,9 +127,11 @@ impl OnionSkin {
             );
             ui.add_enabled_ui(self.enabled, |ui| {
                 ui.label("ennen");
-                ui.add(egui::DragValue::new(&mut self.before).range(0..=MAX_GHOSTS));
+                ui.add(egui::DragValue::new(&mut self.before).range(0..=MAX_GHOSTS))
+                    .named("Haamuja ennen");
                 ui.label("jälkeen");
-                ui.add(egui::DragValue::new(&mut self.after).range(0..=MAX_GHOSTS));
+                ui.add(egui::DragValue::new(&mut self.after).range(0..=MAX_GHOSTS))
+                    .named("Haamuja jälkeen");
                 ui.selectable_value(&mut self.keys, false, "ruuduittain");
                 ui.selectable_value(&mut self.keys, true, "avainruuduittain");
                 if !self.keys {
@@ -137,7 +140,8 @@ impl OnionSkin {
                         egui::DragValue::new(&mut self.step)
                             .range(1..=MAX_STEP)
                             .suffix(" ruutua"),
-                    );
+                    )
+                    .named("Haamujen väli");
                 }
                 ui.checkbox(&mut self.only_selected, "vain valittu hahmo");
             });

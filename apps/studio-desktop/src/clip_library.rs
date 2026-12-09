@@ -1,4 +1,5 @@
 //! Detached controls for the project-local authored bone clip library.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::Script;
 
@@ -102,7 +103,11 @@ impl State {
             .and_then(|scene| scene.composition.bone_tracks.get(actor))
             .is_some_and(|tracks| tracks.values().any(|keys| !keys.is_empty()));
         ui.label(format!("Tallenna hahmosta {actor}"));
-        if ui.text_edit_singleline(&mut self.name).changed() {
+        if ui
+            .add(crate::a11y::line(&mut self.name))
+            .named("Liikkeen nimi")
+            .changed()
+        {
             self.replace_capture = false;
         }
         let valid_name = !self.name.is_empty()
@@ -158,7 +163,8 @@ impl State {
                 for name in script.animation_clips.keys() {
                     ui.selectable_value(&mut self.selected, name.clone(), name);
                 }
-            });
+            })
+            .named("Tallennettu liike");
         if previous != self.selected {
             self.retime = false;
             self.at = 0.0;
@@ -189,11 +195,11 @@ impl State {
                 ui.small("Kopioidut radat ovat itsenäisiä. Ne säilyttävät pääteasentonsa ennen ensimmäistä ja viimeisen avainruudun jälkeen. Kopiointi ei luo suoraa katkelmaviittausta eikä sekoita liikekatkelmia.");
                 ui.horizontal(|ui| {
                     ui.label("Alku (sekuntia)");
-                    if time_field(ui, &mut self.at) {
+                    if time_field(ui, "Alku (sekuntia)", &mut self.at) {
                         self.replace_target = false;
                     }
                     ui.label("Kesto (sekuntia)");
-                    if time_field(ui, &mut self.duration) {
+                    if time_field(ui, "Kesto (sekuntia)", &mut self.duration) {
                         self.replace_target = false;
                     }
                 });
@@ -298,7 +304,7 @@ impl State {
                     }
                 }
             });
-            if ui.add(egui::TextEdit::multiline(&mut self.exchange).char_limit(EXCHANGE_LIMIT).desired_rows(5).hint_text("Liitä viedyn liikekirjaston JSON-teksti")).changed() {
+            if ui.add(egui::TextEdit::multiline(&mut self.exchange).char_limit(EXCHANGE_LIMIT).desired_rows(5).hint_text("Liitä viedyn liikekirjaston JSON-teksti")).named("Liikekirjaston JSON").changed() {
                 self.replace_import = false;
                 self.exchange_status.clear();
             }
@@ -409,7 +415,7 @@ fn reference_counts(script: &Script, name: &str) -> (usize, usize) {
 }
 
 /// Nonfinite drafts remain visible and invalid rather than silently becoming valid.
-fn time_field(ui: &mut egui::Ui, value: &mut f64) -> bool {
+fn time_field(ui: &mut egui::Ui, name: &str, value: &mut f64) -> bool {
     if !value.is_finite() {
         ui.colored_label(egui::Color32::LIGHT_RED, value.to_string());
         return false;
@@ -417,6 +423,7 @@ fn time_field(ui: &mut egui::Ui, value: &mut f64) -> bool {
     let mut edited = *value;
     if ui
         .add(egui::DragValue::new(&mut edited).speed(0.05))
+        .named(name)
         .changed()
     {
         *value = edited;

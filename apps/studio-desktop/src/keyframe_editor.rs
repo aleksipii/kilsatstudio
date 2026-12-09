@@ -1,4 +1,5 @@
 //! Detached actor root-transform track editor. The caller owns validation/history.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{ActorEasing, ActorKey, Scene};
 
@@ -78,7 +79,8 @@ impl Draft {
                                 ("Y-mittakaava", &mut key.scale_y, 0.01),
                             ] {
                                 ui.label(label);
-                                ui.add(egui::DragValue::new(value).speed(speed));
+                                ui.add(egui::DragValue::new(value).speed(speed))
+                                    .named(label);
                                 ui.end_row();
                             }
                             ui.label("Liikkeen pehmennys");
@@ -96,7 +98,8 @@ impl Draft {
                                             easing_label(easing),
                                         );
                                     }
-                                });
+                                })
+                                .named("Liikkeen pehmennys");
                             ui.end_row();
                         });
                         if ui.button("Poista avainruutu").clicked() {

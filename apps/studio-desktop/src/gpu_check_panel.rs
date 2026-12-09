@@ -1,4 +1,5 @@
 //! Hardware evidence collection is explicit and does not imply full renderer parity.
+use crate::a11y::Named;
 use crate::gpu_check_worker::{self, Worker};
 use eframe::egui;
 #[derive(Default)]
@@ -30,10 +31,8 @@ impl Panel {
         }
         ui.horizontal(|ui| {
             ui.label("Uuden tuloskansion koko polku");
-            ui.add_enabled(
-                !self.worker.busy(),
-                egui::TextEdit::singleline(&mut self.output),
-            );
+            ui.add_enabled(!self.worker.busy(), crate::a11y::line(&mut self.output))
+                .named("Uuden tuloskansion koko polku");
         });
         if ui
             .add_enabled(

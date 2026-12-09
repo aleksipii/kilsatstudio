@@ -60,13 +60,10 @@ fn create_directory(parent: &Path, nonce: u128, next: &AtomicU64) -> Result<Path
         match std::fs::create_dir(&root) {
             Ok(()) => return Ok(root),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(error) => return Err(format!("Create sound-check directory: {error}")),
+            Err(error) => return Err(format!("Ääniesimerkin kansion luonti: {error}")),
         }
     }
-    Err(
-        "Create sound-check directory: could not reserve a unique directory after 128 attempts"
-            .into(),
-    )
+    Err("Ääniesimerkin kansion luonti: yksilöllistä kansiota ei saatu 128 yrityksellä".into())
 }
 
 impl Drop for DemoAssets {
@@ -127,7 +124,7 @@ scenes:
       - {type: move, at: 0.0, actor: ALEX, x: 1400, y: 740, duration: 0.5}
       - {type: emotion, at: 0.5, actor: EMMA, value: happy}
       - {type: gesture, at: 0.5, actor: EMMA, value: wave, duration: 1.0}
-      - {type: speak, at: 1.0, actor: EMMA, text: "Synthetic tone A; no speech", audio: emma.wav}
+      - {type: speak, at: 1.0, actor: EMMA, text: "Synteettinen testiääni A; ei puhetta", audio: emma.wav}
       - {type: emotion, at: 2.0, actor: ALEX, value: surprised}
       - {type: speak, at: 2.5, actor: ALEX, text: "Synthetic tone B; no speech", audio: alex.wav}
       - {type: move, at: 3.2, actor: EMMA, x: 850, y: 740, duration: 1.0}

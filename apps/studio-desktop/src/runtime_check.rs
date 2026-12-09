@@ -43,7 +43,7 @@ impl Worker {
     pub fn submit(&self, request: Request) -> Result<(), String> {
         self.tx
             .try_send(request)
-            .map_err(|e| format!("Preflight queue: {e}"))
+            .map_err(|e| format!("Esitarkistuksen työjono: {e}"))
     }
     pub fn poll(&self) -> Option<Result<String, String>> {
         self.rx.try_recv().ok()
@@ -70,10 +70,10 @@ fn output_dir() -> Result<OutputDir, String> {
         match fs::create_dir(&path) {
             Ok(()) => return Ok(OutputDir(path)),
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(format!("Cannot create preflight output: {e}")),
+            Err(e) => return Err(format!("Esitarkistuksen tuloskansiota ei voi luoda: {e}")),
         }
     }
-    Err("Cannot allocate preflight output directory".into())
+    Err("Esitarkistuksen tuloskansiota ei voi varata".into())
 }
 fn read_output(path: &PathBuf) -> Result<String, String> {
     let mut text = String::new();
@@ -81,16 +81,16 @@ fn read_output(path: &PathBuf) -> Result<String, String> {
         .map_err(|e| e.to_string())?
         .take(LIMIT + 1)
         .read_to_string(&mut text)
-        .map_err(|e| format!("Invalid preflight output: {e}"))?;
+        .map_err(|e| format!("Virheellinen esitarkistuksen tulos: {e}"))?;
     if text.len() as u64 > LIMIT {
-        return Err("Preflight output exceeded 64 KiB".into());
+        return Err("Esitarkistuksen tulos ylitti 64 KiB".into());
     }
     Ok(text)
 }
 fn run(request: Request, timeout: Duration, stop: &AtomicBool) -> Result<String, String> {
     if !request.doctor.is_file() {
         return Err(format!(
-            "Preflight script missing: {}. Install doctor.py beside runtime.py.",
+            "Esitarkistuksen skripti puuttuu: {}. Asenna doctor.py runtime.py:n viereen.",
             request.doctor.display()
         ));
     }
@@ -115,7 +115,7 @@ fn run(request: Request, timeout: Duration, stop: &AtomicBool) -> Result<String,
         .stdout(File::create(&stdout).map_err(|e| e.to_string())?)
         .stderr(File::create(&stderr).map_err(|e| e.to_string())?);
     let mut child = command.spawn().map_err(|e| {
-        format!("Cannot start configured Python: {e}. Set an installed Python executable.")
+        format!("Asetettua Pythonia ei voi käynnistää: {e}. Valitse asennettu Python-ohjelma.")
     })?;
     let start = Instant::now();
     let status = loop {
@@ -126,9 +126,9 @@ fn run(request: Request, timeout: Duration, stop: &AtomicBool) -> Result<String,
             let _ = child.kill();
             let _ = child.wait();
             return Err(if excess {
-                "Preflight output exceeded 64 KiB"
+                "Esitarkistuksen tulos ylitti 64 KiB"
             } else {
-                "Preflight stopped or timed out. Check the Python executable and retry."
+                "Esitarkistus pysähtyi tai aikakatkaistiin. Tarkista Python-ohjelma ja yritä uudelleen."
             }
             .into());
         }
@@ -149,7 +149,7 @@ fn run(request: Request, timeout: Duration, stop: &AtomicBool) -> Result<String,
 fn summarize(output: &str, code: Option<i32>, stderr: &str) -> Result<String, String> {
     let report: serde_json::Value = serde_json::from_str(output).map_err(|_| {
         format!(
-            "Python preflight returned invalid JSON (exit {code:?}). {}",
+            "Python-esitarkistus palautti virheellisen JSONin (paluukoodi {code:?}). {}",
             stderr.chars().take(500).collect::<String>()
         )
     })?;
@@ -160,7 +160,7 @@ fn summarize(output: &str, code: Option<i32>, stderr: &str) -> Result<String, St
         && report["ok"] == true
         && report["errors"].as_array().is_some_and(Vec::is_empty)
     {
-        Ok("Local preflight passed. Packages and assets were checked; actual CPU synthesis and audio playback remain to be tested.".into())
+        Ok("Paikallinen esitarkistus läpäisty. Paketit ja resurssit tarkistettiin; varsinainen CPU-puhesynteesi ja äänen toisto on vielä testattava.".into())
     } else {
         let errors = report["errors"]
             .as_array()
@@ -174,7 +174,7 @@ fn summarize(output: &str, code: Option<i32>, stderr: &str) -> Result<String, St
             .collect::<Vec<_>>()
             .join("\n");
         Err(format!(
-            "Local setup incomplete (exit {code:?}):\n{errors}\nNo assets were downloaded."
+            "Paikallinen asennus on keskeneräinen (paluukoodi {code:?}):\n{errors}\nResursseja ei ladattu."
         ))
     }
 }
@@ -211,7 +211,7 @@ mod tests {
             &AtomicBool::new(false)
         )
         .unwrap_err()
-        .contains("timed out"));
+        .contains("aikakatkaistiin"));
         fs::write(
             &script,
             "printf '%s' '{\"schema_version\":1,\"ok\":true,\"errors\":[]}'",

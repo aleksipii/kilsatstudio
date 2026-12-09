@@ -45,9 +45,11 @@ impl Worker {
     /// Replaces the pending frame, never blocks on raster work or spawns a thread.
     pub fn request(&self, request: Request) -> Result<(), String> {
         let (lock, wake) = &*self.shared;
-        let mut state = lock.lock().map_err(|_| "Preview worker lock failed")?;
+        let mut state = lock
+            .lock()
+            .map_err(|_| "Esikatselun taustatyön lukitus epäonnistui")?;
         if state.stopped {
-            return Err("Preview worker stopped".into());
+            return Err("Esikatselun taustatyö pysähtyi".into());
         }
         if let Some((generation, cancel)) = &state.active {
             if *generation != request.generation {
@@ -148,7 +150,7 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
             }
         }))
         .unwrap_or_else(|_| {
-            Err("Preview compositor panicked; revise inputs before retrying".into())
+            Err("Esikatselun koostaja kaatui; korjaa syötteet ennen uutta yritystä".into())
         });
         let Ok(mut state) = shared.0.lock() else {
             return;

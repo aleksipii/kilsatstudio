@@ -22,7 +22,7 @@ pub struct Playback;
 #[cfg(not(target_os = "macos"))]
 impl Playback {
     pub fn new() -> Result<Self, String> {
-        Err("Audio-device preview requires macOS. Use waveform scrubbing here, or run the desktop application on a Mac with an output device.".into())
+        Err("Äänilaitteen esikuuntelu vaatii macOS:n. Käytä tässä aaltomuodon selausta tai aja sovellusta Macilla, jossa on äänilaite.".into())
     }
     pub fn play(&self, _: Arc<AudioBuffer>, _: u64) -> Result<(), String> {
         Self::new().map(|_| ())
@@ -93,7 +93,7 @@ mod macos {
                                 match OutputStream::try_default() {
                                     Ok(stream) => output = Some(stream),
                                     Err(e) => {
-                                        error = Some(format!("Open default audio output: {e}. Check macOS Sound settings and reconnect the output device, then retry Play."));
+                                        error = Some(format!("Oletusäänilaitteen avaaminen: {e}. Tarkista macOS:n Ääni-asetukset, kytke äänilaite uudelleen ja yritä toistoa uudelleen."));
                                     }
                                 }
                             }
@@ -114,16 +114,17 @@ mod macos {
                     snapshot.error = error.clone();
                     publish(&updates, snapshot);
                 }
-            }).map_err(|e| format!("Start audio playback worker: {e}"))?;
+            }).map_err(|e| format!("Äänentoiston taustatyön käynnistys: {e}"))?;
             Ok(Self { tx, state })
         }
         fn send(&self, command: Command) -> Result<(), String> {
             self.tx.try_send(command).map_err(|e| match e {
                 TrySendError::Full(_) => {
-                    "Audio controls busy; retry after the pending command completes.".into()
+                    "Äänen ohjaus on varattu; yritä uudelleen, kun edellinen komento valmistuu."
+                        .into()
                 }
                 TrySendError::Disconnected(_) => {
-                    "Audio worker stopped; reopen the application after checking the output device."
+                    "Äänen taustatyö pysähtyi; tarkista äänilaite ja avaa sovellus uudelleen."
                         .into()
                 }
             })
@@ -289,6 +290,6 @@ mod tests {
     #[cfg(not(target_os = "macos"))]
     #[test]
     fn unavailable_device_backend_is_actionable() {
-        assert!(Playback::new().err().unwrap().contains("requires macOS"));
+        assert!(Playback::new().err().unwrap().contains("vaatii macOS:n"));
     }
 }

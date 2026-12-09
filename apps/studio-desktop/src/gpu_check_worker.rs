@@ -28,7 +28,7 @@ impl Default for Worker {
         thread::spawn(move || {
             while let Ok((helper, output, cancel)) = rx.recv() {
                 let result = std::panic::catch_unwind(|| run(&helper, &output, &cancel))
-                    .unwrap_or_else(|_| Err("GPU helper worker panicked".into()));
+                    .unwrap_or_else(|_| Err("GPU-apuohjelman taustatyö kaatui".into()));
                 if tx.send(result).is_err() {
                     break;
                 }
@@ -45,7 +45,7 @@ impl Default for Worker {
 impl Worker {
     pub fn start(&mut self, helper: PathBuf, output: PathBuf) -> Result<(), String> {
         if self.busy {
-            return Err("GPU check already running".into());
+            return Err("GPU-tarkistus on jo käynnissä".into());
         }
         let cancel = Arc::new(AtomicBool::new(false));
         self.tasks
@@ -78,36 +78,42 @@ impl Drop for Worker {
 
 pub fn bundled_helper() -> Result<PathBuf, String> {
     if !cfg!(target_os = "macos") {
-        return Err("Metal check requires the packaged macOS preview on a physical Mac.".into());
+        return Err(
+            "Metal-tarkistus vaatii paketoidun macOS-sovelluksen fyysisellä Macilla.".into(),
+        );
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let macos = exe.parent().ok_or("Missing app executable directory")?;
     if macos.file_name().and_then(|s| s.to_str()) != Some("MacOS") {
-        return Err("Use the packaged macOS preview containing the signed GPU helper.".into());
+        return Err(
+            "Käytä paketoitua macOS-sovellusta, jossa on allekirjoitettu GPU-apuohjelma.".into(),
+        );
     }
-    let contents = macos.parent().ok_or("Missing app Contents")?;
+    let contents = macos
+        .parent()
+        .ok_or("Sovelluksen Contents-kansio puuttuu")?;
     let helper = contents.join("Resources/bin/gpu_probe");
     if std::fs::symlink_metadata(&helper)
-        .map_err(|_| "This preview has no GPU helper. Install a newer Mac preview package.")?
+        .map_err(|_| "Tässä versiossa ei ole GPU-apuohjelmaa. Asenna uudempi Mac-paketti.")?
         .file_type()
         .is_symlink()
     {
         return Err("Symlinked GPU helper refused".into());
     }
     if !helper.is_file() {
-        return Err("Bundled GPU helper is missing".into());
+        return Err("Sovelluksen GPU-apuohjelma puuttuu".into());
     }
     Ok(helper)
 }
 fn run(helper: &Path, output: &Path, cancel: &AtomicBool) -> Result<Evidence, String> {
     if !output.is_absolute() || output.file_name().is_none() {
-        return Err("Choose a new absolute output directory".into());
+        return Err("Valitse uusi tuloskansio koko polkuna".into());
     }
     if output.symlink_metadata().is_ok() {
-        return Err("Output already exists; choose a new directory".into());
+        return Err("Tuloskansio on jo olemassa; valitse uusi kansio".into());
     }
     if !output.parent().is_some_and(Path::is_dir) {
-        return Err("Output parent must already exist".into());
+        return Err("Tuloskansion yläkansion on oltava olemassa".into());
     }
     if cancel.load(Ordering::Relaxed) {
         return Err("Cancelled".into());
@@ -119,18 +125,18 @@ fn run(helper: &Path, output: &Path, cancel: &AtomicBool) -> Result<Evidence, St
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Cannot start bundled GPU helper: {e}"))?;
+        .map_err(|e| format!("GPU-apuohjelmaa ei voi käynnistää: {e}"))?;
     let started = Instant::now();
     loop {
         if cancel.load(Ordering::Relaxed) || started.elapsed() > Duration::from_secs(30) {
             let _ = child.kill();
             let _ = child.wait();
             return Err(
-                "GPU check cancelled or timed out. Any partial output is retained for inspection."
+                "GPU-tarkistus peruttiin tai aikakatkaistiin. Osittaiset tulokset säilytetään tarkastelua varten."
                     .into(),
             );
         }
-        match child.try_wait(){Ok(Some(status)) if status.success()=>break,Ok(Some(status))=>return Err(format!("GPU helper failed ({status}); inspect output if present. No hardware acceptance recorded.")),Err(e)=>{let _=child.kill();let _=child.wait();return Err(e.to_string());},Ok(None)=>thread::sleep(Duration::from_millis(20))}
+        match child.try_wait(){Ok(Some(status)) if status.success()=>break,Ok(Some(status))=>return Err(format!("GPU-apuohjelma epäonnistui ({status}); tarkista mahdolliset tulokset. Laitteistohyväksyntää ei kirjattu.")),Err(e)=>{let _=child.kill();let _=child.wait();return Err(e.to_string());},Ok(None)=>thread::sleep(Duration::from_millis(20))}
     }
     validate(output)
 }
@@ -138,7 +144,7 @@ fn bounded(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
     let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.len() > max {
-        return Err("Invalid or oversized GPU evidence file".into());
+        return Err("GPU-tulostiedosto on virheellinen tai liian suuri".into());
     }
     let mut bytes = Vec::new();
     std::fs::File::open(path)
@@ -172,7 +178,7 @@ fn validate(output: &Path) -> Result<Evidence, String> {
             .is_none_or(|a| !a.is_empty())
         || report["adapter"].as_str().is_none_or(str::is_empty)
     {
-        return Err("GPU report failed Metal hardware fixture checks".into());
+        return Err("GPU-raportti ei läpäissyt Metal-laitteistotarkistuksia".into());
     }
     let rgba = bounded(&output.join("fixture.rgba"), 256 * 256 * 4)?;
     if rgba.len() != 256 * 256 * 4 {
@@ -194,7 +200,7 @@ mod tests {
             &AtomicBool::new(false)
         )
         .unwrap_err()
-        .contains("absolute"));
+        .contains("koko polkuna"));
     }
     #[test]
     fn evidence_rejects_software() {
@@ -224,7 +230,7 @@ mod tests {
         let started = Instant::now();
         assert!(run(&helper, &root.join("output"), &cancel)
             .unwrap_err()
-            .contains("cancelled"));
+            .contains("peruttiin"));
         thread.join().unwrap();
         assert!(started.elapsed() < Duration::from_secs(3));
         assert!(!root.join("output").exists());
@@ -238,7 +244,7 @@ mod tests {
         std::fs::write(root.join("keep"), b"mine").unwrap();
         assert!(run(Path::new("unused"), &root, &AtomicBool::new(false))
             .unwrap_err()
-            .contains("already exists"));
+            .contains("on jo olemassa"));
         assert_eq!(std::fs::read(root.join("keep")).unwrap(), b"mine");
         std::fs::remove_dir_all(root).unwrap();
     }

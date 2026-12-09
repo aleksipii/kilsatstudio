@@ -4,6 +4,7 @@
 //! pose silhouette and saves the sheet as SVG and PNG. Sheet rendering and PNG
 //! encoding run on one background thread at a time, never on the event loop.
 //! Choosing a style here previews it; the project rig is not changed.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_art::style::CharacterStyle;
 use motion_render::model_sheet::{render_model_sheet, ModelSheetOptions, Proportions};
@@ -144,11 +145,13 @@ impl Panel {
                 for style in CharacterStyle::ALL {
                     ui.selectable_value(&mut self.style, style, style.name());
                 }
-            });
+            })
+            .named("Mallikuvan tyyli");
         ui.weak("Tyyli näkyy vain model sheetissä. Projektin hahmo ei muutu.");
         ui.horizontal(|ui| {
             ui.label("Tuloskansion koko polku");
-            ui.add_enabled(!self.busy(), egui::TextEdit::singleline(&mut self.output));
+            ui.add_enabled(!self.busy(), crate::a11y::line(&mut self.output))
+                .named("Tuloskansion koko polku");
         });
         ui.horizontal(|ui| {
             if ui

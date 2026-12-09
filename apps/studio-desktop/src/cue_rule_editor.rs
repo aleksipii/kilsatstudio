@@ -2,6 +2,7 @@
 //! Apply returns a complete validated source transaction; drawing the controls never
 //! sorts, clamps or otherwise rewrites values. Cues reference project-relative `.wav`
 //! paths only: nothing here opens or decodes a file.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{
     AudioCue, AudioMix, ClipBlendMode, Rule, RuleCameraPreset, RuleCondition, RuleEffect,
@@ -11,8 +12,9 @@ use motion_script::{
 const ID_LIMIT: usize = 64;
 const ASSET_LIMIT: usize = 512;
 
-fn text(ui: &mut egui::Ui, value: &mut String, limit: usize) {
-    ui.add(egui::TextEdit::singleline(value).char_limit(limit));
+fn text(ui: &mut egui::Ui, name: &str, value: &mut String, limit: usize) {
+    ui.add(crate::a11y::line(value).char_limit(limit))
+        .named(name);
 }
 
 pub struct CueDraft {
@@ -87,10 +89,10 @@ impl CueDraft {
                 .show(ui, |ui| {
                     egui::Grid::new("cue_fields").num_columns(2).show(ui, |ui| {
                         ui.label("Tunnus");
-                        text(ui, &mut cue.id, ID_LIMIT);
+                        text(ui, "Tunnus", &mut cue.id, ID_LIMIT);
                         ui.end_row();
                         ui.label("Tiedosto (.wav)");
-                        text(ui, &mut cue.asset, ASSET_LIMIT);
+                        text(ui, "Tiedosto (.wav)", &mut cue.asset, ASSET_LIMIT);
                         ui.end_row();
                         for (label, value, speed) in [
                             ("Alku (kohtauksen sekuntia)", &mut cue.at, 0.05),
@@ -102,7 +104,8 @@ impl CueDraft {
                             ),
                         ] {
                             ui.label(label);
-                            ui.add(egui::DragValue::new(value).speed(speed));
+                            ui.add(egui::DragValue::new(value).speed(speed))
+                                .named(label);
                             ui.end_row();
                         }
                         ui.label("Kesto");
@@ -112,7 +115,8 @@ impl CueDraft {
                                 cue.duration = limited.then_some(1.0);
                             }
                             if let Some(duration) = &mut cue.duration {
-                                ui.add(egui::DragValue::new(duration).speed(0.05));
+                                ui.add(egui::DragValue::new(duration).speed(0.05))
+                                    .named("Kesto");
                             }
                         });
                         ui.end_row();
@@ -276,7 +280,7 @@ impl RuleDraft {
                             .num_columns(2)
                             .show(ui, |ui| {
                                 ui.label("Nimi");
-                                text(ui, &mut row.name, MAX_RULE_NAME);
+                                text(ui, "Nimi", &mut row.name, MAX_RULE_NAME);
                                 ui.end_row();
                                 ui.label("Käynnistävä tapahtuma");
                                 egui::ComboBox::from_id_salt("trigger")
@@ -295,30 +299,51 @@ impl RuleDraft {
                                                 trigger_label(t),
                                             );
                                         }
-                                    });
+                                    })
+                                    .named("Käynnistävä tapahtuma");
                                 ui.end_row();
                                 ui.label("Ehdon arvo");
-                                text(ui, &mut row.value, ID_LIMIT);
+                                text(ui, "Ehdon arvo", &mut row.value, ID_LIMIT);
                                 ui.end_row();
                                 if row.rule.on == RuleTrigger::Time {
                                     ui.label("Hetki (kohtauksen sekuntia)");
-                                    opt_drag(ui, &mut row.rule.at, 0.0);
+                                    opt_drag(
+                                        ui,
+                                        "Hetki (kohtauksen sekuntia)",
+                                        &mut row.rule.at,
+                                        0.0,
+                                    );
                                     ui.end_row();
                                 }
                                 ui.label("Vain kohtaukset (pilkuilla erotettu)");
-                                text(ui, &mut row.scenes, ASSET_LIMIT);
+                                text(
+                                    ui,
+                                    "Vain kohtaukset (pilkuilla erotettu)",
+                                    &mut row.scenes,
+                                    ASSET_LIMIT,
+                                );
                                 ui.end_row();
                                 ui.label("Ehdon hahmo");
-                                text(ui, &mut row.when_actor, ID_LIMIT);
+                                text(ui, "Ehdon hahmo", &mut row.when_actor, ID_LIMIT);
                                 ui.end_row();
                                 ui.label("Ehdon tunne");
-                                text(ui, &mut row.when_emotion, ID_LIMIT);
+                                text(ui, "Ehdon tunne", &mut row.when_emotion, ID_LIMIT);
                                 ui.end_row();
                                 ui.label("Alkaen (sekuntia)");
-                                opt_drag(ui, &mut row.rule.condition.from, 0.0);
+                                opt_drag(
+                                    ui,
+                                    "Alkaen (sekuntia)",
+                                    &mut row.rule.condition.from,
+                                    0.0,
+                                );
                                 ui.end_row();
                                 ui.label("Päättyen (sekuntia)");
-                                opt_drag(ui, &mut row.rule.condition.until, 1.0);
+                                opt_drag(
+                                    ui,
+                                    "Päättyen (sekuntia)",
+                                    &mut row.rule.condition.until,
+                                    1.0,
+                                );
                                 ui.end_row();
                                 effect_ui(ui, row);
                             });
@@ -355,14 +380,14 @@ impl RuleDraft {
     }
 }
 
-fn opt_drag(ui: &mut egui::Ui, value: &mut Option<f64>, default: f64) {
+fn opt_drag(ui: &mut egui::Ui, name: &str, value: &mut Option<f64>, default: f64) {
     ui.horizontal(|ui| {
         let mut on = value.is_some();
         if ui.checkbox(&mut on, "Aseta").changed() {
             *value = on.then_some(default);
         }
         if let Some(v) = value {
-            ui.add(egui::DragValue::new(v).speed(0.05));
+            ui.add(egui::DragValue::new(v).speed(0.05)).named(name);
         }
     });
 }
@@ -388,7 +413,8 @@ fn effect_ui(ui: &mut egui::Ui, row: &mut RuleRow) {
             if ui.selectable_label(!is_clip, "Kameraliike").clicked() && is_clip {
                 choose = Some(false);
             }
-        });
+        })
+        .named("Vaikutus");
     ui.end_row();
     match choose {
         Some(true) => {
@@ -425,10 +451,10 @@ fn effect_ui(ui: &mut egui::Ui, row: &mut RuleRow) {
             ..
         } => {
             ui.label("Liikekatkelma");
-            text(ui, clip, ID_LIMIT);
+            text(ui, "Liikekatkelma", clip, ID_LIMIT);
             ui.end_row();
             ui.label("Kohdehahmo");
-            text(ui, &mut row.effect_actor, ID_LIMIT);
+            text(ui, "Kohdehahmo", &mut row.effect_actor, ID_LIMIT);
             ui.end_row();
             for (label, value) in [
                 ("Aikasiirto (sekuntia)", offset),
@@ -438,7 +464,7 @@ fn effect_ui(ui: &mut egui::Ui, row: &mut RuleRow) {
                 ("Häivytys ulos", fade_out),
             ] {
                 ui.label(label);
-                ui.add(egui::DragValue::new(value).speed(0.05));
+                ui.add(egui::DragValue::new(value).speed(0.05)).named(label);
                 ui.end_row();
             }
             ui.label("Yhdistämistapa");
@@ -448,7 +474,8 @@ fn effect_ui(ui: &mut egui::Ui, row: &mut RuleRow) {
                     for b in [ClipBlendMode::Override, ClipBlendMode::Additive] {
                         ui.selectable_value(blend_mode, b, clip_blend_label(b));
                     }
-                });
+                })
+                .named("Yhdistämistapa");
             ui.end_row();
         }
         RuleEffect::Camera {
@@ -468,11 +495,12 @@ fn effect_ui(ui: &mut egui::Ui, row: &mut RuleRow) {
                     ] {
                         ui.selectable_value(preset, p, camera_label(p));
                     }
-                });
+                })
+                .named("Esiasetus");
             ui.end_row();
             for (label, value) in [("Aikasiirto (sekuntia)", offset), ("Kesto", duration)] {
                 ui.label(label);
-                ui.add(egui::DragValue::new(value).speed(0.05));
+                ui.add(egui::DragValue::new(value).speed(0.05)).named(label);
                 ui.end_row();
             }
         }

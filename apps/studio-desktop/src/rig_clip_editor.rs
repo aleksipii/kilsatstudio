@@ -1,4 +1,5 @@
 //! Custom-rig clip library controls. Each button yields one validated source transaction.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{RigClipPlacement, Script};
 use std::collections::BTreeMap;
@@ -83,10 +84,11 @@ impl State {
         ui.label("Hahmorakenteen liikekirjasto. Nivelradat kopioidaan; katkelman myöhemmät muutokset eivät muuta käytettyjä kopioita.");
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.name)
+                crate::a11y::line(&mut self.name)
                     .hint_text("liikekatkelman nimi")
                     .desired_width(120.0),
-            );
+            )
+            .named("Liikekatkelman nimi");
             ui.checkbox(&mut self.replace, "Korvaa olemassa oleva");
             if ui.button("Tallenna nivelradat").clicked() {
                 action = Some(Action::Capture {
@@ -109,7 +111,8 @@ impl State {
                 for name in script.rig_clips.keys() {
                     ui.selectable_value(&mut self.selected, name.clone(), name);
                 }
-            });
+            })
+            .named("Liikekatkelma");
         let Some(clip) = script.rig_clips.get(&self.selected) else {
             return action;
         };
@@ -126,7 +129,8 @@ impl State {
             egui::TextEdit::multiline(&mut self.mapping)
                 .desired_rows(2)
                 .char_limit(16_384),
-        );
+        )
+        .named("Nivelkohdistus");
         ui.add(
             egui::Slider::new(&mut self.scale, 0.01..=100.0)
                 .logarithmic(true)
@@ -136,9 +140,11 @@ impl State {
         if self.retime {
             ui.horizontal(|ui| {
                 ui.label("Alku (s)");
-                ui.add(egui::DragValue::new(&mut self.start).speed(0.1));
+                ui.add(egui::DragValue::new(&mut self.start).speed(0.1))
+                    .named("Alku (s)");
                 ui.label("Kesto (s)");
-                ui.add(egui::DragValue::new(&mut self.duration).speed(0.1));
+                ui.add(egui::DragValue::new(&mut self.duration).speed(0.1))
+                    .named("Kesto (s)");
             });
         }
         ui.horizontal(|ui| {

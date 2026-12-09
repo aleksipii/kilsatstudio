@@ -23,12 +23,16 @@ vedä hahmo uuteen paikkaan ja paina Toista liike. Tallenna projekti ennen sulke
 ## 2. Avaa ja tallenna projekti
 
 Avaa vasemman paneelin Luo animaatio vuorosanoista -osio tai MotionScript-välilehti.
-Kirjoita projektitiedoston koko polku. Avaa-painike lukee juuri tämän polun;
-se ei avaa tiedostonvalintaikkunaa.
+Macissa yläpalkin Avaa… (Cmd+O) avaa tiedostonvalintaikkunan, josta valitset
+.kilsat- tai YAML-tiedoston. Tallenna nimellä… (Cmd+Shift+S) kysyy uuden nimen
+ja kansion. Muilla alustoilla kirjoita projektitiedoston koko polku; Avaa lukee
+juuri tämän polun. Tallentamattomat muutokset vahvistetaan ennen avaamista.
 
 Uuden projektin tallennus: anna Luo animaatio vuorosanoista -osiossa olemassa
 olevan projektikansion koko polku sekä sen sisälle tulevan .kilsat-tiedoston
-koko polku. Paina Tallenna projekti tai yläpalkin Tallenna.
+koko polku. Paina Tallenna projekti tai yläpalkin Tallenna (Cmd+S). Kun projekti
+tallennetaan ensimmäistä kertaa Tallenna nimellä -ikkunasta, valittu kansio
+otetaan projektikansioksi.
 
 Tallenna korvaa polussa olevan tiedoston. Käytä uutta tiedostonimeä, jos haluat
 säilyttää vanhan version. .kilsat säilyttää myös projektin kuvituksen ja
@@ -36,6 +40,13 @@ resurssiviitteet; pelkkä YAML on käsikirjoitusta varten.
 
 Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
+
+Aikajana näppäimistöllä: siirry aikajanalle Tab-näppäimellä tai napsauta sitä.
+Kohdistettu aikajana saa vihreän kehyksen. ←/→ siirtää toistopäätä yhden
+ruudun (Shift: 10 ruutua), Home ja End vievät alkuun ja loppuun, ↑/↓ valitsee
+edellisen tai seuraavan tapahtuman, Alt+←/→ siirtää valittua tapahtumaa ruudun
+(Alt+Shift: 10 ruutua), Delete tai askelpalautin pyytää poistovahvistuksen
+tarkastimessa ja välilyönti toistaa tai pysäyttää. Esc peruu vedon.
 
 ## 3. Uusi jakso ja kohtaus
 
@@ -184,7 +195,7 @@ Esimerkiksi EMMA: Hei! ja seuraavalle riville ALEX: Terve!
 
 Luo kohtaus vuorosanoista tekee yhden kohtauksen. Sekuntia per vuorosana on
 alustava kesto. Automaattiohjaa tekee sääntöihin perustuvan otosluonnoksen;
-raja on kaksi puhujaa, 16 vuorosanaa ja 60 sekuntia. Nykyiset kohtaukset säilyvät.
+raja on kaksi puhujaa, {{AUTO_LINES}} vuorosanaa ja {{AUTO_SECONDS}} sekuntia. Nykyiset kohtaukset säilyvät.
 
 Otosluonnoksen ajoitus on arvio, kunnes se tarkistetaan oikeasta puheesta.
 Tarkista liikkeet, ilmeet, rajaukset ja repliikkien kestot itse. Toiminto ei
@@ -303,10 +314,10 @@ Automaattinen suun liike on myös suomeksi nimetty arvio; se ei ole mitattu
 
 Kun ohjaus on valmis, avaa Vie video → Koko projekti / kohtauskooste ja
 valmistele kooste. MP4 Full HD · suoratoisto käyttää enintään 1920×1080 /
-24 fps / 60 sekuntia ja kirjoittaa videota ilman PNG-välitiedostoja.
-Kuvakokoa tai ruutunopeutta ei pienennetä automaattisesti. Viennin 300 sekunnin
-määräaika koskee vientivaihetta; koko puheesta videoon -putken viiden minuutin
-tavoite on mitattava erikseen.
+24 fps / {{STREAM_SECONDS}} sekuntia ja kirjoittaa videota ilman PNG-välitiedostoja.
+Kuvakokoa tai ruutunopeutta ei pienennetä automaattisesti. Viennin
+{{STREAM_DEADLINE_SECONDS}} sekunnin määräaika koskee vientivaihetta; koko puheesta
+videoon -putken kesto on mitattava erikseen.
 
 ## 12. Kameranauhoitus
 

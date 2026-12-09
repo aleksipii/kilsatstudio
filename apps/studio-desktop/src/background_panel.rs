@@ -2,6 +2,7 @@
 //! `motion_art::background`; props come from set dressing. Building or removing
 //! a background is one undoable artwork transaction. The choices are UI state:
 //! the project stores only the resulting artwork and lights.
+use crate::a11y::Named;
 use crate::art_editor::Editor as ArtEditor;
 use crate::set_dressing;
 use eframe::egui;
@@ -45,7 +46,7 @@ fn built(
 fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Color) {
     ui.horizontal(|ui| {
         let mut rgb = [color.r, color.g, color.b];
-        if ui.color_edit_button_srgb(&mut rgb).changed() {
+        if ui.color_edit_button_srgb(&mut rgb).named(label).changed() {
             [color.r, color.g, color.b] = rgb;
         }
         ui.label(label);
@@ -113,7 +114,8 @@ impl BackgroundPanel {
                 for time in TimeOfDay::ALL {
                     ui.selectable_value(&mut spec.time, time, time.label());
                 }
-            });
+            })
+            .named("Vuorokaudenaika");
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut spec.planes.sky, "Taivas");
             ui.checkbox(&mut spec.planes.far, "Kauko");
@@ -143,7 +145,8 @@ impl BackgroundPanel {
                     for (index, prop) in props.iter().enumerate() {
                         ui.selectable_value(&mut self.prop, index, prop.name);
                     }
-                });
+                })
+                .named("Lisättävä esine");
             let room = spec.items.len() < MAX_BACKGROUND_ITEMS;
             let add = egui::Button::new("Lisää esine");
             if ui.add_enabled(room, add).clicked() {
@@ -167,13 +170,15 @@ impl BackgroundPanel {
                         .range(0.0..=1.0)
                         .speed(0.01)
                         .prefix("x "),
-                );
+                )
+                .named(format!("{}: vaakasijainti", name.unwrap_or(&item.prop)));
                 ui.add(
                     egui::DragValue::new(&mut item.height)
                         .range(0.02..=1.5)
                         .speed(0.01)
                         .prefix("koko "),
-                );
+                )
+                .named(format!("{}: koko", name.unwrap_or(&item.prop)));
                 ui.checkbox(&mut item.front, "Edessä");
                 if ui.button("Poista").clicked() {
                     removed = Some(index);

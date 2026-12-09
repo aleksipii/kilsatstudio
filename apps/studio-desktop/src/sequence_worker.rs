@@ -110,7 +110,8 @@ impl Task {
         }
     }
     fn panic_result(&self) -> Update {
-        let error = Err("Project worker panicked; check inputs before retrying".into());
+        let error =
+            Err("Projektin taustatyö kaatui; tarkista syötteet ennen uutta yritystä".into());
         match self {
             Self::Prepare(r) => Update::Prepared {
                 generation: r.generation,
@@ -183,16 +184,14 @@ impl Worker {
         let mut state = self
             .state
             .lock()
-            .map_err(|_| "Project worker state unavailable")?;
+            .map_err(|_| "Projektin taustatyön tila ei ole käytettävissä")?;
         if state.active.is_some() {
-            return Err(
-                "Project worker busy; poll its result before submitting another task".into(),
-            );
+            return Err("Projektin taustatyö on kesken; odota tulosta ennen uutta tehtävää".into());
         }
         state.active = Some(task.token().clone());
         if let Err(error) = self.tx.try_send(task) {
             state.active = None;
-            return Err(format!("Project queue: {error}"));
+            return Err(format!("Projektin työjono: {error}"));
         }
         Ok(())
     }
@@ -340,7 +339,7 @@ fn prepare(
 ) -> Result<Prepared, String> {
     request.cancel.check().map_err(|e| e.to_string())?;
     if request.alignments.len() > 100_000 {
-        return Err("Project alignment JSON exceeds 100 KB".into());
+        return Err("Projektin ajoitusten JSON ylittää 100 kt".into());
     }
     let inputs: BTreeMap<u64, AlignmentInput> = if request.alignments.trim().is_empty() {
         BTreeMap::new()
@@ -355,12 +354,15 @@ fn prepare(
         .try_fold(0u64, |n, span| n.checked_add(span.duration_samples))
         .ok_or("Project source duration overflow")?;
     if timeline.total_samples() > 24_000 * 600 || source > 24_000 * 1200 {
-        return Err("Project exceeds ten-minute output or twenty-minute source limit".into());
+        return Err(
+            "Projekti ylittää kymmenen minuutin tulos- tai kahdenkymmenen minuutin lähderajan"
+                .into(),
+        );
     }
     let jobs =
         motion_voice::dialogue_jobs(&request.script, &request.root).map_err(|e| e.to_string())?;
     if jobs.len() > 10_000 {
-        return Err("Project dialogue work budget exceeded".into());
+        return Err("Projektin dialogityön raja ylittyi".into());
     }
     if let Some(id) = inputs.keys().find(|id| !jobs.iter().any(|j| j.id == **id)) {
         return Err(format!("Unknown project alignment dialogue ID {id}"));
@@ -530,7 +532,9 @@ fn run_stages(
             Outcome::Done(stage) => stages.push(stage),
             Outcome::Failed(error) => return Err(error),
             Outcome::Panicked => {
-                return Err("Project worker panicked; check inputs before retrying".into())
+                return Err(
+                    "Projektin taustatyö kaatui; tarkista syötteet ennen uutta yritystä".into(),
+                )
             }
             Outcome::Cancelled => {
                 return Err(request
@@ -538,11 +542,13 @@ fn run_stages(
                     .check()
                     .err()
                     .map(|e| e.to_string())
-                    .unwrap_or_else(|| "Speech generation cancelled".into()))
+                    .unwrap_or_else(|| "Puheen tuottaminen peruttiin".into()))
             }
             // The failed dependency itself precedes its dependants in registration order.
             Outcome::DependencyFailed(name) => {
-                return Err(format!("Project preparation stopped after {name} failed"))
+                return Err(format!(
+                    "Projektin valmistelu pysähtyi, kun {name} epäonnistui"
+                ))
             }
         }
     }
@@ -554,7 +560,7 @@ fn run_stages(
             return Err("Project preparation lost a scene result".into());
         };
         let Ok(Stage::Scene(scene)) = Arc::try_unwrap(stage) else {
-            return Err("Project preparation scene result is still shared".into());
+            return Err("Projektin valmistelun kohtaustulos on yhä jaettu".into());
         };
         alignment_statuses.extend(scene.alignment_statuses);
         rendered.push(scene.prepared.rendered);
@@ -565,7 +571,7 @@ fn run_stages(
     let (Ok(Stage::Mix(audio)), Ok(Stage::Peaks(peaks))) =
         (Arc::try_unwrap(mix), Arc::try_unwrap(peaks))
     else {
-        return Err("Project preparation mix result is still shared".into());
+        return Err("Projektin valmistelun miksaustulos on yhä jaettu".into());
     };
     // Account the retained PCM against the process budget (deterministic refusal).
     let budget = motion_jobs::process_budget();
@@ -741,7 +747,7 @@ mod tests {
         let Update::Prepared { result, .. } = finish(&worker) else {
             panic!("wrong update")
         };
-        assert!(result.err().unwrap().contains("ten-minute"));
+        assert!(result.err().unwrap().contains("kymmenen minuutin"));
     }
     #[test]
     fn dropping_worker_cancels_its_outstanding_request() {

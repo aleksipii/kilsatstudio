@@ -64,7 +64,7 @@ impl Drag {
         fps: u32,
     ) -> Result<(), String> {
         if !pointer_x.is_finite() || !track_width.is_finite() || track_width <= 0.0 {
-            return Err("Timeline drag needs finite coordinates, positive width, scene duration and frame rate, and an event fitting the scene".into());
+            return Err("Aikajanan veto vaatii äärelliset koordinaatit, positiivisen leveyden, kohtauksen keston ja kuvanopeuden sekä kohtaukseen mahtuvan tapahtuman".into());
         }
         let delta = (f64::from(pointer_x) - f64::from(self.pointer_origin_x))
             / f64::from(track_width)
@@ -84,9 +84,42 @@ impl Drag {
     }
 }
 
+/// The event before or after `selected` in `order` (event index, start time),
+/// which is sorted by time. Without a selection the first or last event.
+pub fn adjacent_event(
+    order: &[(usize, f64)],
+    selected: Option<usize>,
+    forward: bool,
+) -> Option<usize> {
+    let position = selected.and_then(|index| order.iter().position(|(i, _)| *i == index));
+    let next = match (position, forward) {
+        (None, true) => Some(0),
+        (None, false) => order.len().checked_sub(1),
+        (Some(position), true) => Some((position + 1).min(order.len() - 1)),
+        (Some(position), false) => Some(position.saturating_sub(1)),
+    };
+    next.and_then(|position| order.get(position))
+        .map(|(index, _)| *index)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyboard_selection_walks_events_in_time_order_and_stops_at_the_ends() {
+        let order = [(2, 0.0), (0, 1.5), (1, 3.0)];
+        assert_eq!(adjacent_event(&order, None, true), Some(2));
+        assert_eq!(adjacent_event(&order, None, false), Some(1));
+        assert_eq!(adjacent_event(&order, Some(2), true), Some(0));
+        assert_eq!(adjacent_event(&order, Some(0), true), Some(1));
+        assert_eq!(adjacent_event(&order, Some(1), true), Some(1));
+        assert_eq!(adjacent_event(&order, Some(2), false), Some(2));
+        // A selection from another scene starts again from the ends.
+        assert_eq!(adjacent_event(&order, Some(9), true), Some(2));
+        assert_eq!(adjacent_event(&[], None, true), None);
+        assert_eq!(adjacent_event(&[], Some(1), false), None);
+    }
     fn speech(at: f64) -> Event {
         Event::Speak {
             at,

@@ -66,7 +66,7 @@ use std::{
 pub use streaming::{
     animatic_panels, export_animatic_streaming, export_mp4_scene_streaming,
     export_mp4_sequence_streaming, AnimaticPanel, StreamingProfile, StreamingReport,
-    MAX_ANIMATIC_FRAMES,
+    MAX_ANIMATIC_FRAMES, MAX_STREAMING_DEADLINE_SECONDS, MAX_STREAMING_SECONDS,
 };
 
 #[derive(Debug, Clone, Default)]
