@@ -1,0 +1,245 @@
+//! A copy of unsaved work that survives quitting or a crash, plus the checks
+//! that keep a save from losing data.
+
+use super::{ui_levels, Studio};
+use eframe::egui;
+use std::{
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+const INTERVAL: Duration = Duration::from_secs(1);
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Copy {
+    source: String,
+    document: Option<motion_project::ProjectDocument>,
+    line_timing: String,
+    scene_timing: String,
+    caption_mode: motion_script::CaptionMode,
+    model_policy: motion_project::ModelPolicy,
+    production: motion_project::ProductionDocument,
+    event_log: Option<motion_script::event_log::EventLog>,
+    script_path: String,
+    project_root: String,
+}
+
+#[derive(Default)]
+pub(crate) struct Recovery {
+    /// `None` disables writing (tests and machines without a home folder).
+    path: Option<PathBuf>,
+    /// A copy left by an earlier session, waiting for the user's decision.
+    offered: Option<Box<Copy>>,
+    written: String,
+    checked: Option<Instant>,
+}
+
+impl Recovery {
+    pub(crate) fn enable(&mut self) {
+        if let Some(home) = std::env::var_os("HOME") {
+            self.open(
+                PathBuf::from(home).join("Library/Application Support/Koeta Studio/recovery.json"),
+            );
+        }
+    }
+
+    fn open(&mut self, path: PathBuf) {
+        self.offered = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .map(Box::new);
+        self.path = Some(path);
+    }
+}
+
+impl Studio {
+    /// Why the current save path must not be used.
+    pub(crate) fn save_target_problem(&self) -> Option<&'static str> {
+        if self.script_path.trim().is_empty() {
+            return Some("Anna ensin tallennuspolku, esimerkiksi projektikansion jakso.kilsat.");
+        }
+        let demo = self.demo_assets.as_ref()?;
+        let parent = Path::new(&self.script_path).parent()?;
+        let inside = std::fs::canonicalize(parent)
+            .ok()?
+            .starts_with(std::fs::canonicalize(&demo.root).ok()?);
+        inside.then_some(
+            "Ääniesimerkin väliaikaiskansio poistetaan sovelluksen sulkeutuessa. Valitse toinen kansio ja projektikansio.",
+        )
+    }
+
+    /// Data that only a `.kilsat` document can hold.
+    pub(crate) fn holds_project_only_data(&self) -> bool {
+        self.model_policy.is_strict()
+            || self.drag_recorder.project_log().is_some()
+            || self.caption_mode != Default::default()
+            || !self.production.is_empty()
+            || self
+                .project_document
+                .as_ref()
+                .is_some_and(|d| !d.assets.is_empty())
+    }
+
+    pub(crate) fn write_recovery(&mut self) {
+        let Some(path) = self.recovery.path.clone() else {
+            return;
+        };
+        if self.recovery.offered.is_some() {
+            return;
+        }
+        if !self.has_unsaved_changes() {
+            if !self.recovery.written.is_empty() {
+                self.discard_recovery();
+            }
+            return;
+        }
+        let copy = Copy {
+            source: self.source.clone(),
+            document: self.project_document.clone(),
+            line_timing: self.alignment.clone(),
+            scene_timing: self.scene_alignment.clone(),
+            caption_mode: self.caption_mode,
+            model_policy: self.model_policy,
+            production: self.production.clone(),
+            event_log: self.drag_recorder.project_log(),
+            script_path: self.script_path.clone(),
+            project_root: self.project_root.clone(),
+        };
+        let result = serde_json::to_string(&copy)
+            .map_err(std::io::Error::other)
+            .and_then(|text| {
+                if text == self.recovery.written {
+                    return Ok(());
+                }
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let temporary = path.with_extension("tmp");
+                std::fs::write(&temporary, &text)?;
+                std::fs::rename(&temporary, &path)?;
+                self.recovery.written = text;
+                Ok(())
+            });
+        if let Err(error) = result {
+            self.status = format!("Palautuskopion kirjoitus epäonnistui: {error}");
+        }
+    }
+
+    pub(crate) fn discard_recovery(&mut self) {
+        if let Some(path) = &self.recovery.path {
+            let _ = std::fs::remove_file(path);
+        }
+        self.recovery.written.clear();
+    }
+
+    fn restore(&mut self, copy: Copy) {
+        self.source = copy.source;
+        self.project_document = copy.document;
+        self.caption_mode = copy.caption_mode;
+        self.production = copy.production;
+        self.set_model_policy(copy.model_policy);
+        self.drag_recorder =
+            ui_levels::DragRecorder::from_project(copy.event_log).unwrap_or_default();
+        self.script_path = copy.script_path;
+        self.project_root = copy.project_root;
+        self.shot_board.reset();
+        self.art_editor.reset();
+        self.document_changed();
+        self.history.reset(&self.source);
+        self.pending_text_edit = None;
+        self.alignment = copy.line_timing;
+        self.scene_alignment = copy.scene_timing;
+        self.preview = None;
+        self.scene_index = 0;
+        self.selected_actor = None;
+        self.validate();
+        self.mark_unsaved();
+        self.status = "Tallentamattomat muutokset palautettu. Tallenna projekti.".into();
+    }
+
+    pub(crate) fn recovery_ui(&mut self, ctx: &egui::Context) {
+        if self.recovery.offered.is_some() {
+            let mut choice = None;
+            egui::Modal::new(egui::Id::new("recovery_offer")).show(ctx, |ui| {
+                ui.heading("Palautetaanko tallentamattomat muutokset?");
+                ui.label("Edellinen istunto päättyi, ennen kuin muutokset tallennettiin.");
+                ui.horizontal(|ui| {
+                    if ui.button("Palauta").clicked() {
+                        choice = Some(true);
+                    }
+                    if ui.button("Poista kopio").clicked() {
+                        choice = Some(false);
+                    }
+                });
+            });
+            match choice {
+                Some(true) => {
+                    if let Some(copy) = self.recovery.offered.take() {
+                        self.restore(*copy);
+                    }
+                }
+                Some(false) => {
+                    self.recovery.offered = None;
+                    self.discard_recovery();
+                }
+                None => {}
+            }
+            return;
+        }
+        if self.recovery.path.is_none() {
+            return;
+        }
+        if self
+            .recovery
+            .checked
+            .is_none_or(|t| t.elapsed() >= INTERVAL)
+        {
+            self.recovery.checked = Some(Instant::now());
+            self.write_recovery();
+        }
+        if !self.recovery.written.is_empty() || self.has_pending_edit() {
+            ctx.request_repaint_after(INTERVAL);
+        }
+    }
+
+    fn has_pending_edit(&self) -> bool {
+        self.history.can_undo() || self.pending_text_edit.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsaved_work_survives_a_restart_and_unsafe_saves_are_refused() {
+        let folder =
+            std::env::temp_dir().join(format!("koeta-recovery-test-{}", std::process::id()));
+        let path = folder.join("recovery.json");
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        studio.recovery.open(path.clone());
+        studio.source = format!("# kept\n{}", studio.source);
+        let edited = studio.source.clone();
+        studio.write_recovery();
+
+        let mut next = Studio::default();
+        next.recovery.open(path.clone());
+        let copy = next.recovery.offered.take().unwrap();
+        next.restore(*copy);
+        assert_eq!(next.source, edited);
+        assert!(next.has_unsaved_changes());
+
+        next.save_script();
+        assert!(next.status.contains("tallennuspolku"));
+        next.script_path = folder.join("a.yaml").to_string_lossy().into_owned();
+        next.set_model_policy(motion_project::ModelPolicy::Strict);
+        next.save_script();
+        assert!(!Path::new(&next.script_path).exists());
+
+        next.load_sound_check();
+        assert!(next.save_target_problem().is_some());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
