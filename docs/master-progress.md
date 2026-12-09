@@ -3108,3 +3108,24 @@ Kumoa-toiminnolla.
 
 Auki: englanninkieliset virheilmoitukset, lähdettä pidempi häivytys, taustan
 liukulukujen tavutarkkuus, hahmonrakentajan sivuprofiili ja lantio.
+
+## 2026-12-09 — T04-testin löydösten korjaukset: PR #198 ja #199 yhdistetty
+
+- #198 (`e33b021`): tallentamattomista muutoksista tehdään palautuskopio (`recovery.json`
+  sovelluksen tukikansioon), joka tarjotaan seuraavalla käynnistyksellä; ääniesimerkin
+  väliaikaiskansioon ja tyhjään polkuun ei tallenneta; YAML-tallennus kieltäytyy, jos
+  No AI, raahaukset, resurssit, tekstitysvalinta tai tuotantotiedot katoaisivat; kysely on
+  modaalinen; hahmonrakentajan ikkunan leveys rajattu.
+- #199 (`e8b8ce9`): AccessKit käyttöön (6 uutta cratea, MIT/Apache-2.0, lisenssiraportti
+  päivitetty, `needs_review` 0), ohjetekstin kontrasti ≥ 4,5:1 (yksikkötesti), Tab
+  poistuu koodikentistä.
+
+Tarkistettu: studio-desktop 355 läpi, 0 virhettä, 1 ohitettu; fmt ja clippy puhtaat; PR:ien
+CI vihreä. macOS-töitä kaatui toistuvasti, koska GitHub ei saanut ajokonetta; ne ajettiin
+uudelleen.
+
+Yhä auki: Cmd+Q ja Dock-lopetus eivät kysy mitään (työ palautuu käynnistyksessä); VoiceOveria
+ja palautuskopiota ei ole kokeiltu oikeassa ikkunassa; nimettömät säätimet, aikajanan
+näppäimistökäyttö, pienet osumakohteet, tiedostonvalitsin ja Cmd+S puuttuvat; osa virheilmoituksista
+on englanniksi; ohjeen suoratoistorajat (60 s/300 s) eroavat koodista (300 s/3600 s);
+Ääniesimerkin kansio poistetaan edelleen suljettaessa.
