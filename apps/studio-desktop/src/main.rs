@@ -1671,8 +1671,18 @@ impl Studio {
                 self.invalidate_scene();
                 self.jobs.clear();
                 self.preview = None;
+                // Check right away, like a .kilsat project: the stage and the
+                // timeline show the script, and a broken file reports its error
+                // instead of an empty stage. Checking only parses; it starts no jobs.
+                self.scene_index = 0;
+                self.validate();
                 self.mark_saved();
-                self.status = "Käsikirjoitus avattu; paina Tarkista ennen äänen valmistelua. Tuodut äänet käyttävät asetettua projektikansiota.".into();
+                if self.script.is_some() {
+                    self.status = format!(
+                        "Käsikirjoitus avattu ja tarkistettu: {} repliikkiä. Tuodut äänet käyttävät asetettua projektikansiota.",
+                        self.jobs.len()
+                    );
+                }
                 true
             }
             Err(e) => {
@@ -7024,6 +7034,11 @@ fn section_label(ui: &mut egui::Ui, text: &str) {
     ui.add_space(4.0);
 }
 fn studio_theme(ctx: &egui::Context) {
+    // `set_visuals`/`set_style` only change the *active* theme. Without pinning
+    // the preference, a Mac in light mode switches egui to its stock light
+    // visuals on the first frame, which leaves the dark toolbar's title and
+    // labels unreadable. The studio has one designed (dark) theme.
+    ctx.set_theme(egui::ThemePreference::Dark);
     let mut visuals = egui::Visuals::dark();
     visuals.panel_fill = egui::Color32::from_rgb(27, 31, 39);
     visuals.window_fill = egui::Color32::from_rgb(30, 35, 43);
@@ -8038,6 +8053,35 @@ mod scene_preview_tests {
     }
 
     #[test]
+    fn opening_a_yaml_script_checks_it_at_once() {
+        let root = std::env::temp_dir().join(format!("studio-open-yaml-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut studio = Studio::default();
+        let good = root.join("good.yaml");
+        std::fs::write(&good, &studio.source).unwrap();
+        let broken = root.join("broken.yaml");
+        std::fs::write(&broken, "scenes: [\n").unwrap();
+
+        studio.script = None;
+        studio.script_path = good.to_string_lossy().into_owned();
+        assert!(studio.open_script());
+        assert!(studio.script.is_some(), "{}", studio.status);
+        assert!(studio.status.contains("tarkistettu"), "{}", studio.status);
+        assert!(!studio.has_unsaved_changes());
+        assert!(!studio.history.can_undo());
+
+        studio.script_path = broken.to_string_lossy().into_owned();
+        assert!(studio.open_script());
+        assert!(studio.script.is_none());
+        assert!(
+            studio.status.contains("tarkistus epäonnistui"),
+            "{}",
+            studio.status
+        );
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn versioned_project_preserves_inventory_source_and_blocks_relocation() {
         let mut studio = Studio::default();
         let root = std::env::temp_dir().join(format!(
@@ -8892,6 +8936,22 @@ mod scene_preview_tests {
         assert_eq!(studio.scene_alignment, "manual scene timing");
         assert!(studio.setup_profile.is_some());
         assert!(!studio.history.can_undo());
+    }
+
+    #[test]
+    fn studio_theme_stays_dark_when_the_system_prefers_light() {
+        let ctx = egui::Context::default();
+        // A Mac in light mode: egui would otherwise pick its stock light visuals.
+        ctx.set_theme(egui::Theme::Light);
+        studio_theme(&ctx);
+        assert_eq!(ctx.theme(), egui::Theme::Dark);
+        let visuals = ctx.style().visuals.clone();
+        assert!(visuals.dark_mode);
+        assert_eq!(visuals.panel_fill, egui::Color32::from_rgb(27, 31, 39));
+        assert_eq!(
+            visuals.widgets.noninteractive.fg_stroke.color,
+            egui::Color32::from_gray(248)
+        );
     }
 
     #[test]
