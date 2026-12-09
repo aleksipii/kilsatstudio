@@ -2386,7 +2386,7 @@ impl Studio {
                     egui::TextEdit::multiline(&mut self.story_text)
                         .desired_rows(10)
                         .desired_width(f32::INFINITY)
-                        .code_editor()
+                        .code_editor().lock_focus(false)
                         .char_limit(motion_script::story::MAX_STORY_BYTES),
                 );
                 ui.add_enabled_ui(self.editing_idle() && !self.story_text.trim().is_empty(), |ui| {
@@ -4408,11 +4408,11 @@ impl Studio {
                     ui.separator();
                     ui.heading("Kohtauksen suun ajoitukset (JSON)");
                     ui.label("Kohdista repliikkitunnisteet ääneen sidottuihin ajoituksiin tai vanhoihin Alignment-olioihin, esimerkiksi {\"0\": {...}}. Vanha ajoitus on sitomaton. Tyhjä kenttä sallii tekstiarvion; valmistele ääni uudelleen muokkauksen jälkeen.");
-                    if ui.add(egui::TextEdit::multiline(&mut self.scene_alignment).desired_rows(5).char_limit(100_000).code_editor()).changed() { self.sequence_changed(); self.stop_playback(); self.scene_preview = None; self.scene_audio_active = false; }
+                    if ui.add(egui::TextEdit::multiline(&mut self.scene_alignment).desired_rows(5).char_limit(100_000).code_editor().lock_focus(false)).changed() { self.sequence_changed(); self.stop_playback(); self.scene_preview = None; self.scene_audio_active = false; }
                     for job in self.jobs.iter().filter(|job| self.script.as_ref().and_then(|s| s.scenes.get(self.scene_index)).is_some_and(|s| s.id == job.scene)) { ui.label(format!("ID {} · {} · {}", job.id, job.actor, job.request.text)); }
                     ui.heading("Valitun repliikin suun ajoitus (JSON)");
                     ui.label("Liitä ääneen sidottu ajoitus (schema_version, key, valinnainen alignment) tai vanha sitomaton Alignment-olio. Tyhjä kenttä sallii tekstiarvion. Alkuperän tarkistus ei mittaa ajoituksen laatua.");
-                    if ui.add(egui::TextEdit::multiline(&mut self.alignment).desired_rows(7).char_limit(100_000).code_editor()).changed() { self.selected_alignment_edited(); }
+                    if ui.add(egui::TextEdit::multiline(&mut self.alignment).desired_rows(7).char_limit(100_000).code_editor().lock_focus(false)).changed() { self.selected_alignment_edited(); }
         });
     }
     fn dialogue_ui(&mut self, ui: &mut egui::Ui) {
@@ -4911,7 +4911,7 @@ impl Studio {
                     let response = ui.add(egui::TextEdit::multiline(&mut self.source)
                         .id(editor_id)
                         .desired_rows(32).desired_width(f32::INFINITY).char_limit(MAX_SOURCE_BYTES)
-                        .font(egui::TextStyle::Monospace).code_editor().layouter(&mut layouter));
+                        .font(egui::TextStyle::Monospace).code_editor().lock_focus(false).layouter(&mut layouter));
                     if response.changed()
                     {
                         self.source_error = None;
@@ -6780,6 +6780,8 @@ fn studio_theme(ctx: &egui::Context) {
     visuals.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT);
     visuals.widgets.active.bg_fill = egui::Color32::from_rgb(40, 95, 80);
     visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(49, 62, 70);
+    // Weak help text is derived from this colour; keep it readable (WCAG 4.5:1).
+    visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_gray(248);
     ctx.set_visuals(visuals);
     let mut style = (*ctx.style()).clone();
     style.spacing.item_spacing = egui::vec2(8.0, 7.0);
@@ -11153,5 +11155,28 @@ mod block_palette_tests {
                 );
             });
         });
+    }
+}
+
+#[cfg(test)]
+mod theme_tests {
+    use super::*;
+
+    fn luminance(color: egui::Color32) -> f32 {
+        let linear = egui::Rgba::from(color);
+        0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b()
+    }
+
+    #[test]
+    fn help_and_body_text_reach_wcag_contrast() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let visuals = ctx.style().visuals.clone();
+        for background in [visuals.panel_fill, visuals.window_fill] {
+            for text in [visuals.weak_text_color(), visuals.text_color()] {
+                let ratio = (luminance(text) + 0.05) / (luminance(background) + 0.05);
+                assert!(ratio >= 4.5, "{text:?} on {background:?}: {ratio}");
+            }
+        }
     }
 }
