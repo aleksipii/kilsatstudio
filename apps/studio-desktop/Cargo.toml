@@ -28,3 +28,5 @@ sha2 = "0.10.9"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rodio = { version = "=0.20.1", default-features = false }
+# Native open/save panels (MIT). macOS only: other platforms keep the path field.
+rfd = { version = "0.18", default-features = false }
