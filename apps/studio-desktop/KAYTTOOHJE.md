@@ -17,6 +17,11 @@ Puhe: vuorosanat, suomenkielinen Piper, omat WAV-äänet ja englanninkielisen
 Kokoron asennus. Vie video: valitun kohtauksen
 vienti tai koko projektin kohtauskooste. Lisäasetukset: tekniset tarkistukset.
 
+Yläpalkin Taso määrää, mitä työkaluja näkyy. Sovellus aukeaa tasolla
+1 · Käsikirjoitus. Pään asento, avainruudut, Esine käteen, Näyttö ja Kamera ja
+kuvakoko näkyvät Muokkaa-välilehdellä tasolla 2 · Visuaalinen. Lisäasetukset-
+välilehti, säännöt ja nivelten työkalut näkyvät tasolla 3 · Syvä.
+
 Ensimmäinen kokeilu: valitse hahmo näyttämöltä, siirrä aikajanan toistopäätä,
 vedä hahmo uuteen paikkaan ja paina Toista liike. Tallenna projekti ennen sulkemista.
 
@@ -283,8 +288,8 @@ kohtauksen ääni. Puuttuva MP4: tarkista FFmpeg-polku ja käytä uutta tuloskan
 Tekniset raportit, Metal-tarkistus ja puheen kohdistus löytyvät oikean paneelin
 Lisäasetukset-välilehdeltä. Ne eivät ole tarpeen ensimmäisen hahmoliikkeen luontiin.
 
-Mac-lataus: pura ladattu ZIP ja mahdollinen sen sisällä oleva ZIP. Avaa Kilsat
-Studio Preview.app Finderissä. Lataaminen ei käynnistä sovellusta. Jos macOS
+Mac-lataus: pura ladattu ZIP ja mahdollinen sen sisällä oleva ZIP. Avaa Koeta
+Studio.app Finderissä. Lataaminen ei käynnistä sovellusta. Jos macOS
 estää avaamisen, tarkista Tietosuoja ja suojaus -asetusten Avaa silti -toiminto.
 
 
@@ -333,3 +338,32 @@ kohtauksen, lähteen tai välilehden vaihtaminen peruu keskeneräisen kaappaukse
 Kuvat ja ääni eivät tallennu; vain mitattu pään kallistus voidaan lisätä
 animaatioon. Yaw/pitch ovat mittaustietoja, eivät 3D-vartalon liikkeenkaappausta.
 Fyysisen kameran toiminta ja suuntakalibrointi on varmistettava oikealla Macilla.
+
+## 13. Hahmonrakentaja, taustat, palikat ja tekoälyn käsikirjoitus
+
+Hahmonrakentaja: paina vasemmalta Hahmonrakentaja. Valitse vartalo, pää,
+hiukset, ylä- ja alaosa sekä värit. Kokeile esikatselussa ilmettä, suuta ja
+räpäytystä. Anna hahmon tunnus ja paina Lisää projektiin; hahmo lisätään
+valittuun kohtaukseen. Kumoa poistaa sen.
+
+Taustarakentaja: valitse näyttämöltä Kuvitus-tila ja oikealta Muokkaa. Valitse
+paikka, vuorokaudenaika, kerrokset, värit ja esineet ja paina Rakenna tausta.
+Kauko- ja keskikerros liikkuvat kameraa hitaammin ja etukerros nopeammin.
+Poista tausta poistaa sen. Rakentamisen ja poiston voi kumota.
+
+Palikat: aikajanan vasemmalla puolella on valmiita liikkeitä, eleitä ja
+asentoja. Vedä palikka hahmon raidalle. Pudotus lisää tavallisia
+MotionScript-tapahtumia, joita voi muokata ja kumota.
+
+Onion skin näyttää näyttämöllä hahmojen asennot ennen (punainen) ja jälkeen
+(vihreä) toistopään, ruuduittain tai avainruuduittain.
+
+Luo animaatio käsikirjoituksesta (Claude / ChatGPT): paina Kopioi ohje
+tekoälylle, liitä ohje tekoälylle ja kirjoita perään tarinan idea. Liitä vastaus
+kenttään. Luonnos ilman puhetta tekee animaation ilman äänen valmistelua.
+Virheet näkyvät osiossa; Kopioi virheet tekoälylle auttaa korjaamaan ne.
+Sovellus ei itse ota yhteyttä tekoälypalveluun.
+
+No AI estää yläpalkista kaikki mallit: puhesynteesin, puheentunnistukseen
+perustuvan kohdistuksen, kameran kasvonseurannan ja mallien latauksen.
+Valinta tallentuu vain .kilsat-projektiin.
