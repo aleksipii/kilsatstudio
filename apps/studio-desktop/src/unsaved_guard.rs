@@ -70,6 +70,11 @@ impl Studio {
         self.unsaved.saved = Some(self.fingerprint());
     }
 
+    /// Treat the current state as differing from anything on disk.
+    pub(crate) fn mark_unsaved(&mut self) {
+        self.unsaved.saved = Some(String::new());
+    }
+
     pub(crate) fn has_unsaved_changes(&self) -> bool {
         match &self.unsaved.saved {
             Some(saved) => *saved != self.fingerprint(),
@@ -107,24 +112,25 @@ impl Studio {
             return;
         };
         let mut choice = None;
-        egui::Window::new("Tallentamattomia muutoksia")
-            .collapsible(false)
-            .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .show(ctx, |ui| {
-                ui.label("Muutokset katoavat, jos jatkat tallentamatta.");
-                ui.horizontal(|ui| {
-                    if ui.button("Peruuta").clicked() {
-                        choice = Some(false);
-                    }
-                    if ui.button("Hylkää muutokset ja jatka").clicked() {
-                        choice = Some(true);
-                    }
-                });
+        let modal = egui::Modal::new(egui::Id::new("unsaved_changes")).show(ctx, |ui| {
+            ui.heading("Tallentamattomia muutoksia");
+            ui.label("Muutokset katoavat, jos jatkat tallentamatta.");
+            ui.horizontal(|ui| {
+                if ui.button("Peruuta").clicked() {
+                    choice = Some(false);
+                }
+                if ui.button("Hylkää muutokset ja jatka").clicked() {
+                    choice = Some(true);
+                }
             });
+        });
+        if modal.should_close() {
+            choice = Some(false);
+        }
         if let Some(discard) = choice {
             self.unsaved.pending = None;
             if discard {
+                self.discard_recovery();
                 self.run_discard(action);
                 if self.unsaved.closing {
                     ctx.send_viewport_cmd(egui::ViewportCommand::Close);

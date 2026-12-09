@@ -40,6 +40,7 @@ mod playback;
 mod principle_hints;
 mod project_history;
 mod quick_start;
+mod recovery;
 mod rig_clip_editor;
 mod runtime_check;
 mod scene_settings;
@@ -106,6 +107,7 @@ fn main() -> eframe::Result {
                 studio.validate();
                 studio.mark_saved();
             }
+            studio.recovery.enable();
             Ok(Box::new(studio))
         }),
     )
@@ -288,6 +290,7 @@ struct Studio {
     /// Canvas drags as EventLog v1, persisted in `.kilsat` documents.
     drag_recorder: ui_levels::DragRecorder,
     unsaved: unsaved_guard::Guard,
+    recovery: recovery::Recovery,
     ffmpeg_path: String,
     export_progress: Option<motion_export::Progress>,
     selected_actor: Option<String>,
@@ -490,10 +493,7 @@ impl Default for Studio {
             scene_transport: None,
             scene_tick: Instant::now(),
             scene_fraction: 0.0,
-            script_path: std::env::temp_dir()
-                .join("kilsatstudio-screenplay.yaml")
-                .to_string_lossy()
-                .into_owned(),
+            script_path: String::new(),
             jobs: Vec::new(),
             selected: 0,
             python: "python3".into(),
@@ -550,6 +550,7 @@ impl Default for Studio {
             model_policy: Default::default(),
             drag_recorder: Default::default(),
             unsaved: Default::default(),
+            recovery: Default::default(),
             ffmpeg_path: String::new(),
             export_progress: None,
         }
@@ -1661,6 +1662,10 @@ impl Studio {
         if self.busy || self.diagnostics_busy || self.export_busy {
             return;
         }
+        if let Some(reason) = self.save_target_problem() {
+            self.status = reason.into();
+            return;
+        }
         if Path::new(&self.script_path)
             .extension()
             .is_some_and(|s| s == "kilsat")
@@ -1740,6 +1745,10 @@ impl Studio {
         {
             self.status =
                 "Kuvitus tarvitsee .kilsat-tiedoston. Vaihda tallennuspolun päätteeksi .kilsat ennen tallentamista.".into();
+            return;
+        }
+        if self.holds_project_only_data() {
+            self.status = "Projektissa on asetuksia tai tietoja, joita YAML-tiedosto ei säilytä (esim. No AI, raahaukset, resurssit tai tekstitysvalinta). Vaihda tallennuspolun päätteeksi .kilsat.".into();
             return;
         }
         self.flush_text_edit();
@@ -7012,6 +7021,10 @@ impl Studio {
 }
 
 impl eframe::App for Studio {
+    // Also runs when macOS quits the app without a window close request.
+    fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.write_recovery();
+    }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
         let measurement_start = self.ui_metrics.enabled.then(Instant::now);
         let has_input = self.ui_metrics.latency.enabled
@@ -7051,6 +7064,7 @@ impl eframe::App for Studio {
         self.workspace_ui(ctx);
         self.character_builder_ui(ctx);
         self.unsaved_ui(ctx);
+        self.recovery_ui(ctx);
         if self.character_drag.is_none() {
             self.drag_recorder.cancel();
         }
