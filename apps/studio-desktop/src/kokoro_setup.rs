@@ -90,14 +90,14 @@ impl Worker {
             .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
             .is_err()
         {
-            return Err("Kokoro setup is already running".into());
+            return Err("Kokoron asennus on jo käynnissä".into());
         }
         self.cancel.store(false, Ordering::Release);
         self.requests.try_send(task).map_err(|error| {
             self.busy.store(false, Ordering::Release);
             match error {
-                TrySendError::Full(_) => "Kokoro queue is full",
-                TrySendError::Disconnected(_) => "Kokoro worker stopped",
+                TrySendError::Full(_) => "Kokoron työjono on täynnä",
+                TrySendError::Disconnected(_) => "Kokoron taustatyö pysähtyi",
             }
             .into()
         })
@@ -131,61 +131,62 @@ fn progress(updates: &SyncSender<Update>, message: impl Into<String>) {
     let _ = updates.try_send(Update::Progress(message.into()));
 }
 fn read_json(path: &Path) -> Result<serde_json::Value, String> {
-    let file = File::open(path).map_err(|e| format!("Cannot open {}: {e}", path.display()))?;
+    let file =
+        File::open(path).map_err(|e| format!("Tiedostoa {} ei voi avata: {e}", path.display()))?;
     if file.metadata().map_err(|e| e.to_string())?.len() > 1024 * 1024 {
-        return Err("Kokoro JSON exceeds 1 MiB".into());
+        return Err("Kokoron JSON ylittää 1 MiB".into());
     }
-    serde_json::from_reader(file).map_err(|e| format!("Invalid {}: {e}", path.display()))
+    serde_json::from_reader(file).map_err(|e| format!("Virheellinen {}: {e}", path.display()))
 }
 fn profile(root: &Path) -> Result<Profile, String> {
     let root = root
         .canonicalize()
-        .map_err(|e| format!("Kokoro setup folder: {e}"))?;
+        .map_err(|e| format!("Kokoron asennuskansio: {e}"))?;
     let profile_path = root
         .join("profile.json")
         .canonicalize()
-        .map_err(|e| format!("Missing profile: {e}"))?;
+        .map_err(|e| format!("Profiili puuttuu: {e}"))?;
     if !profile_path.starts_with(&root) {
-        return Err("Profile file escapes the setup folder".into());
+        return Err("Profiilitiedosto on asennuskansion ulkopuolella".into());
     }
     let value = read_json(&profile_path)?;
     if value["schema_version"].as_u64() != Some(1) {
-        return Err("Unsupported Kokoro profile version".into());
+        return Err("Kokoro-profiilin versiota ei tueta".into());
     }
     let field = |name: &str, directory: bool| -> Result<PathBuf, String> {
         let path = PathBuf::from(
             value[name]
                 .as_str()
-                .ok_or_else(|| format!("Missing profile {name}"))?,
+                .ok_or_else(|| format!("Profiili {name} puuttuu"))?,
         );
         if !path.is_absolute() || !path.starts_with(&root) {
             return Err(format!(
-                "Profile {name} must be absolute and inside the setup folder"
+                "Profiilin {name} on oltava koko polku asennuskansion sisällä"
             ));
         }
         if name == "python"
             && !path
                 .parent()
-                .ok_or("Missing Python parent")?
+                .ok_or("Pythonin kansio puuttuu")?
                 .canonicalize()
                 .map_err(|e| e.to_string())?
                 .starts_with(&root)
         {
-            return Err("Python parent escapes setup folder".into());
+            return Err("Pythonin kansio on asennuskansion ulkopuolella".into());
         }
         let resolved = path
             .canonicalize()
-            .map_err(|e| format!("Profile {name}: {e}"))?;
+            .map_err(|e| format!("Profiili {name}: {e}"))?;
         // venv Python may legitimately be a symlink to its host interpreter.
         if name != "python" && !resolved.starts_with(&root) {
-            return Err(format!("Profile {name} escapes the setup folder"));
+            return Err(format!("Profiili {name} on asennuskansion ulkopuolella"));
         }
         if if directory {
             !resolved.is_dir()
         } else {
             !resolved.is_file()
         } {
-            return Err(format!("Invalid profile {name} path"));
+            return Err(format!("Profiilin {name} polku on virheellinen"));
         }
         Ok(path)
     };
@@ -195,15 +196,15 @@ fn profile(root: &Path) -> Result<Profile, String> {
         let voice = voices
             .join(name)
             .canonicalize()
-            .map_err(|e| format!("Missing voice {name}: {e}"))?;
+            .map_err(|e| format!("Ääni {name} puuttuu: {e}"))?;
         if !voice.starts_with(&root) || !voice.is_file() {
-            return Err(format!("Invalid voice {name}"));
+            return Err(format!("Virheellinen ääni {name}"));
         }
     }
     let revision = value["revision"]
         .as_str()
         .filter(|s| !s.is_empty() && s.len() <= 512)
-        .ok_or("Missing model revision")?
+        .ok_or("Mallin versiotunnus puuttuu")?
         .to_owned();
     crate::managed_license_evidence::validate(&root, &value)?;
     Ok(Profile {
@@ -260,11 +261,11 @@ fn host_python(
             return Ok(path);
         }
         if cancel.load(Ordering::Acquire) {
-            return Err("Cancelled".into());
+            return Err("Kokoro-tehtävä peruttiin".into());
         }
     }
     Err(
-        "Python 3.10–3.12 was not found. Install a supported Python or select its absolute path."
+        "Python 3.10–3.12 -versiota ei löytynyt. Asenna tuettu Python tai valitse sen koko polku."
             .into(),
     )
 }
@@ -286,11 +287,11 @@ fn run(
         command.process_group(0);
     }
     if cancel.load(Ordering::Acquire) {
-        return Err("Kokoro task cancelled".into());
+        return Err("Kokoro-tehtävä peruttiin".into());
     }
     let mut child = command
         .spawn()
-        .map_err(|e| format!("Cannot start Kokoro helper: {e}"))?;
+        .map_err(|e| format!("Kokoron apuohjelmaa ei voi käynnistää: {e}"))?;
     let mut reader = match File::open(log_path) {
         Ok(reader) => reader,
         Err(error) => {
@@ -308,7 +309,7 @@ fn run(
         if length > 8 * 1024 * 1024 {
             kill_group(&mut child);
             let _ = child.wait();
-            return Err("Kokoro helper exceeded its 8 MiB log budget".into());
+            return Err("Kokoron apuohjelman loki ylitti 8 MiB:n rajan".into());
         }
         if length > seen {
             reader
@@ -338,16 +339,16 @@ fn run(
         if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
             if stopping.is_some() {
                 return Err(if cancel.load(Ordering::Acquire) {
-                    "Kokoro task cancelled"
+                    "Kokoro-tehtävä peruttiin"
                 } else {
-                    "Kokoro task timed out"
+                    "Kokoro-tehtävä aikakatkaistiin"
                 }
                 .into());
             }
             return if status.success() {
                 Ok(())
             } else {
-                Err(format!("Kokoro helper failed ({status}): {tail}"))
+                Err(format!("Kokoron apuohjelma epäonnistui ({status}): {tail}"))
             };
         }
         thread::sleep(Duration::from_millis(100));
@@ -384,7 +385,7 @@ fn execute(
             ..
         }
     ) {
-        return Err("Download consent is required before installing Kokoro".into());
+        return Err("Kokoron asennus vaatii luvan latauksiin".into());
     }
     let nonce = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -400,7 +401,7 @@ fn execute(
             manifest,
             ..
         } => {
-            progress(updates, "Checking local Python…");
+            progress(updates, "Tarkistetaan paikallista Pythonia…");
             let python = host_python(python, cancel, updates, &work)?;
             let mut command = Command::new(python);
             command
@@ -433,14 +434,14 @@ fn execute(
                     .chars()
                     .all(|c| c.is_ascii_alphanumeric() || c == '_')
             {
-                return Err("Invalid voice preset".into());
+                return Err("Virheellinen äänen tunnus".into());
             }
             fs::create_dir_all(&output_root).map_err(|e| e.to_string())?;
             let wav = output_root.join(format!("kokoro-{nonce}.wav"));
             let report = output_root.join(format!("kokoro-{nonce}.json"));
             let voice = profile.voices.join(format!("{voice_preset}.pt"));
             if !voice.is_file() {
-                return Err(format!("Missing voice: {}", voice.display()));
+                return Err(format!("Ääni puuttuu: {}", voice.display()));
             }
             let mut command = Command::new(profile.python);
             command
@@ -465,7 +466,7 @@ fn execute(
                 updates,
             )?;
             if fs::metadata(&wav).map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
-                return Err("Test audio exceeds 32 MiB".into());
+                return Err("Testiääni ylittää 32 MiB".into());
             }
             let audio = motion_audio::read_wav(&wav).map_err(|e| e.to_string())?;
             if audio.sample_rate != 24000
@@ -473,14 +474,14 @@ fn execute(
                 || audio.frames() == 0
                 || !audio.samples.iter().any(|sample| *sample != 0.0)
             {
-                return Err("Test must produce nonempty 24 kHz mono audio".into());
+                return Err("Testin on tuotettava ei-tyhjää 24 kHz:n monoääntä".into());
             }
             let metrics = read_json(&report)?;
             if metrics["schema_version"].as_u64() != Some(1)
                 || metrics["audio"]["sample_count"].as_u64() != Some(audio.frames() as u64)
                 || metrics["audio"]["nonzero_signal"].as_bool() != Some(true)
             {
-                return Err("Test evidence does not match the audio".into());
+                return Err("Testin todisteet eivät vastaa ääntä".into());
             }
             Ok(Outcome::Tested {
                 wav,
@@ -525,7 +526,7 @@ mod tests {
             &AtomicBool::new(false),
             &tx,
         );
-        assert!(result.unwrap_err().contains("consent"));
+        assert!(result.unwrap_err().contains("luvan latauksiin"));
         assert!(!root.join("install").exists());
         fs::remove_dir_all(root).unwrap();
     }
@@ -533,14 +534,16 @@ mod tests {
     fn profile_rejects_escape_and_unsupported_schema() {
         let root = temporary();
         fs::write(root.join("profile.json"), r#"{"schema_version":2}"#).unwrap();
-        assert!(profile(&root).unwrap_err().contains("version"));
+        assert!(profile(&root).unwrap_err().contains("versiota ei tueta"));
         fs::write(
             root.join("profile.json"),
             serde_json::json!({"schema_version":1,"revision":"test","python":"/bin/sh"})
                 .to_string(),
         )
         .unwrap();
-        assert!(profile(&root).unwrap_err().contains("inside"));
+        assert!(profile(&root)
+            .unwrap_err()
+            .contains("asennuskansion sisällä"));
         fs::remove_dir_all(root).unwrap();
     }
     #[cfg(unix)]
@@ -558,7 +561,7 @@ mod tests {
             &AtomicBool::new(false),
             &tx,
         );
-        assert!(result.unwrap_err().contains("timed out"));
+        assert!(result.unwrap_err().contains("aikakatkaistiin"));
         let mut command = Command::new("/bin/sh");
         command.args(["-c", "exit 0"]);
         assert!(run(
@@ -570,7 +573,7 @@ mod tests {
             &tx
         )
         .unwrap_err()
-        .contains("cancelled"));
+        .contains("peruttiin"));
         fs::remove_dir_all(root).unwrap();
     }
     #[test]

@@ -61,7 +61,7 @@ impl Snapshot {
     }
     fn validate(&self) -> Result<(), String> {
         if self.source.len() > MAX_SOURCE_BYTES {
-            return Err("History source exceeds 256 KiB editor limit".into());
+            return Err("Historian käsikirjoitus ylittää muokkaimen 256 KiB:n rajan".into());
         }
         if let Some(p) = &self.project {
             if p.format_version != motion_project::FORMAT_VERSION
@@ -97,14 +97,15 @@ impl Snapshot {
                         .iter()
                         .any(|a| a.id == *asset_id && a.kind == motion_project::AssetKind::Image)
                     {
-                        return Err("History artwork references a missing image asset".into());
+                        return Err("Historian kuvitus viittaa puuttuvaan kuvaresurssiin".into());
                     }
                 }
             }
             if let Ok(script) = motion_script::parse(&self.source) {
                 if motion_project::missing_rig_texture_asset(&script, &p.assets).is_some() {
                     return Err(
-                        "History custom rig texture references a missing image asset".into(),
+                        "Historian hahmorakenteen tekstuuri viittaa puuttuvaan kuvaresurssiin"
+                            .into(),
                     );
                 }
             }

@@ -59,7 +59,7 @@ fn measured_angle(value: Option<f64>) -> String {
 }
 fn decode_pose(bytes: &[u8]) -> Result<f64, String> {
     if bytes.len() > MAX_LINE {
-        return Err("Camera pose exceeds protocol limit".into());
+        return Err("Kameran asentotieto ylittää protokollan rajan".into());
     }
     let pose: Pose = serde_json::from_slice(bytes).map_err(|e| format!("Camera pose: {e}"))?;
     validate_angles(pose.roll, pose.yaw, pose.pitch)?;
@@ -72,7 +72,7 @@ struct Protocol {
 impl Protocol {
     fn decode(&mut self, bytes: &[u8]) -> Result<StreamPose, String> {
         if bytes.is_empty() || bytes.len() > MAX_LINE {
-            return Err("Camera JSONL line exceeds protocol limit".into());
+            return Err("Kameran JSONL-rivi ylittää protokollan rajan".into());
         }
         let pose: StreamPose =
             serde_json::from_slice(bytes).map_err(|e| format!("Camera stream: {e}"))?;
@@ -81,12 +81,12 @@ impl Protocol {
             || !(0.0..=60.0).contains(&pose.time)
             || pose.seq >= MAX_STREAM_SAMPLES as u64
         {
-            return Err("Camera stream time/sample budget exceeded".into());
+            return Err("Kameran mittausten aika- tai määräraja ylittyi".into());
         }
         if self.previous.map_or(pose.seq != 0, |(seq, time)| {
             pose.seq != seq + 1 || pose.time <= time
         }) {
-            return Err("Camera stream sequence/time is not strictly increasing".into());
+            return Err("Kameran mittausten järjestysnumero tai aika ei kasva".into());
         }
         self.previous = Some((pose.seq, pose.time));
         Ok(pose)
@@ -98,17 +98,18 @@ fn bundled_helper() -> Result<PathBuf, String> {
         return Err("Kameraseuranta tarvitsee paketoidun Mac-sovelluksen".into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let macos = exe.parent().ok_or("Missing app directory")?;
+    let macos = exe.parent().ok_or("Sovelluksen kansio puuttuu")?;
     if macos.file_name().and_then(|s| s.to_str()) != Some("MacOS") {
-        return Err("Use the packaged Mac app containing its camera helper".into());
+        return Err("Käytä paketoitua Mac-sovellusta, jossa on kamera-apuohjelma".into());
     }
     let path = macos
         .parent()
-        .ok_or("Missing Contents directory")?
+        .ok_or("Sovelluksen Contents-kansio puuttuu")?
         .join("Resources/bin/head_pose");
-    let metadata = std::fs::symlink_metadata(&path).map_err(|e| format!("Camera helper: {e}"))?;
+    let metadata =
+        std::fs::symlink_metadata(&path).map_err(|e| format!("Kamera-apuohjelma: {e}"))?;
     if !metadata.is_file() || metadata.file_type().is_symlink() {
-        return Err("Camera helper must be a packaged regular file".into());
+        return Err("Kamera-apuohjelman on oltava paketoitu tavallinen tiedosto".into());
     }
     Ok(path)
 }
@@ -168,9 +169,9 @@ fn read_output(
             if n == 0 {
                 break;
             }
-            total = total.checked_add(n).ok_or("Camera output overflow")?;
+            total = total.checked_add(n).ok_or("Kameran tuloste ylivuoti")?;
             if total > MAX_STREAM_BYTES {
-                return Err("Camera stream byte budget exceeded".into());
+                return Err("Kameran tulosteen kokoraja ylittyi".into());
             }
             for byte in &buffer[..n] {
                 if *byte == b'\n' {
@@ -180,7 +181,7 @@ fn read_output(
                         .map_err(|_| "Camera receiver closed".to_string())?;
                 } else {
                     if line.len() >= MAX_LINE {
-                        return Err("Camera JSONL line exceeds protocol limit".into());
+                        return Err("Kameran JSONL-rivi ylittää protokollan rajan".into());
                     }
                     line.push(*byte);
                 }
@@ -245,7 +246,9 @@ fn save_recording(
     control.record.store(false, Ordering::Release);
     if let Some(recording) = recording.take() {
         let result = recording.finish();
-        let mut state = shared.lock().map_err(|_| "Camera state unavailable")?;
+        let mut state = shared
+            .lock()
+            .map_err(|_| "Kameran tila ei ole käytettävissä")?;
         state.recording = false;
         state.recorded = Some(result);
     }
@@ -267,9 +270,9 @@ fn capture(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("Start camera helper: {e}"))?;
-    let output = child.stdout.take().ok_or("Missing camera output")?;
-    let error = child.stderr.take().ok_or("Missing camera error output")?;
+        .map_err(|e| format!("Kamera-apuohjelman käynnistys: {e}"))?;
+    let output = child.stdout.take().ok_or("Kameran tuloste puuttuu")?;
+    let error = child.stderr.take().ok_or("Kameran virhetuloste puuttuu")?;
     let (tx, rx) = mpsc::sync_channel(4);
     let reader = std::thread::spawn(move || {
         if let Err(error) = read_output(output, mode, &tx) {
@@ -320,7 +323,9 @@ fn capture(
         }) {
             recording = None;
             control.record.store(false, Ordering::Release);
-            let mut state = shared.lock().map_err(|_| "Camera state unavailable")?;
+            let mut state = shared
+                .lock()
+                .map_err(|_| "Kameran tila ei ole käytettävissä")?;
             state.recording = false;
             state.recorded = Some(Err(
                 "Kasvoseurannassa on yli sekunnin katkos; nauhoita uudelleen".into(),
@@ -330,7 +335,7 @@ fn capture(
             Ok(ReaderEvent::Sample(pose)) => {
                 shared
                     .lock()
-                    .map_err(|_| "Camera state unavailable")?
+                    .map_err(|_| "Kameran tila ei ole käytettävissä")?
                     .latest = Some((pose.clone(), Instant::now()));
                 if let Some(active) = &mut recording {
                     match active.push(&pose) {
@@ -339,8 +344,9 @@ fn capture(
                         Err(error) => {
                             recording = None;
                             control.record.store(false, Ordering::Release);
-                            let mut state =
-                                shared.lock().map_err(|_| "Camera state unavailable")?;
+                            let mut state = shared
+                                .lock()
+                                .map_err(|_| "Kameran tila ei ole käytettävissä")?;
                             state.recording = false;
                             state.recorded = Some(Err(error));
                         }
@@ -361,7 +367,7 @@ fn capture(
                 return Err(format!("Camera helper exited {status}"));
             }
             if mode == Mode::Shot && angle.is_none() {
-                return Err("Camera returned no head measurement".into());
+                return Err("Kamera ei palauttanut pään mittausta".into());
             }
             save_recording(&mut recording, shared, control)?;
             return Ok(angle);
@@ -372,7 +378,9 @@ fn capture(
     let _ = child.wait();
     drop(rx);
     let _ = reader.join();
-    let detail = errors.join().map_err(|_| "Camera error reader stopped")?;
+    let detail = errors
+        .join()
+        .map_err(|_| "Kameran virheiden lukija pysähtyi")?;
     match outcome {
         Err(error) if detail.0.is_ok() && !detail.1.is_empty() => {
             let text = String::from_utf8_lossy(&detail.1[..detail.1.len().min(4096)]);

@@ -1,4 +1,5 @@
 //! Detached custom rigid-character editor; Apply is an atomic source-history edit.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_rig::{PartTextureDefinition, RigDefinition, VertexWeight};
 use motion_script::Script;
@@ -230,7 +231,7 @@ impl Draft {
                         for (i, p) in rig.parts.iter().enumerate() {
                             ui.selectable_value(&mut self.part, i, &p.id);
                         }
-                    });
+                    }).named("Osa");
                 let part = &rig.parts[self.part];
                 let part_index = self.part;
                 if images.is_empty() && part.texture.is_none() {
@@ -250,7 +251,7 @@ impl Draft {
                             for image in images {
                                 ui.selectable_value(&mut choice, Some(image.clone()), image);
                             }
-                        });
+                        }).named("Osan tekstuuri");
                     if choice != current {
                         self.mutate(|r| edit::set_texture(r, part_index, choice.as_deref()));
                     }
@@ -260,7 +261,7 @@ impl Draft {
                     ui.horizontal(|ui| {
                         for (label, value) in ["u0", "v0", "u1", "v1"].iter().zip(uv.iter_mut()) {
                             ui.label(*label);
-                            ui.add(egui::DragValue::new(value).speed(0.005).range(0.0..=1.0));
+                            ui.add(egui::DragValue::new(value).speed(0.005).range(0.0..=1.0)).named(*label);
                         }
                         if ui.button("Koko kuva").clicked() {
                             uv = edit::FULL_UV;
@@ -297,7 +298,7 @@ impl Draft {
                         ui.add(
                             egui::DragValue::new(&mut self.vertex)
                                 .range(0..=part.points.len() - 1),
-                        );
+                        ).named("Kärki");
                         let p = part.points[vertex];
                         ui.weak(format!("kohdassa ({}, {})", p[0], p[1]));
                     });
@@ -312,12 +313,12 @@ impl Draft {
                                     for j in &joints {
                                         ui.selectable_value(&mut w.joint, (*j).to_string(), *j);
                                     }
-                                });
+                                }).named(format!("Vaikutus {}: nivel", slot + 1));
                             ui.add(
                                 egui::DragValue::new(&mut w.weight)
                                     .speed(0.01)
                                     .range(0.0..=1.0),
-                            );
+                            ).named(format!("Vaikutus {}: paino", slot + 1));
                         });
                     }
                     ui.horizontal(|ui| {
@@ -365,7 +366,8 @@ impl Draft {
                 .code_editor()
                 .desired_rows(20)
                 .desired_width(f32::INFINITY),
-        );
+        )
+        .named("Hahmorakenteen YAML");
         self.texture_skin_ui(ui, images);
         let mut action = 0;
         ui.horizontal(|ui| {

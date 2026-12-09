@@ -1,4 +1,5 @@
 //! Explicit opt-in estimated alignment of an already prepared dialogue WAV.
+use crate::a11y::Named;
 use crate::alignment_worker::{Action, PreparedAudio, Request, Worker};
 pub use crate::alignment_worker::{Identity, Ready};
 use eframe::egui;
@@ -55,21 +56,21 @@ impl Panel {
         ui.collapsing("Paikallinen suun ajoitusarvio (Rhubarb)", |ui| {
             ui.label("Arviointi lukee valmistellun repliikin WAV-äänen. Tallennettu ajoitus sidotaan täsmälliseen ääneen ja tekstiin. Suumuodot ovat arvioita, eivät mitattuja äännekohdistuksia. Tiedostoja ei ladata eikä puhetta tuoteta.");
             ui.add_enabled_ui(!self.busy(), |ui| {
-                ui.horizontal(|ui| { ui.label("Ohjelmatiedosto"); settings_changed |= ui.add(egui::TextEdit::singleline(&mut self.executable).char_limit(4096).hint_text("/absolute/path/to/rhubarb")).changed(); });
+                ui.horizontal(|ui| { ui.label("Ohjelmatiedosto"); settings_changed |= ui.add(crate::a11y::line(&mut self.executable).char_limit(4096).hint_text("/absolute/path/to/rhubarb")).named("Ohjelmatiedosto").changed(); });
                 egui::ComboBox::from_id_salt("native-rhubarb-recognizer").selected_text(match self.recognizer { Recognizer::PocketSphinx=>"PocketSphinx (englanti)", Recognizer::Phonetic=>"Phonetic (äännepohjainen)" }).show_ui(ui, |ui| {
                     settings_changed |= ui.selectable_value(&mut self.recognizer,Recognizer::PocketSphinx,"PocketSphinx (englanti)").changed();
                     settings_changed |= ui.selectable_value(&mut self.recognizer,Recognizer::Phonetic,"Phonetic (äännepohjainen)").changed();
-                });
+                }).named("Tunnistin");
             });
             ui.add_enabled_ui(!self.busy(), |ui| {
                 ui.horizontal(|ui| {
                     ui.label("Tallennetun ajoituksen tunnus");
-                    settings_changed |= ui.add(egui::TextEdit::singleline(&mut self.cache_key).char_limit(64).hint_text("64 merkin välimuistitunnus")).changed();
+                    settings_changed |= ui.add(crate::a11y::line(&mut self.cache_key).char_limit(64).hint_text("64 merkin välimuistitunnus")).named("Tallennetun ajoituksen tunnus").changed();
                 });
             });
             ui.add_enabled_ui(!self.busy(), |ui| {
                 ui.label("Valinnainen paketin rekisteröinti sitoo jokaisen tiedoston tiivisteen. Käytä vain luotettua, itsenäistä Phonetic-pakettia. Rekisteröinti ei tarkista lisenssejä tai laatua eikä eristä tiedostojärjestelmää.");
-                settings_changed |= ui.add(egui::TextEdit::singleline(&mut self.package_version).char_limit(1024).hint_text("Paketin odotettu --version-tuloste täsmälleen")).changed();
+                settings_changed |= ui.add(crate::a11y::line(&mut self.package_version).char_limit(1024).hint_text("Paketin odotettu --version-tuloste täsmälleen")).named("Paketin odotettu versiotuloste").changed();
                 if ui.add_enabled(can_run && self.recognizer == Recognizer::Phonetic && !self.package_version.trim().is_empty(), egui::Button::new("Luota, rekisteröi ja arvioi paketti")).clicked() {
                     self.pending_action = Some(Action::EnrollAndEstimate { expected_version: self.package_version.clone() });
                     run = true;
@@ -148,15 +149,15 @@ impl Panel {
                             ui.push_id(index, |ui| {
                                 ui.horizontal(|ui| {
                                     ui.label(format!("{}", index + 1));
-                                    ui.add(egui::DragValue::new(&mut cue.start_sample).range(0.0..=draft.original.frame_count as f64).prefix("Alku "));
-                                    ui.add(egui::DragValue::new(&mut cue.end_sample).range(0.0..=draft.original.frame_count as f64).prefix("Loppu "));
+                                    ui.add(egui::DragValue::new(&mut cue.start_sample).range(0.0..=draft.original.frame_count as f64).prefix("Alku ")).named(format!("Kohta {}: alku (näyte)", index + 1));
+                                    ui.add(egui::DragValue::new(&mut cue.end_sample).range(0.0..=draft.original.frame_count as f64).prefix("Loppu ")).named(format!("Kohta {}: loppu (näyte)", index + 1));
                                     egui::ComboBox::from_id_salt("shape")
                                         .selected_text(cue.shape.to_string())
                                         .show_ui(ui, |ui| {
                                             for shape in ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'X'] {
                                                 ui.selectable_value(&mut cue.shape, shape, shape.to_string());
                                             }
-                                        });
+                                        }).named(format!("Kohta {}: suumuoto", index + 1));
                                     if ui.button("Jaa").clicked() { split = Some(index); }
                                     if ui.button("Poista").clicked() { remove = Some(index); }
                                 });

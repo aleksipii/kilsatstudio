@@ -4,6 +4,7 @@
 //! too. A placed prop is ordinary artwork: its layers share the id prefix
 //! `dress<N>_` and the prop's name, so every other artwork tool still works.
 //! Each finished gesture is one undoable artwork transaction.
+use crate::a11y::Named;
 use crate::art_editor::Editor as ArtEditor;
 use eframe::egui;
 use motion_art::{ClipShape, Command, Content, Document, Layer, Plane, Point, Rect};
@@ -591,7 +592,7 @@ impl SetDressing {
                 ui.checkbox(&mut self.active, "Lavastustila: näyttämön napsautus ja veto siirtävät esineitä");
                 ui.horizontal(|ui| {
                     ui.label("Hae");
-                    ui.text_edit_singleline(&mut self.search);
+                    ui.add(crate::a11y::line(&mut self.search)).named("Hae");
                 });
                 let needle = self.search.to_lowercase();
                 let props = props();
@@ -610,7 +611,7 @@ impl SetDressing {
                     });
                 ui.horizontal(|ui| {
                     ui.label("Korkeus");
-                    ui.add(egui::DragValue::new(&mut self.height).range(10.0..=2000.0).suffix(" px"));
+                    ui.add(egui::DragValue::new(&mut self.height).range(10.0..=2000.0).suffix(" px")).named("Korkeus");
                     for plane in [Plane::Background, Plane::Foreground] {
                         ui.selectable_value(&mut self.plane, plane, plane_label(plane));
                     }

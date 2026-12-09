@@ -1,6 +1,7 @@
 //! Shots and their production status: the shot list of the open screenplay
 //! with a status and a note per shot. The studio owns the document; this
 //! panel only edits it.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_project::{ProductionDocument, ShotStatus};
 use std::collections::BTreeMap;
@@ -103,7 +104,7 @@ impl ShotBoard {
                                         for option in ShotStatus::ALL {
                                             ui.selectable_value(&mut chosen, option, option.label());
                                         }
-                                    });
+                                    }).named(format!("Otoksen {} tila", shot.id));
                                 if chosen != *status {
                                     change = Some((index, chosen, note.clone()));
                                 }
@@ -120,10 +121,10 @@ impl ShotBoard {
                                 .entry(shot.id.clone())
                                 .or_insert_with(|| note.clone());
                             let field = ui.add(
-                                egui::TextEdit::singleline(draft)
+                                crate::a11y::line(draft)
                                     .hint_text("Muistiinpano")
                                     .char_limit(motion_project::production::MAX_SHOT_NOTE_CHARS),
-                            );
+                            ).named(format!("Otoksen {} muistiinpano", shot.id));
                             if field.lost_focus() && draft != note {
                                 change = Some((index, *status, draft.clone()));
                             }

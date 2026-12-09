@@ -1,4 +1,5 @@
 //! Detached project and scene settings; the caller validates and commits Apply.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{Project, Script};
 
@@ -31,28 +32,34 @@ impl Draft {
         ui.heading("Projektin asetukset");
         ui.small("Projektin asetukset vaikuttavat kaikkiin kohtauksiin.");
         ui.label("Projektin nimi");
-        ui.add(egui::TextEdit::singleline(&mut self.project.title).char_limit(512));
+        ui.add(crate::a11y::line(&mut self.project.title).char_limit(512))
+            .named("Projektin nimi");
         ui.horizontal(|ui| {
             ui.label("Kuvanopeus (fps)");
-            ui.add(egui::DragValue::new(&mut self.project.fps).range(1..=240));
+            ui.add(egui::DragValue::new(&mut self.project.fps).range(1..=240))
+                .named("Kuvanopeus (fps)");
         });
         ui.small("Kuvanopeuden muutos säilyttää tapahtumien ajat ja kestot sekunteina.");
         ui.horizontal(|ui| {
             ui.label("Leveys");
-            ui.add(egui::DragValue::new(&mut self.project.width).range(1..=16_384));
+            ui.add(egui::DragValue::new(&mut self.project.width).range(1..=16_384))
+                .named("Leveys");
             ui.label("Korkeus");
-            ui.add(egui::DragValue::new(&mut self.project.height).range(1..=16_384));
+            ui.add(egui::DragValue::new(&mut self.project.height).range(1..=16_384))
+                .named("Korkeus");
         });
         ui.small("Käsikirjoituksen kuvakoko voi olla enintään 16384 × 16384. SVG-vienti tukee enintään 8192 kuvapistettä kummallakin sivulla.");
         ui.separator();
         ui.heading("Kohtauksen asetukset");
         ui.label("Kohtauksen tunnus");
-        ui.add(egui::TextEdit::singleline(&mut self.scene_id).char_limit(256));
+        ui.add(crate::a11y::line(&mut self.scene_id).char_limit(256))
+            .named("Kohtauksen tunnus");
         ui.horizontal(|ui| {
             ui.label("Kesto (s)");
             // The schema has no duration ceiling. Apply rejects nonfinite or
             // nonpositive input rather than silently truncating a long scene.
-            ui.add(egui::DragValue::new(&mut self.duration_seconds).speed(0.1));
+            ui.add(egui::DragValue::new(&mut self.duration_seconds).speed(0.1))
+                .named("Kohtauksen kesto (s)");
         });
         ui.small(
             "Anna äärellinen, nollaa suurempi kesto. Äänen viennin enimmäiskesto on yksi tunti.",

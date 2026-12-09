@@ -13,7 +13,9 @@ use std::{
 };
 
 /// Longest streamed output: five minutes, the production length target.
-const MAX_STREAMING_SECONDS: u64 = 300;
+pub const MAX_STREAMING_SECONDS: u64 = 300;
+/// Longest export deadline, also the default of [`StreamingProfile::full_hd_24`].
+pub const MAX_STREAMING_DEADLINE_SECONDS: u64 = 3600;
 const MAX_STREAMING_FRAMES: u64 = MAX_STREAMING_SECONDS * 24;
 
 /// Explicit streaming profile, never a silent resolution or frame-rate reduction.
@@ -30,7 +32,7 @@ impl StreamingProfile {
     /// per second on an Apple M1, about 16 minutes for five minutes of video.
     pub fn full_hd_24() -> Self {
         Self {
-            deadline: Duration::from_secs(3600),
+            deadline: Duration::from_secs(MAX_STREAMING_DEADLINE_SECONDS),
             max_output_bytes: 512 * 1024 * 1024,
             review_size: None,
         }
@@ -57,7 +59,7 @@ impl StreamingProfile {
     }
     fn validate(&self, script: &Script) -> Result<(), Error> {
         if self.deadline < Duration::from_secs(1)
-            || self.deadline > Duration::from_secs(3600)
+            || self.deadline > Duration::from_secs(MAX_STREAMING_DEADLINE_SECONDS)
             || !(32 * 1024 * 1024..=1024 * 1024 * 1024).contains(&self.max_output_bytes)
         {
             return Err(invalid(

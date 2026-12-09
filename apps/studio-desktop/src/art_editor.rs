@@ -1,4 +1,5 @@
 //! Artwork edits expose one transaction to the shared project history.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_art::{
     BlendMode, ClipShape, Color, Content, Document, Layer, MaskKey, MaskMotionKey, MaskStroke,
@@ -275,7 +276,8 @@ fn motion_key_controls(
         egui::TextEdit::multiline(&mut draft)
             .desired_rows(3)
             .char_limit(24_576),
-    );
+    )
+    .named("Maskin liikeavainruudut");
     if ui.button("Käytä maskin liikettä").clicked() {
         match parse_motion_keys(&draft, duration) {
             Ok(next) => {
@@ -534,7 +536,7 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
                 ("Korkeus", &mut rect.height),
             ] {
                 ui.label(name);
-                ui.add(egui::DragValue::new(value).speed(1.0));
+                ui.add(egui::DragValue::new(value).speed(1.0)).named(name);
             }
         });
     }
@@ -599,7 +601,8 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
             egui::TextEdit::multiline(&mut draft)
                 .desired_rows(4)
                 .char_limit(24_576),
-        );
+        )
+        .named("Kuvamaskin avainruudut");
         if ui.button("Käytä kuvamaskin avainruutuja").clicked() {
             match parse_image_mask_keys(&draft, duration) {
                 Ok(next) => {
@@ -637,7 +640,8 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
             egui::TextEdit::multiline(&mut draft)
                 .desired_rows(3)
                 .char_limit(16_384),
-        );
+        )
+        .named("Monikulmion kärkipisteet");
         if ui.button("Käytä monikulmion kärkipisteitä").clicked() {
             match parse_mask_points(&draft) {
                 Ok(next) => {
@@ -679,7 +683,8 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
             egui::TextEdit::multiline(&mut draft)
                 .desired_rows(4)
                 .char_limit(24_576),
-        );
+        )
+        .named("Pehmeän ellipsin avainruudut");
         if ui.button("Käytä maskin avainruutuja").clicked() {
             match parse_mask_keys(&draft, duration) {
                 Ok(next) => {
@@ -781,7 +786,7 @@ impl Editor {
    for layer in next.layers.iter_mut().filter(|l|l.scene_id==scene_id) { ui.horizontal(|ui| {ui.checkbox(&mut layer.visible,"");if ui.selectable_label(self.selected.as_deref()==Some(&layer.id),&layer.name).clicked(){self.selected=Some(layer.id.clone());}}); }
    if let Some(index)=next.layers.iter().position(|l|l.scene_id==scene_id && Some(&l.id)==self.selected.as_ref()) {
     let layer=&mut next.layers[index];
-    ui.text_edit_singleline(&mut layer.name);
+    ui.add(crate::a11y::line(&mut layer.name)).named("Tason nimi");
     egui::ComboBox::from_label("Sijoitus").selected_text(match layer.plane {Plane::Background=>"Tausta",Plane::Foreground=>"Etuala"}).show_ui(ui,|ui|{ui.selectable_value(&mut layer.plane,Plane::Background,"Tausta");ui.selectable_value(&mut layer.plane,Plane::Foreground,"Etuala");});
     egui::ComboBox::from_label("Kuvakulma")
         .selected_text(layer.angle.as_deref().map_or("Kaikki kulmat", crate::composition_editor::angle_label))
@@ -793,10 +798,10 @@ impl Editor {
         });
     let mut timed=layer.active.is_some();
     if ui.checkbox(&mut timed,"Näkyvissä aikavälillä").changed(){layer.active=timed.then_some(TimeRange{start:0.0,end:scene.duration});}
-    if let Some(active)=&mut layer.active {ui.horizontal(|ui|{ui.label("Alku (s)");ui.add(egui::DragValue::new(&mut active.start).speed(0.1));ui.label("Loppu (s)");ui.add(egui::DragValue::new(&mut active.end).speed(0.1));});ui.weak(format!("Kohtaus: {:.2} s. Alkuhetki kuuluu aikaväliin, loppuhetki ei.",scene.duration));if !active.start.is_finite() || !active.end.is_finite() || active.start<0.0 || active.end<=active.start || active.end>scene.duration {ui.colored_label(egui::Color32::LIGHT_RED,"Käytä aikoja 0 ≤ alku < loppu ≤ kohtauksen kesto.");}}
+    if let Some(active)=&mut layer.active {ui.horizontal(|ui|{ui.label("Alku (s)");ui.add(egui::DragValue::new(&mut active.start).speed(0.1)).named("Näkyvyyden alku (s)");ui.label("Loppu (s)");ui.add(egui::DragValue::new(&mut active.end).speed(0.1)).named("Näkyvyyden loppu (s)");});ui.weak(format!("Kohtaus: {:.2} s. Alkuhetki kuuluu aikaväliin, loppuhetki ei.",scene.duration));if !active.start.is_finite() || !active.end.is_finite() || active.start<0.0 || active.end<=active.start || active.end>scene.duration {ui.colored_label(egui::Color32::LIGHT_RED,"Käytä aikoja 0 ≤ alku < loppu ≤ kohtauksen kesto.");}}
 
     ui.add(egui::Slider::new(&mut layer.opacity,0.0..=1.0).text("Peittävyys"));
-    if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0));}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
+    if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
     egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for actor in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
     let image_ids: Vec<&str> = assets.iter().filter(|a| a.kind == motion_project::AssetKind::Image).map(|a| a.id.as_str()).collect();
     compositing_controls(ui, layer, scene.duration, &image_ids);
@@ -863,7 +868,7 @@ impl Editor {
             }
             let mut command = None;
             if let Some(draft) = &mut self.group_draft {
-                ui.text_edit_singleline(&mut draft.name);
+                ui.add(crate::a11y::line(&mut draft.name)).named("Ryhmän nimi");
                 ui.checkbox(&mut draft.visible, "Näytä ryhmä sisältöineen");
                 ui.add(egui::Slider::new(&mut draft.opacity, 0.0..=1.0).text("Ryhmän peittävyys"));
                 egui::ComboBox::from_label("Ryhmän sijoitus").selected_text(plane_label(draft.plane)).show_ui(ui, |ui| {
@@ -880,8 +885,8 @@ impl Editor {
             if let Some(id) = &self.selected {
                 let unit = if document.groups.iter().any(|g| &g.id == id) { ArtUnit::Group(id.clone()) } else { ArtUnit::Layer(id.clone()) };
                 ui.label("Siirrä valinta: emoryhmän tunnus (tyhjä = juuritaso), paikan indeksi (alkaen 0)");
-                ui.text_edit_singleline(&mut self.move_parent);
-                ui.add(egui::DragValue::new(&mut self.move_index).range(0..=motion_art::MAX_LAYERS));
+                ui.add(crate::a11y::line(&mut self.move_parent)).named("Emoryhmän tunnus");
+                ui.add(egui::DragValue::new(&mut self.move_index).range(0..=motion_art::MAX_LAYERS)).named("Paikan indeksi");
                 if ui.button("Käytä hierarkiasiirtoa").clicked() {
                     command = Some(Command::Move { unit, parent: (!self.move_parent.is_empty()).then(|| self.move_parent.clone()), index: self.move_index });
                 }

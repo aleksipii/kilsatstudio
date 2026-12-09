@@ -1,4 +1,5 @@
 //! A detached event draft. Applying it is an explicit document transaction.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{Event, Script};
 
@@ -38,7 +39,8 @@ impl Draft {
                 for name in actors {
                     ui.selectable_value(actor, name.clone(), name);
                 }
-            });
+            })
+            .named("Hahmo");
         number(ui, "Alku (s)", at);
         match &mut self.event {
             Event::Move {
@@ -151,7 +153,8 @@ impl Draft {
                     egui::TextEdit::multiline(text)
                         .desired_rows(4)
                         .char_limit(100_000),
-                );
+                )
+                .named("Vuorosana");
                 let mut enabled = style.is_some();
                 if ui
                     .checkbox(&mut enabled, "Repliikin ilmemerkintä")
@@ -173,7 +176,8 @@ impl Draft {
                 }
                 if let Some(path) = audio {
                     ui.label("Äänitiedoston polku");
-                    ui.add(egui::TextEdit::singleline(path).char_limit(4096));
+                    ui.add(crate::a11y::line(path).char_limit(4096))
+                        .named("Äänitiedoston polku");
                 }
             }
         }
@@ -184,7 +188,7 @@ impl Draft {
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
     ui.horizontal(|ui| {
         ui.label(label);
-        ui.add(egui::DragValue::new(value).speed(0.1));
+        ui.add(egui::DragValue::new(value).speed(0.1)).named(label);
     });
 }
 /// Emotion intensity: unset is the full expression (1).
@@ -194,6 +198,7 @@ fn strength(ui: &mut egui::Ui, intensity: &mut Option<f64>) {
         ui.label("Voimakkuus");
         if ui
             .add(egui::Slider::new(&mut value, 0.0..=1.0).step_by(0.05))
+            .named("Voimakkuus")
             .changed()
         {
             *intensity = (value != motion_script::DEFAULT_INTENSITY).then_some(value);

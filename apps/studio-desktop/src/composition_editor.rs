@@ -1,4 +1,5 @@
 //! Detached composition controls; Apply is validated as one screenplay edit.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{
     camera_preset_keys, BackgroundKey, CameraKey, CameraPreset, Composition, Layer, Transition,
@@ -14,7 +15,8 @@ pub fn ui(
     outgoing_transition_ui(ui, &mut value.transition, is_last_scene);
     ui.separator();
     ui.label("Taustaväri (#RRGGBB)");
-    ui.add(egui::TextEdit::singleline(&mut value.background_color).char_limit(7));
+    ui.add(crate::a11y::line(&mut value.background_color).char_limit(7))
+        .named("Taustaväri (#RRGGBB)");
     ui.separator();
     ui.label("Ajoitetut taustavärit");
     ui.small("Perusväri näkyy ennen ensimmäistä avainruutua. Väri vaihtuu avainruudun hetkellä ja säilyy seuraavaan.");
@@ -23,18 +25,20 @@ pub fn ui(
         ui.push_id(("background", index), |ui| {
             ui.horizontal(|ui| {
                 ui.label(format!("Avainruutu {} · sekuntia", index + 1));
-                ui.add(egui::DragValue::new(&mut key.at).speed(0.1));
-                if ui.small_button("Poista avainruutu").clicked() {
+                ui.add(egui::DragValue::new(&mut key.at).speed(0.1))
+                    .named(format!("Avainruutu {}: aika (s)", index + 1));
+                if ui.button("Poista avainruutu").clicked() {
                     remove_background = Some(index);
                 }
             });
             ui.horizontal(|ui| {
                 ui.label("Väri");
                 ui.add(
-                    egui::TextEdit::singleline(&mut key.color)
+                    crate::a11y::line(&mut key.color)
                         .char_limit(7)
                         .desired_width(85.0),
-                );
+                )
+                .named("Väri");
                 if let Ok(color) = egui::Color32::from_hex(&key.color) {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
@@ -76,8 +80,10 @@ pub fn ui(
     ui.separator();
     ui.horizontal(|ui| {
         ui.label("Häivytys sisään / ulos (sekuntia)");
-        ui.add(egui::DragValue::new(&mut value.fade_in).speed(0.1));
-        ui.add(egui::DragValue::new(&mut value.fade_out).speed(0.1));
+        ui.add(egui::DragValue::new(&mut value.fade_in).speed(0.1))
+            .named("Häivytys sisään (s)");
+        ui.add(egui::DragValue::new(&mut value.fade_out).speed(0.1))
+            .named("Häivytys ulos (s)");
     });
     camera_presets_ui(ui, value, duration);
     ui.small("Kamerasiirrot ovat pikseleitä keskipisteestä. Avainruutujen ajat ovat sekunteja.");
@@ -86,18 +92,20 @@ pub fn ui(
         ui.push_id(index, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Aika");
-                ui.add(egui::DragValue::new(&mut key.at).speed(0.1));
-                if ui.small_button("Poista avainruutu").clicked() {
+                ui.add(egui::DragValue::new(&mut key.at).speed(0.1))
+                    .named("Aika");
+                if ui.button("Poista avainruutu").clicked() {
                     remove = Some(index);
                 }
             });
             ui.horizontal(|ui| {
                 ui.label("X");
-                ui.add(egui::DragValue::new(&mut key.x));
+                ui.add(egui::DragValue::new(&mut key.x)).named("X");
                 ui.label("Y");
-                ui.add(egui::DragValue::new(&mut key.y));
+                ui.add(egui::DragValue::new(&mut key.y)).named("Y");
                 ui.label("Lähennys");
-                ui.add(egui::DragValue::new(&mut key.zoom).speed(0.05));
+                ui.add(egui::DragValue::new(&mut key.zoom).speed(0.05))
+                    .named("Lähennys");
             });
             let current = key.angle().to_string();
             egui::ComboBox::from_label("Kuvakulma")
@@ -141,7 +149,10 @@ pub fn ui(
         ui.horizontal(|ui| {
             changed |= ui.checkbox(&mut layer.visible, actor).changed();
             ui.label("Taso");
-            changed |= ui.add(egui::DragValue::new(&mut layer.z)).changed();
+            changed |= ui
+                .add(egui::DragValue::new(&mut layer.z))
+                .named(format!("{actor}: taso"))
+                .changed();
         });
         if changed {
             value.layers.insert(actor.clone(), layer);
@@ -170,7 +181,8 @@ fn outgoing_transition_ui(ui: &mut egui::Ui, transition: &mut Transition, is_las
     if let Transition::Crossfade { duration } = transition {
         ui.horizontal(|ui| {
             ui.label("Limitys (sekuntia)");
-            ui.add(egui::DragValue::new(duration).speed(0.05));
+            ui.add(egui::DragValue::new(duration).speed(0.05))
+                .named("Limitys (sekuntia)");
         });
     }
     if is_last_scene {

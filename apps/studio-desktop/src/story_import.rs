@@ -157,11 +157,11 @@ fn furniture_layers(
     let (_, project, centre, seat, floor) = FURNITURE
         .iter()
         .find(|(id, ..)| *id == item.prop)
-        .ok_or_else(|| format!("unknown furniture {}", item.prop))?;
+        .ok_or_else(|| format!("tuntematon huonekalu {}", item.prop))?;
     let scale = (item.floor - item.seat) / (floor - seat);
     if !scale.is_finite() || scale <= 0.0 {
         return Err(format!(
-            "furniture {} has no room under the seat",
+            "huonekalun {} istuimen alla ei ole tilaa",
             item.prop
         ));
     }
@@ -212,7 +212,7 @@ fn furniture_layers(
                     color,
                     width: width * scale,
                 },
-                other => return Err(format!("furniture art {other:?} is not supported")),
+                other => return Err(format!("huonekalun kuvaa {other:?} ei tueta")),
             };
             let suffix = layer
                 .id
@@ -300,11 +300,11 @@ fn pack_library() -> Result<Library, String> {
         let character = script
             .characters
             .get(id)
-            .ok_or_else(|| format!("starter project has no character {id}"))?;
+            .ok_or_else(|| format!("aloitusprojektissa ei ole hahmoa {id}"))?;
         let entry = manifest["cast"]
             .as_array()
             .and_then(|cast| cast.iter().find(|c| c["id"] == id))
-            .ok_or_else(|| format!("manifest has no cast entry {id}"))?;
+            .ok_or_else(|| format!("luettelossa ei ole hahmoa {id}"))?;
         let mut character = character.clone();
         character.voice = None;
         characters.insert(
@@ -328,7 +328,7 @@ fn pack_library() -> Result<Library, String> {
         let scene = set_script
             .scenes
             .first()
-            .ok_or_else(|| format!("set {id} has no scene"))?;
+            .ok_or_else(|| format!("lavasteella {id} ei ole kohtausta"))?;
         sets.insert(
             id.to_string(),
             CatalogSet {
@@ -478,7 +478,7 @@ pub(crate) fn build_with(
             kind: IssueKind::Bound,
             path: "cast".into(),
             message: format!(
-                "the compiled screenplay is {} KiB; the editor limit is {} KiB — use fewer characters or scenes",
+                "koottu käsikirjoitus on {} KiB; muokkaimen raja on {} KiB — käytä vähemmän hahmoja tai kohtauksia",
                 source.len() / 1024,
                 MAX_SOURCE_BYTES / 1024
             ),
@@ -512,7 +512,7 @@ pub(crate) fn build_with(
         let layers = library
             .set_layers
             .get(set_id.as_str())
-            .ok_or_else(|| catalog_error(format!("set {set_id} has no artwork")))?;
+            .ok_or_else(|| catalog_error(format!("lavasteella {set_id} ei ole kuvitusta")))?;
         // A set without its own reverse drawing is mirrored for the reverse angle.
         let mirror = reversed(scene_id) && !drawn_for(layers, "reverse");
         // Only the angles this scene uses are copied: four drawn angles of a
@@ -556,7 +556,7 @@ pub(crate) fn build_with(
             kind: IssueKind::Bound,
             path: "scenes".into(),
             message: format!(
-                "the sets of this story need {layers} artwork layers; the limit is {} — use fewer scenes, fewer camera angles per scene or simpler sets",
+                "tarinan lavasteet tarvitsevat {layers} kuvitustasoa; raja on {} — käytä vähemmän kohtauksia, vähemmän kamerakulmia kohtausta kohden tai yksinkertaisempia lavasteita",
                 motion_art::MAX_LAYERS
             ),
             line: None,
@@ -566,7 +566,7 @@ pub(crate) fn build_with(
     // Morning, evening and night light the whole picture, cast included.
     for (scene_id, time) in &compilation.scene_times {
         let time = motion_art::TimeOfDay::parse(time)
-            .ok_or_else(|| catalog_error(format!("unknown time of day {time}")))?;
+            .ok_or_else(|| catalog_error(format!("tuntematon vuorokaudenaika {time}")))?;
         document.art = motion_art::with_time_of_day(&document.art, scene_id, time)
             .map_err(|e| catalog_error(e.to_string()))?;
     }

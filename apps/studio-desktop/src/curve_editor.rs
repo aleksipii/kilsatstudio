@@ -4,6 +4,7 @@
 //! selected segment. Curves are drawn with the engine's own track sampling, so
 //! the graph shows exactly what plays. Editing changes only the caller's draft;
 //! the caller validates and applies it.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{ActorEasing, ActorKey};
 use std::collections::BTreeSet;
@@ -292,13 +293,15 @@ impl CurveEditor {
                     for channel in Channel::ALL {
                         ui.selectable_value(&mut self.active, channel, channel.label());
                     }
-                });
+                })
+                .named("Pystyveto muuttaa");
         });
         let channels = self.channels();
         let (lo, hi) = value_range(keys, &channels, duration.max(1e-6));
         let width = ui.available_width().max(200.0);
         let (response, painter) =
             ui.allocate_painter(egui::vec2(width, 220.0), egui::Sense::click_and_drag());
+        let response = response.named("Liikekäyrä: vedä avainruutuja");
         let view = View {
             rect: response.rect.shrink2(egui::vec2(8.0, 10.0)),
             duration: duration.max(1e-6),
@@ -528,6 +531,7 @@ impl CurveEditor {
         let side = 180.0;
         let (response, painter) =
             ui.allocate_painter(egui::vec2(side, side), egui::Sense::click_and_drag());
+        let response = response.named("Bézier-käyrän kahvat");
         let visuals = ui.visuals().clone();
         // Progress -1..2 fits anticipation and overshoot; the unit square is marked.
         let frame = response.rect.shrink(6.0);
@@ -595,6 +599,7 @@ impl CurveEditor {
                 ui.label(label);
                 edited |= ui
                     .add(egui::DragValue::new(value).speed(0.01).range(range))
+                    .named(label)
                     .changed();
             }
             if edited {

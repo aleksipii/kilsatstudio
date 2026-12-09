@@ -1,4 +1,5 @@
 //! Explicit, background-only installed system voice discovery for private preview.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_tts::{CancellationToken, SystemVoice};
 use std::{sync::mpsc, time::Duration};
@@ -174,7 +175,7 @@ impl ProfileEditor {
         egui::CollapsingHeader::new("Luo Piper-profiili asennetuista tiedostoista").show(ui,|ui|{
    ui.weak("Valitse erikseen asennettu Piper sekä ONNX-malli ja sen JSON-asetukset. Tämä ei lataa tiedostoja eikä myönnä julkaisuoikeuksia. Vanhaa profiilia ei korvata.");
    ui.add_enabled_ui(self.receiver.is_none(),|ui|{
-    for (label,value) in [("Piper-ohjelman koko polku",&mut self.fields.executable),("ONNX-mallin koko polku",&mut self.fields.model),("Mallin JSON-asetusten koko polku",&mut self.fields.config),("Uuden profiilin koko polku (.json)",&mut self.fields.destination),("Äänen tunnus",&mut self.fields.preset)] {ui.label(label);ui.text_edit_singleline(value);}
+    for (label,value) in [("Piper-ohjelman koko polku",&mut self.fields.executable),("ONNX-mallin koko polku",&mut self.fields.model),("Mallin JSON-asetusten koko polku",&mut self.fields.config),("Uuden profiilin koko polku (.json)",&mut self.fields.destination),("Äänen tunnus",&mut self.fields.preset)] {ui.label(label);ui.add(crate::a11y::line(value)).named(label);}
     if ui.button("Tallenna uusi Piper-profiili").clicked(){let(tx,rx)=mpsc::sync_channel(1);let fields=self.fields.clone();std::thread::spawn(move||{let _=tx.send(save_profile(fields));});self.receiver=Some(rx);}
    });ui.label(&self.status);
   });

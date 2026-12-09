@@ -1,0 +1,332 @@
+//! Avaa…, Tallenna nimellä… and the Cmd+S / Cmd+Shift+S / Cmd+O shortcuts.
+//!
+//! The native panel exists only in the macOS app. Tests and other platforms
+//! have no picker, so no dialog can ever open during a test; the path field in
+//! the MotionScript tab stays the fallback. Every save still goes through
+//! `save_script`, so `save_target_problem`, the unsaved-changes guard and the
+//! recovery copy apply exactly as for the Tallenna button.
+use super::{unsaved_guard, Studio};
+use eframe::egui;
+use std::path::{Path, PathBuf};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Purpose {
+    Open,
+    SaveAs,
+}
+
+/// Asks the user for a path; `None` when cancelled. The second argument is
+/// the current path, used for the start folder and the suggested name.
+pub(crate) type Picker = fn(Purpose, &str) -> Option<PathBuf>;
+
+/// The platform's native file panel, if any.
+pub(crate) fn native() -> Option<Picker> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(native_panel)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Runs the modal NSOpenPanel / NSSavePanel on the main thread. It blocks the
+/// frame while open, like every modal macOS panel; it is never used in tests.
+#[cfg(target_os = "macos")]
+fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
+    let current = Path::new(current);
+    let mut dialog = rfd::FileDialog::new()
+        .add_filter("Koeta Studio -projekti (.kilsat)", &["kilsat"])
+        .add_filter("MotionScript-käsikirjoitus (YAML)", &["yaml", "yml"]);
+    if let Some(folder) = current.parent().filter(|folder| folder.is_dir()) {
+        dialog = dialog.set_directory(folder);
+    }
+    match purpose {
+        Purpose::Open => dialog.set_title("Avaa projekti").pick_file(),
+        Purpose::SaveAs => {
+            let name = current
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or("jakso.kilsat");
+            dialog
+                .set_title("Tallenna nimellä")
+                .set_file_name(name)
+                .save_file()
+        }
+    }
+}
+
+/// Finnish text for a file-system error shown to the user.
+pub(crate) fn io_error(error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    let text = match error.kind() {
+        ErrorKind::NotFound => "tiedostoa tai kansiota ei löydy",
+        ErrorKind::PermissionDenied => "ei käyttöoikeutta",
+        ErrorKind::AlreadyExists => "tiedosto on jo olemassa",
+        ErrorKind::InvalidData => "tiedoston sisältö ei kelpaa",
+        ErrorKind::InvalidInput => "virheellinen polku",
+        ErrorKind::IsADirectory => "polku on kansio, ei tiedosto",
+        ErrorKind::NotADirectory => "polun osa ei ole kansio",
+        ErrorKind::StorageFull => "levy on täynnä",
+        ErrorKind::ReadOnlyFilesystem => "levy on vain luettavissa",
+        _ => return format!("tiedostovirhe ({error})"),
+    };
+    text.to_owned()
+}
+
+/// Keyboard command of the document, read once per frame.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Shortcut {
+    Open,
+    Save,
+    SaveAs,
+}
+
+pub(crate) fn read_shortcut(input: &mut egui::InputState) -> Option<Shortcut> {
+    use egui::{Key, KeyboardShortcut, Modifiers};
+    let mut take = |modifiers, key| input.consume_shortcut(&KeyboardShortcut::new(modifiers, key));
+    if take(Modifiers::COMMAND | Modifiers::SHIFT, Key::S) {
+        Some(Shortcut::SaveAs)
+    } else if take(Modifiers::COMMAND, Key::S) {
+        Some(Shortcut::Save)
+    } else if take(Modifiers::COMMAND, Key::O) {
+        Some(Shortcut::Open)
+    } else {
+        None
+    }
+}
+
+impl Studio {
+    fn document_idle(&self) -> bool {
+        !self.busy && !self.diagnostics_busy && !self.export_busy
+    }
+
+    pub(crate) fn run_shortcut(&mut self, shortcut: Shortcut) {
+        match shortcut {
+            Shortcut::Open => self.open_dialog(),
+            Shortcut::Save => self.save_now(),
+            Shortcut::SaveAs => self.save_as_dialog(),
+        }
+    }
+
+    /// Avaa…: choose a file in the native panel, or open the path field when
+    /// there is no panel. Unsaved changes are confirmed first either way.
+    pub(crate) fn open_dialog(&mut self) {
+        if !self.document_idle() {
+            return;
+        }
+        match self.file_picker {
+            Some(picker) => {
+                if let Some(path) = picker(Purpose::Open, &self.script_path) {
+                    let path = path.to_string_lossy().into_owned();
+                    self.request_discard(unsaved_guard::Action::OpenPath(path));
+                }
+            }
+            None => self.request_discard(unsaved_guard::Action::Open),
+        }
+    }
+
+    /// Open `path`; on failure the previous path is kept, so a later save
+    /// cannot overwrite the file that failed to open.
+    pub(crate) fn open_path(&mut self, path: String) {
+        let previous = std::mem::replace(&mut self.script_path, path);
+        if !self.open_script() {
+            self.script_path = previous;
+        }
+    }
+
+    /// Tallenna / Cmd+S. Without a path, asks for one like Tallenna nimellä.
+    pub(crate) fn save_now(&mut self) {
+        if self.script_path.trim().is_empty() && self.file_picker.is_some() {
+            self.save_as_dialog();
+        } else {
+            self.save_script();
+        }
+    }
+
+    pub(crate) fn save_as_dialog(&mut self) {
+        if !self.document_idle() {
+            return;
+        }
+        let Some(picker) = self.file_picker else {
+            self.status = "Tallenna nimellä: kirjoita uusi polku MotionScript-välilehden polkukenttään ja paina Tallenna.".into();
+            return;
+        };
+        if let Some(path) = picker(Purpose::SaveAs, &self.script_path) {
+            self.save_as(path.to_string_lossy().into_owned());
+        }
+    }
+
+    /// Save under a new path. A project never bound to a folder adopts the
+    /// chosen folder as its project folder; otherwise the usual rule that a
+    /// `.kilsat` stays in its project folder applies. On failure the previous
+    /// path and folder are restored.
+    pub(crate) fn save_as(&mut self, path: String) -> bool {
+        let previous_path = std::mem::replace(&mut self.script_path, path);
+        let previous_root = self.project_root.clone();
+        let is_project = Path::new(&self.script_path)
+            .extension()
+            .is_some_and(|extension| extension == "kilsat");
+        let unbound = self.project_document.is_none()
+            && self.project_root == "."
+            && self.jobs.iter().all(|job| job.imported_audio.is_none());
+        if is_project && unbound {
+            if let Some(folder) = Path::new(&self.script_path)
+                .parent()
+                .filter(|folder| folder.is_dir())
+            {
+                self.project_root = folder.to_string_lossy().into_owned();
+            }
+        }
+        let saved = self.save_script();
+        if !saved {
+            self.script_path = previous_path;
+            self.project_root = previous_root;
+        }
+        saved
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "kilsat-file-dialog-{name}-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos()
+            ));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn cancel(_: Purpose, _: &str) -> Option<PathBuf> {
+        None
+    }
+
+    #[test]
+    fn tests_and_cancelled_panels_never_change_the_document() {
+        let mut studio = Studio::default();
+        assert!(studio.file_picker.is_none(), "tests must not open a panel");
+        studio.validate();
+        studio.mark_saved();
+        let before = studio.snapshot();
+        studio.file_picker = Some(cancel);
+        studio.open_dialog();
+        studio.save_as_dialog();
+        assert_eq!(studio.snapshot(), before);
+        assert!(studio.script_path.is_empty());
+        assert!(!studio.has_unsaved_changes());
+    }
+
+    #[test]
+    fn save_as_writes_a_new_project_and_a_failed_save_keeps_the_old_path() {
+        let folder = Folder::new("save-as");
+        let mut studio = Studio::default();
+        studio.validate();
+        let target = folder.0.join("jakso.kilsat");
+        assert!(studio.save_as(target.to_string_lossy().into_owned()));
+        assert!(target.is_file());
+        assert_eq!(studio.script_path, target.to_string_lossy());
+        assert!(!studio.has_unsaved_changes());
+
+        // A bound project cannot move to another folder; the path is restored.
+        let other = Folder::new("save-as-other");
+        let elsewhere = other.0.join("toinen.kilsat");
+        assert!(!studio.save_as(elsewhere.to_string_lossy().into_owned()));
+        assert!(!elsewhere.exists());
+        assert_eq!(studio.script_path, target.to_string_lossy());
+        assert!(
+            studio.status.contains("projektikansioon"),
+            "{}",
+            studio.status
+        );
+
+        // An unwritable path reports a Finnish error and restores the path.
+        assert!(!studio.save_as("/nonexistent-kilsat-folder/x.yaml".into()));
+        assert_eq!(studio.script_path, target.to_string_lossy());
+        assert!(
+            studio.status.contains("tiedostoa tai kansiota ei löydy"),
+            "{}",
+            studio.status
+        );
+    }
+
+    #[test]
+    fn opening_a_missing_file_keeps_the_previous_path_and_document() {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.script_path = "/tmp/olemassa.kilsat".into();
+        let source = studio.source.clone();
+        studio.open_path("/nonexistent-kilsat-folder/puuttuu.kilsat".into());
+        assert_eq!(studio.script_path, "/tmp/olemassa.kilsat");
+        assert_eq!(studio.source, source);
+        assert!(
+            studio.status.contains("tiedostoa tai kansiota ei löydy"),
+            "{}",
+            studio.status
+        );
+    }
+
+    #[test]
+    fn picked_path_waits_for_the_unsaved_changes_answer() {
+        let folder = Folder::new("open-guard");
+        let file = folder.0.join("toinen.yaml");
+        std::fs::write(&file, Studio::default().source.clone()).unwrap();
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        studio.source.push_str("\n# muokattu\n");
+        assert!(studio.has_unsaved_changes());
+        studio.request_discard(unsaved_guard::Action::OpenPath(
+            file.to_string_lossy().into_owned(),
+        ));
+        // Nothing is opened, and the save path is untouched, until confirmed.
+        assert!(studio.script_path.is_empty());
+        assert!(studio.source.ends_with("# muokattu\n"));
+    }
+
+    #[test]
+    fn shortcuts_are_read_from_command_keys_only() {
+        use egui::{Event, Key, Modifiers};
+        let ctx = egui::Context::default();
+        let read = |modifiers: Modifiers, key: Key| {
+            let mut found = None;
+            let _ = ctx.run(
+                egui::RawInput {
+                    modifiers,
+                    events: vec![Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    }],
+                    ..Default::default()
+                },
+                |ctx| found = ctx.input_mut(read_shortcut),
+            );
+            found
+        };
+        assert_eq!(read(Modifiers::COMMAND, Key::S), Some(Shortcut::Save));
+        assert_eq!(
+            read(Modifiers::COMMAND | Modifiers::SHIFT, Key::S),
+            Some(Shortcut::SaveAs)
+        );
+        assert_eq!(read(Modifiers::COMMAND, Key::O), Some(Shortcut::Open));
+        assert_eq!(read(Modifiers::NONE, Key::S), None);
+    }
+}

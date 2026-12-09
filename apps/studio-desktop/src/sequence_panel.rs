@@ -1,4 +1,5 @@
 //! Native sequence controls. Expensive work belongs to the bounded worker.
+use crate::a11y::Named;
 use crate::{
     playback,
     sequence_worker::{self, ExportFormat, Task, Update},
@@ -468,7 +469,7 @@ impl Panel {
                         end as f64 / 24000.0
                     ));
                     ui.label("Uuden tuloskansion koko polku");
-                    ui.text_edit_singleline(&mut self.destination);
+                    ui.add(crate::a11y::line(&mut self.destination)).named("Uuden tuloskansion koko polku");
                     ui.horizontal(|ui| {
                         ui.label("Tiedostomuoto");
                         ui.selectable_value(
@@ -501,10 +502,10 @@ impl Panel {
                         }
                         _ => {}
                     }
-                    if self.export_choice==ExportChoice::StreamingMp4 {ui.weak("Enintään 5 min / 1920×1080 / 24 fps. Ei PNG-välitiedostoja. Viennin määräaika 60 min; tämä ei mittaa puheen valmistelua.");}
+                    if self.export_choice==ExportChoice::StreamingMp4 {ui.weak(format!("{}; tämä ei mittaa puheen valmistelua.", crate::studio_help::streaming_summary()));}
                     if matches!(self.export_choice,ExportChoice::Mp4|ExportChoice::StreamingMp4|ExportChoice::Animatic) {
                         ui.label("Paikallisen FFmpeg-ohjelman koko polku");
-                        ui.text_edit_singleline(&mut self.ffmpeg);
+                        ui.add(crate::a11y::line(&mut self.ffmpeg)).named("Paikallisen FFmpeg-ohjelman koko polku");
                     }
                     if ui
                         .add_enabled(

@@ -2,6 +2,7 @@
 //! provenance of the prepared scene. The sheet is built from the scene export
 //! manifest, so it shows exactly the mouth shapes video export writes. Building and
 //! file export run on a worker thread; the UI only draws finished rows.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_lipsync::english::VisemeCue;
 use motion_lipsync::xsheet::{self, XSheet, XSheetTrack};
@@ -248,10 +249,11 @@ impl crate::Studio {
         });
         ui.horizontal(|ui| {
             ui.add(
-                egui::TextEdit::singleline(&mut self.xsheet.path)
+                crate::a11y::line(&mut self.xsheet.path)
                     .hint_text("polku, esim. xsheet.csv")
                     .desired_width(180.0),
-            );
+            )
+            .named("X-sheetin tallennuspolku");
             if ui
                 .add_enabled(
                     !self.xsheet.path.trim().is_empty(),

@@ -12,14 +12,14 @@ fn read(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
     let file = File::open(path).map_err(|e| format!("Missing managed evidence: {e}"))?;
     let metadata = file.metadata().map_err(|e| e.to_string())?;
     if !metadata.is_file() || metadata.len() > limit {
-        return Err("Managed evidence exceeds budget or is not a file".into());
+        return Err("Lisenssiaineisto ylittää kokorajan tai ei ole tiedosto".into());
     }
     let mut bytes = Vec::new();
     file.take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     if bytes.len() as u64 > limit {
-        return Err("Managed evidence exceeds budget".into());
+        return Err("Lisenssiaineisto ylittää kokorajan".into());
     }
     Ok(bytes)
 }
@@ -37,13 +37,17 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
     }
     let root = root.canonicalize().map_err(|e| e.to_string())?;
     let expected = root.join("evidence/index.json");
-    let path = Path::new(reference["path"].as_str().ok_or("Missing evidence path")?);
+    let path = Path::new(
+        reference["path"]
+            .as_str()
+            .ok_or("Lisenssiaineiston polku puuttuu")?,
+    );
     if reference["schema_version"].as_u64() != Some(1) || !path.is_absolute() {
         return Err("Invalid managed evidence reference".into());
     }
     let path = path.canonicalize().map_err(|e| e.to_string())?;
     if path != expected || !path.starts_with(&root) {
-        return Err("Managed evidence path escapes its directory".into());
+        return Err("Lisenssiaineiston polku on kansionsa ulkopuolella".into());
     }
     let raw = read(&path, MIB)?;
     if reference["sha256"].as_str() != Some(digest(&raw).as_str()) {
@@ -52,7 +56,7 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
     let index = checked_json(&raw)?;
     let revision = profile["revision"]
         .as_str()
-        .ok_or("Missing evidence revision")?;
+        .ok_or("Lisenssiaineiston versiotunnus puuttuu")?;
     if index["schema_version"].as_u64() != Some(1)
         || index["revision"].as_str() != Some(revision)
         || index["distribution_approved"].as_bool() != Some(false)
@@ -62,7 +66,7 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
     let model_revision = index["setup_manifest"]["model_revision"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .ok_or("Missing setup manifest revision")?;
+        .ok_or("Asennusluettelon versiotunnus puuttuu")?;
     if !revision.starts_with(&format!("{model_revision}:")) {
         return Err("Managed evidence manifest revision mismatch".into());
     }
@@ -70,11 +74,13 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
         .as_array()
         .filter(|f| f.len() == 2)
         .ok_or("Managed evidence file set mismatch")?;
-    let directory = path.parent().ok_or("Missing evidence directory")?;
+    let directory = path.parent().ok_or("Lisenssiaineiston kansio puuttuu")?;
     let mut freeze = None;
     let mut distributions = None;
     for item in files {
-        let name = item["path"].as_str().ok_or("Missing evidence filename")?;
+        let name = item["path"]
+            .as_str()
+            .ok_or("Lisenssiaineiston tiedostonimi puuttuu")?;
         let limit = match name {
             "freeze.txt" if freeze.is_none() => MIB,
             "distributions.json" if distributions.is_none() => 8 * MIB,
@@ -85,7 +91,7 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
             .canonicalize()
             .map_err(|e| e.to_string())?;
         if selected.parent() != Some(directory) {
-            return Err("Managed evidence file escapes directory".into());
+            return Err("Lisenssiaineiston tiedosto on kansion ulkopuolella".into());
         }
         let bytes = read(&selected, limit)?;
         if item["size_bytes"].as_u64() != Some(bytes.len() as u64)
@@ -99,12 +105,12 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
             distributions = Some(bytes);
         }
     }
-    let freeze = freeze.ok_or("Missing freeze evidence")?;
-    std::str::from_utf8(&freeze).map_err(|_| "Invalid freeze UTF-8")?;
+    let freeze = freeze.ok_or("Pakettiluettelo (freeze) puuttuu")?;
+    std::str::from_utf8(&freeze).map_err(|_| "Pakettiluettelo (freeze) ei ole UTF-8-muotoinen")?;
     if !revision.ends_with(&format!(":{}", digest(&freeze))) {
         return Err("Managed freeze revision mismatch".into());
     }
-    let distributions = checked_json(&distributions.ok_or("Missing distributions evidence")?)?;
+    let distributions = checked_json(&distributions.ok_or("Jakelupakettien aineisto puuttuu")?)?;
     if distributions["schema_version"].as_u64() != Some(1)
         || distributions["installed"]
             .as_array()

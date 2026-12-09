@@ -82,7 +82,7 @@ pub struct Worker {
 fn execute(request: &Request) -> Result<Ready, String> {
     request.cancel.check().map_err(|e| e.to_string())?;
     if request.scene_alignments.len() > MAX_JSON_BYTES {
-        return Err("Scene alignment JSON exceeds 100 KB; shorten the input and retry".into());
+        return Err("Kohtauksen suun ajoitusten JSON ylittää 100 kt:n rajan; lyhennä syötettä ja yritä uudelleen".into());
     }
     let mut scene_alignments: std::collections::BTreeMap<
         u64,
@@ -91,7 +91,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
         Default::default()
     } else {
         serde_json::from_str(&request.scene_alignments)
-            .map_err(|e| format!("Scene alignment JSON: {e}"))?
+            .map_err(|e| format!("Kohtauksen suun ajoitusten JSON: {e}"))?
     };
     if let Action::Manual { original, cues } = &request.action {
         let bound = motion_lipsync::manual::bind_edits(
@@ -108,14 +108,14 @@ fn execute(request: &Request) -> Result<Ready, String> {
         let scene_json =
             serde_json::to_string_pretty(&scene_alignments).map_err(|e| e.to_string())?;
         if json.len() > MAX_JSON_BYTES || scene_json.len() > MAX_JSON_BYTES {
-            return Err("Manual timing exceeds the editor's 100 KB input limit".into());
+            return Err("Käsin muokattu ajoitus ylittää muokkaimen 100 kt:n rajan".into());
         }
         request.cancel.check().map_err(|e| e.to_string())?;
         return Ok(Ready {
             cache: CacheInfo {
                 origin: ResultOrigin::Manual,
-                message: "Manual mouth-shape edits; no recognizer ran and no automatic estimate was overwritten.".into(),
-                provenance: format!("Edited from {} / {:?}; representative shape labels are not measured phonemes.", original.tool_version, original.recognizer),
+                message: "Suumuodot muokattu käsin; tunnistinta ei ajettu eikä automaattista arviota korvattu.".into(),
+                provenance: format!("Muokattu lähteestä {} / {:?}; suumuotojen nimet ovat edustavia, eivät mitattuja äänteitä.", original.tool_version, original.recognizer),
                 ..Default::default()
             },
             identity: request.identity.clone(),
@@ -127,7 +127,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
     let cancel = || request.cancel.is_cancelled();
     if let Action::EnrollAndEstimate { expected_version } = &request.action {
         if request.recognizer != Recognizer::Phonetic {
-            return Err("Local package enrollment requires Phonetic.".into());
+            return Err("Paikallisen paketin rekisteröinti vaatii Phonetic-tunnistimen.".into());
         }
         motion_lipsync::local_package::enroll(&request.executable, expected_version, &cancel)
             .map_err(|e| e.to_string())?;
@@ -171,7 +171,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
                     } else {
                         index.lookup(&identity, local.environment(),
                             request.audio.audio(), &request.identity.transcript, &cancel)
-                            .map_err(|e| format!("Automatic saved timing: {e}. The existing entry was preserved; Run fresh bypasses the index."))?
+                            .map_err(|e| format!("Automaattisesti tallennettu ajoitus: {e}. Aiempi merkintä säilyi; uusi arviointi ohittaa hakemiston."))?
                     };
                     local.recheck(&cancel).map_err(|e| e.to_string())?;
                     let (alignment, origin) = match cached {
@@ -190,7 +190,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
                     package = Some(local);
                     fingerprint = Some(identity);
                     (alignment, CacheInfo { origin,
-                        message: "Explicitly enrolled local package identity. Estimated timing; package trust does not establish quality, licensing or OS isolation.".into(),
+                        message: "Erikseen rekisteröity paikallinen paketti. Arvioitu ajoitus; paketin luotettavuus ei takaa laatua, lisenssiä eikä käyttöjärjestelmätason eristystä.".into(),
                         ..Default::default()
                     })
                 }
@@ -207,7 +207,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
                 provenance: String::new(),
             },
         ),
-        Action::Manual { .. } => return Err("Manual timing was not handled".into()),
+        Action::Manual { .. } => return Err("Käsin tehtyä ajoitusta ei käsitelty".into()),
     };
     cache.provenance = format!(
         "Original tool: {}; recognizer: {:?}",
@@ -220,7 +220,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
         .map_err(|e| e.to_string())?;
     let json = serde_json::to_string_pretty(&alignment).map_err(|e| e.to_string())?;
     if json.len() > MAX_JSON_BYTES {
-        return Err("Estimated alignment exceeds the editor's 100 KB input limit; use a shorter dialogue line and retry".into());
+        return Err("Arvioitu ajoitus ylittää muokkaimen 100 kt:n rajan; käytä lyhyempää repliikkiä ja yritä uudelleen".into());
     }
     request.cancel.check().map_err(|e| e.to_string())?;
     scene_alignments.insert(
@@ -229,7 +229,7 @@ fn execute(request: &Request) -> Result<Ready, String> {
     );
     let scene_json = serde_json::to_string_pretty(&scene_alignments).map_err(|e| e.to_string())?;
     if scene_json.len() > MAX_JSON_BYTES {
-        return Err("Combined scene alignment exceeds 100 KB; shorten dialogue or remove unused alignment entries and retry".into());
+        return Err("Kohtauksen yhdistetyt ajoitukset ylittävät 100 kt; lyhennä dialogia tai poista käyttämättömät ajoitukset ja yritä uudelleen".into());
     }
     request.cancel.check().map_err(|e| e.to_string())?;
     if !matches!(request.action, Action::Load { .. }) {
@@ -239,9 +239,9 @@ fn execute(request: &Request) -> Result<Ready, String> {
             &request.identity.transcript,
         ) {
             Ok(key) => cache.key = Some(key),
-            Err(error) => cache
-                .message
-                .push_str(&format!(" Timing is usable, but saving it failed: {error}")),
+            Err(error) => cache.message.push_str(&format!(
+                " Ajoitus on käytettävissä, mutta sen tallennus epäonnistui: {error}"
+            )),
         }
     }
     if let (Some(package), Some(identity)) = (&package, &fingerprint) {
@@ -283,7 +283,7 @@ impl Worker {
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(&request)))
                             .unwrap_or_else(|_| {
                                 Err(
-                            "Local alignment worker failed; retry after checking the executable"
+                            "Paikallinen ajoitustyö epäonnistui; tarkista ohjelmatiedosto ja yritä uudelleen"
                                 .into(),
                         )
                             });
@@ -306,19 +306,19 @@ impl Worker {
     }
     pub fn submit(&mut self, request: Request) -> Result<(), String> {
         if self.active.is_some() {
-            return Err("Alignment worker is busy; wait for cancellation to finish".into());
+            return Err("Ajoitustyö on kesken; odota peruutuksen valmistumista".into());
         }
         if !matches!(request.action, Action::Load { .. } | Action::Manual { .. })
             && !request.executable.is_absolute()
         {
-            return Err("Choose an explicit absolute Rhubarb executable path".into());
+            return Err("Valitse Rhubarb-ohjelman koko polku".into());
         }
         let cancel = request.cancel.clone();
         self.tx
             .as_ref()
-            .ok_or("Alignment worker has stopped")?
+            .ok_or("Ajoitustyö on pysähtynyt")?
             .try_send(request)
-            .map_err(|_| "Alignment worker is unavailable".to_owned())?;
+            .map_err(|_| "Ajoitustyö ei ole käytettävissä".to_owned())?;
         self.active = Some(cancel);
         Ok(())
     }
@@ -533,7 +533,7 @@ mod tests {
         r.cache_root = path.join("blocked-cache");
         std::fs::write(&r.cache_root, b"file blocks directory").unwrap();
         let usable = execute(&r).unwrap();
-        assert!(usable.cache.message.contains("saving it failed"));
+        assert!(usable.cache.message.contains("tallennus epäonnistui"));
         assert!(usable.cache.key.is_none());
         r.cache_root = original_root;
         let key = ready.cache.key.clone().unwrap();
@@ -558,9 +558,11 @@ mod tests {
     fn malformed_scene_map_is_rejected_before_file_access() {
         let mut r = request();
         r.scene_alignments = "invalid json".into();
-        assert!(execute(&r).unwrap_err().contains("Scene alignment JSON"));
+        assert!(execute(&r)
+            .unwrap_err()
+            .contains("Kohtauksen suun ajoitusten JSON"));
         r.scene_alignments = " ".repeat(MAX_JSON_BYTES + 1);
-        assert!(execute(&r).unwrap_err().contains("100 KB"));
+        assert!(execute(&r).unwrap_err().contains("100 kt"));
     }
     #[test]
     fn cancelled_request_never_reads_files() {
@@ -676,7 +678,9 @@ mod tests {
             .unwrap()
             .path();
         std::fs::write(&index_path, b"corrupt").unwrap();
-        assert!(execute(&r).unwrap_err().contains("Automatic saved timing"));
+        assert!(execute(&r)
+            .unwrap_err()
+            .contains("Automaattisesti tallennettu ajoitus"));
         assert_eq!(std::fs::read(index_path).unwrap(), b"corrupt");
     }
 }

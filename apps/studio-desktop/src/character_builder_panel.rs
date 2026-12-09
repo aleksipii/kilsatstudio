@@ -3,6 +3,7 @@
 //!
 //! The preview goes through the same scene evaluation and renderer as export,
 //! on one background thread at a time; nothing renders on the event loop.
+use crate::a11y::Named;
 use eframe::egui;
 use motion_export::{ArtContext, ScenePreview};
 use motion_library::character_builder::{
@@ -174,12 +175,13 @@ fn pick<T: Copy + PartialEq>(
             for &option in all {
                 ui.selectable_value(value, option, label(option));
             }
-        });
+        })
+        .named(title);
     ui.end_row();
 }
 fn color(ui: &mut egui::Ui, title: &str, value: &mut Rgb) {
     ui.label(title);
-    ui.color_edit_button_srgb(value);
+    ui.color_edit_button_srgb(value).named(title);
     ui.end_row();
 }
 
@@ -271,7 +273,7 @@ impl Panel {
                         self.choices(ui);
                         ui.separator();
                         ui.label("Hahmon tunnus (A–Z, 0–9, _ tai -)");
-                        ui.text_edit_singleline(&mut self.id);
+                        ui.add(crate::a11y::line(&mut self.id)).named("Hahmon tunnus");
                         if ui
                             .add_enabled(editable, egui::Button::new("Lisää projektiin"))
                             .on_hover_text(

@@ -4,9 +4,12 @@
 use super::Studio;
 use eframe::egui;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Action {
+    /// Open the path in the path field.
     Open,
+    /// Open a path chosen in the file panel.
+    OpenPath(String),
     SoundCheck,
     Close,
 }
@@ -94,7 +97,10 @@ impl Studio {
 
     fn run_discard(&mut self, action: Action) {
         match action {
-            Action::Open => self.open_script(),
+            Action::Open => {
+                self.open_script();
+            }
+            Action::OpenPath(path) => self.open_path(path),
             Action::SoundCheck => self.load_sound_check(),
             Action::Close => self.unsaved.closing = true,
         }
@@ -108,7 +114,7 @@ impl Studio {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.unsaved.pending = Some(Action::Close);
         }
-        let Some(action) = self.unsaved.pending else {
+        let Some(action) = self.unsaved.pending.clone() else {
             return;
         };
         let mut choice = None;
