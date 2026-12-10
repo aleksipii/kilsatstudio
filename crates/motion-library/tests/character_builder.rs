@@ -131,3 +131,26 @@ fn rejects_bad_ids_versions_and_unknown_fields() {
     value["tail"] = true.into();
     assert!(serde_json::from_value::<Recipe>(value).is_err());
 }
+
+#[test]
+fn brows_stay_above_every_fringe_and_hide_from_behind() {
+    for &hair in Hair::ALL {
+        for &head in Head::ALL {
+            let recipe = Recipe {
+                hair,
+                head,
+                ..Recipe::default()
+            };
+            let rig = build_character("BROW", &recipe).unwrap();
+            let index = |id: &str| rig.parts.iter().position(|p| p.id == id);
+            for brow in ["brow_l", "brow_r"] {
+                let at = index(brow).unwrap();
+                if let Some(fringe) = index("hair_front") {
+                    assert!(at > fringe, "{hair:?} {head:?}: {brow} under the fringe");
+                }
+                let part = &rig.parts[at];
+                assert_eq!(part.views["back"].color, Some([0, 0, 0, 0]), "{brow}");
+            }
+        }
+    }
+}
