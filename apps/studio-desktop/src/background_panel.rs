@@ -15,7 +15,8 @@ use motion_art::{Color, Document, Layer, TimeOfDay};
 pub(crate) struct BackgroundPanel {
     spec: BackgroundSpec,
     prop: usize,
-    status: Option<String>,
+    /// `(ok, message)` of the last build or removal.
+    status: Option<(bool, String)>,
 }
 
 fn draw_item(item: &Item, at: ItemPlacement) -> Result<Vec<Layer>, String> {
@@ -87,41 +88,65 @@ impl BackgroundPanel {
                 match result {
                     Some(Ok(next)) => {
                         editor.commit(art, next);
-                        self.status = editor.error.clone();
+                        self.status = Some(match editor.error.clone() {
+                            Some(error) => (false, error),
+                            None if background::has_background(art, scene_id) => (
+                                true,
+                                "Tausta rakennettu kohtaukseen. Kumoa palauttaa edellisen.".into(),
+                            ),
+                            None => (true, "Tausta poistettu. Kumoa palauttaa sen.".into()),
+                        });
                     }
-                    Some(Err(error)) => self.status = Some(error),
+                    Some(Err(error)) => self.status = Some((false, error)),
                     None => {}
                 }
                 ui.small("Kauko- ja keskikerros liikkuvat kameraa hitaammin ja etukerros nopeammin. Parallaksi näkyy esikatselussa ja viennissä.");
-                if let Some(status) = &self.status {
-                    ui.colored_label(ui.visuals().warn_fg_color, status);
+                if let Some((ok, status)) = &self.status {
+                    let color = if *ok {
+                        ui.visuals().weak_text_color()
+                    } else {
+                        ui.visuals().warn_fg_color
+                    };
+                    ui.colored_label(color, status);
                 }
             });
     }
 
     fn choices_ui(&mut self, ui: &mut egui::Ui) {
         let spec = &mut self.spec;
-        egui::ComboBox::from_label("Paikka")
-            .selected_text(spec.place.label())
-            .show_ui(ui, |ui| {
-                for place in Place::ALL {
-                    ui.selectable_value(&mut spec.place, place, place.label());
-                }
+        egui::Grid::new("background-choices")
+            .num_columns(2)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                ui.label("Paikka");
+                egui::ComboBox::from_id_salt("background-place")
+                    .selected_text(spec.place.label())
+                    .show_ui(ui, |ui| {
+                        for place in Place::ALL {
+                            ui.selectable_value(&mut spec.place, place, place.label());
+                        }
+                    })
+                    .named("Paikka");
+                ui.end_row();
+                ui.label("Vuorokaudenaika");
+                egui::ComboBox::from_id_salt("background-time")
+                    .selected_text(spec.time.label())
+                    .show_ui(ui, |ui| {
+                        for time in TimeOfDay::ALL {
+                            ui.selectable_value(&mut spec.time, time, time.label());
+                        }
+                    })
+                    .named("Vuorokaudenaika");
+                ui.end_row();
             });
-        egui::ComboBox::from_id_salt("background-time")
-            .selected_text(spec.time.label())
-            .show_ui(ui, |ui| {
-                for time in TimeOfDay::ALL {
-                    ui.selectable_value(&mut spec.time, time, time.label());
-                }
-            })
-            .named("Vuorokaudenaika");
+        ui.label("Kerrokset");
         ui.horizontal_wrapped(|ui| {
             ui.checkbox(&mut spec.planes.sky, "Taivas");
             ui.checkbox(&mut spec.planes.far, "Kauko");
             ui.checkbox(&mut spec.planes.mid, "Keski");
             ui.checkbox(&mut spec.planes.front, "Etu");
         });
+        ui.label("Väripaletti");
         ui.horizontal_wrapped(|ui| {
             for (name, palette) in Palette::PRESETS {
                 ui.selectable_value(&mut spec.palette, palette, name);
@@ -138,7 +163,8 @@ impl BackgroundPanel {
             color_row(ui, "Korostus", &mut p.accent);
         });
         let props = set_dressing::props();
-        ui.horizontal(|ui| {
+        ui.label("Esineet");
+        ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("background-prop")
                 .selected_text(props.get(self.prop).map_or("", |p| p.name))
                 .show_ui(ui, |ui| {

@@ -135,7 +135,69 @@ pub fn add_to_source(
             },
         );
     }
-    motion_script::to_source_preserving(&script, source).map_err(|e| e.to_string())
+    let added = motion_script::to_source_preserving(&script, source).map_err(|e| e.to_string())?;
+    place_apart(&added, id, scene_index)
+}
+
+/// Give a newly added character its own spot on stage: a resting offset at the
+/// start of the scene, chosen where it stands furthest from everyone else at
+/// the start, middle and end of the scene. Without it every new character
+/// appears on top of the others in the middle of the stage.
+fn place_apart(source: &str, id: &str, scene_index: usize) -> Result<String, String> {
+    let script = motion_script::parse(source).map_err(|e| e.to_string())?;
+    let Some(scene) = script.scenes.get(scene_index) else {
+        return Ok(source.into());
+    };
+    if scene.composition.actor_tracks.contains_key(id) {
+        return Ok(source.into());
+    }
+    let width = f64::from(script.project.width);
+    let mut others = Vec::new();
+    let mut base = None;
+    for time in [0.0, scene.duration / 2.0, scene.duration] {
+        let evaluated =
+            motion_scene::evaluate(&script, scene_index, time).map_err(|e| e.to_string())?;
+        for actor in &evaluated.actors {
+            let visible = scene
+                .composition
+                .layers
+                .get(&actor.id)
+                .is_none_or(|l| l.visible);
+            if actor.id == id {
+                base.get_or_insert(actor.x);
+            } else if visible {
+                others.push(actor.x);
+            }
+        }
+    }
+    let Some(base) = base else {
+        return Ok(source.into());
+    };
+    let target = [0.5, 0.25, 0.75, 0.12, 0.88, 0.375, 0.625]
+        .map(|fraction| fraction * width)
+        .into_iter()
+        .max_by(|a, b| {
+            let gap = |x: f64| {
+                others
+                    .iter()
+                    .map(|o| (o - x).abs())
+                    .fold(f64::MAX, f64::min)
+            };
+            // Earlier candidates win ties, so an empty stage keeps the centre.
+            gap(*a)
+                .total_cmp(&gap(*b))
+                .then(std::cmp::Ordering::Greater)
+        })
+        .unwrap_or(base);
+    let offset = (target - base).round();
+    if offset.abs() < 1.0 {
+        return Ok(source.into());
+    }
+    let key = motion_script::ActorKey {
+        x: offset,
+        ..Default::default()
+    };
+    motion_script::apply_actor_track(source, scene_index, id, &[key]).map_err(|e| e.to_string())
 }
 
 pub struct Panel {
@@ -146,6 +208,8 @@ pub struct Panel {
     job: Option<Receiver<Result<Picture, String>>>,
     texture: Option<egui::TextureHandle>,
     error: String,
+    /// Result of the last "Lisää projektiin": `(ok, message)`.
+    pub feedback: Option<(bool, String)>,
 }
 impl Default for Panel {
     fn default() -> Self {
@@ -157,6 +221,7 @@ impl Default for Panel {
             job: None,
             texture: None,
             error: String::new(),
+            feedback: None,
         }
     }
 }
@@ -234,9 +299,26 @@ impl Panel {
                 pick(ui, "Alaosa", &mut r.legs, Legs::ALL, Legs::label);
             }
             color(ui, "Ihon väri", &mut r.skin_color);
-            color(ui, "Hiusten väri", &mut r.hair_color);
-            color(ui, "Yläosan väri", &mut r.top_color);
-            color(ui, "Alaosan väri", &mut r.legs_color);
+            // The brows take their shade from the hair colour.
+            let hair = if r.hair == Hair::Bald {
+                "Kulmakarvojen väri"
+            } else {
+                "Hiusten väri"
+            };
+            color(ui, hair, &mut r.hair_color);
+            color(
+                ui,
+                if r.top == Top::Dress {
+                    "Mekon väri"
+                } else {
+                    "Yläosan väri"
+                },
+                &mut r.top_color,
+            );
+            // A dress covers the legs choice; its colour would change nothing.
+            if r.top != Top::Dress {
+                color(ui, "Alaosan väri", &mut r.legs_color);
+            }
             color(ui, "Kenkien väri", &mut r.shoe_color);
         });
         ui.separator();
@@ -262,31 +344,69 @@ impl Panel {
         self.refresh(ctx);
         let mut open = true;
         let mut add = None;
-        egui::Window::new("Hahmonrakentaja")
-            .open(&mut open)
-            .default_width(620.0)
-            .show(ctx, |ui| {
-                ui.horizontal_top(|ui| {
+        crate::a11y::window(
+            ctx,
+            "Hahmonrakentaja",
+            &mut open,
+            true,
+            |window| {
+                window
+                    .default_width(660.0)
+                    .default_height(660.0)
+                    .min_width(360.0)
+            },
+            |ui| {
+                // Choices and preview side by side when there is room, else stacked.
+                let wide = ui.available_width() >= 600.0;
+                let layout = if wide {
+                    egui::Layout::left_to_right(egui::Align::Min)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.with_layout(layout, |ui| {
                     ui.vertical(|ui| {
                         // Separators otherwise take the whole screen width.
                         ui.set_max_width(300.0);
                         self.choices(ui);
                         ui.separator();
                         ui.label("Hahmon tunnus (A–Z, 0–9, _ tai -)");
-                        ui.add(crate::a11y::line(&mut self.id)).named("Hahmon tunnus");
-                        if ui
+                        let field = ui
+                            .add(crate::a11y::line(&mut self.id).char_limit(48))
+                            .named("Hahmon tunnus");
+                        if field.changed() {
+                            self.feedback = None;
+                        }
+                        let enter = field.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let clicked = ui
                             .add_enabled(editable, egui::Button::new("Lisää projektiin"))
                             .on_hover_text(
-                                "Lisää uuden hahmon näkyviin valittuun kohtaukseen. Kumoa poistaa sen.",
+                                "Lisää uuden hahmon näkyviin valittuun kohtaukseen omalle paikalleen näyttämöllä. Kumoa poistaa sen.",
                             )
-                            .clicked()
-                        {
+                            .on_disabled_hover_text(
+                                "Avaa tai tarkista projekti ensin; lisääminen ei toimi toiston tai valmistelun aikana.",
+                            )
+                            .clicked();
+                        if editable && (clicked || enter) {
                             add = Some((self.id.trim().to_string(), self.look.recipe));
+                        }
+                        if let Some((ok, message)) = &self.feedback {
+                            let color = if *ok {
+                                egui::Color32::from_rgb(111, 219, 178)
+                            } else {
+                                egui::Color32::LIGHT_RED
+                            };
+                            ui.colored_label(color, message);
                         }
                     });
                     ui.vertical(|ui| {
+                        // A fixed frame keeps the layout still while the picture renders.
+                        let size = egui::vec2(300.0, 390.0);
+                        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                        ui.painter()
+                            .rect_filled(rect, 6.0, egui::Color32::from_rgb(24, 30, 40));
                         if let Some(texture) = &self.texture {
-                            ui.image((texture.id(), egui::vec2(300.0, 390.0)));
+                            egui::Image::new((texture.id(), size)).paint_at(ui, rect);
                         }
                         if self.job.is_some() {
                             ui.weak("Piirretään…");
@@ -296,7 +416,8 @@ impl Panel {
                         }
                     });
                 });
-            });
+            },
+        );
         self.open = open;
         add
     }
@@ -341,6 +462,36 @@ mod tests {
         };
         // The smile is a rounded polygon; the neutral mouth is an ellipse.
         assert_ne!(mouth("happy"), mouth("neutral"));
+    }
+
+    #[test]
+    fn new_characters_get_their_own_spot_on_stage() {
+        let one = add_to_source(SOURCE, "MINTTU", &Recipe::default(), 0).unwrap();
+        let two = add_to_source(&one, "NOOA", &Recipe::default(), 0).unwrap();
+        let script = motion_script::parse(&two).unwrap();
+        let mut xs = Vec::new();
+        for time in [0.0, 6.0, 12.0] {
+            let scene = motion_scene::evaluate(&script, 0, time).unwrap();
+            let x = |id: &str| scene.actors.iter().find(|a| a.id == id).unwrap().x;
+            xs.push([x("MINTTU"), x("NOOA"), x("EMMA"), x("ALEX")]);
+        }
+        for [minttu, nooa, emma, alex] in xs {
+            for other in [nooa, emma, alex] {
+                assert!((minttu - other).abs() > 150.0, "{minttu} vs {other}");
+            }
+            for other in [emma, alex] {
+                assert!((nooa - other).abs() > 150.0, "{nooa} vs {other}");
+            }
+        }
+        // Deterministic: the same additions give the same source.
+        let again = add_to_source(
+            &add_to_source(SOURCE, "MINTTU", &Recipe::default(), 0).unwrap(),
+            "NOOA",
+            &Recipe::default(),
+            0,
+        )
+        .unwrap();
+        assert_eq!(two, again);
     }
 
     #[test]
