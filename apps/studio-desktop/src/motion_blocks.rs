@@ -291,6 +291,21 @@ pub fn insert(
 mod tests {
     use super::*;
 
+    #[test]
+    fn palette_block_labels_are_unique() {
+        // The leap gait and the jump gesture were both shown as "Hyppy".
+        let mut seen = std::collections::BTreeSet::new();
+        for (_, blocks) in builtin() {
+            for block in blocks {
+                let label = block.label();
+                assert!(
+                    seen.insert(label.clone()),
+                    "duplicate palette label {label}"
+                );
+            }
+        }
+    }
+
     const SOURCE: &str = "project: {title: T, width: 1000, height: 500, fps: 24}\ncharacters:\n  A:\n    asset: characters/a\nscenes:\n  - id: s\n    duration: 4\n    events:\n      - {type: move, actor: A, at: 2.5, x: 100, y: 350, duration: 1}\n";
 
     fn script(source: &str) -> Script {

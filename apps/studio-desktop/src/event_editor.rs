@@ -270,7 +270,7 @@ pub(crate) fn gait_label(value: &str) -> &str {
         "limp" => "Ontuminen",
         "sprint" => "Pyrähdys",
         "backwards" => "Takaperin",
-        "leap" => "Hyppy",
+        "leap" => "Loikka",
         "carry" => "Kantaa",
         _ => value,
     }

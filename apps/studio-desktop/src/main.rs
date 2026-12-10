@@ -3324,8 +3324,15 @@ impl Studio {
         }
         ui.small("Kohtauksen esikatselu käyttää projektin maskeja, tasoja, kameraa ja suun ajoitusta. Kuvituksen työkalut löytyvät Muokkaa-välilehdeltä.");
         let canvas_rect = if let Some(texture) = &canvas.texture {
-            let scale = (ui.available_width() / texture.size_vec2().x).min(1.0);
-            Some(ui.image((texture.id(), texture.size_vec2() * scale)).rect)
+            let scale = fit_preview_scale(
+                texture.size_vec2(),
+                egui::vec2(ui.available_width(), ui.available_height() - 8.0),
+            );
+            let size = texture.size_vec2() * scale;
+            Some(
+                ui.vertical_centered(|ui| ui.image((texture.id(), size)).rect)
+                    .inner,
+            )
         } else {
             ui.spinner();
             None
@@ -4689,6 +4696,13 @@ impl Studio {
                     if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
                     ui.separator();
                     self.level_and_policy_ui(ui);
+                    // On narrow windows the right-aligned group would draw over the
+                    // level picker; move it to its own row instead.
+                    // `available_width` spans the whole row in a wrapping layout.
+                    let remaining = ui.max_rect().right() - ui.cursor().left();
+                    if remaining < toolbar_status_width(self.busy) {
+                        ui.end_row();
+                    }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.weak("OFFLINE / CPU");
                         if self.busy || self.diagnostics_busy {
@@ -4718,13 +4732,17 @@ impl Studio {
             .exact_height(27.0)
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.colored_label(
+                    // Painted, not a text glyph: the bundled fonts have no U+25CF.
+                    let (dot, _) =
+                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                    ui.painter().circle_filled(
+                        dot.center(),
+                        4.0,
                         if self.script.is_some() {
                             ACCENT
                         } else {
                             egui::Color32::from_rgb(238, 185, 107)
                         },
-                        "●",
                     );
                     ui.add(egui::Label::new(&self.status).truncate())
                         .on_hover_text(&self.status);
@@ -7417,6 +7435,36 @@ fn requires_composited_preview(art: &motion_art::Document, scene_id: &str, time:
         })
 }
 
+/// Right-aligned toolbar group: "OFFLINE / CPU", plus spinner and cancel while busy.
+fn toolbar_status_width(busy: bool) -> f32 {
+    if busy {
+        280.0
+    } else {
+        110.0
+    }
+}
+
+/// Scale for the composited stage image (shown centred): fills the width but never grows
+/// past its native size or the visible height, so the frame's bottom stays on screen.
+fn fit_preview_scale(image: egui::Vec2, available: egui::Vec2) -> f32 {
+    const MIN_HEIGHT: f32 = 120.0;
+    if image.x <= 0.0 || image.y <= 0.0 {
+        return 1.0;
+    }
+    let by_width = available.x.max(1.0) / image.x;
+    let by_height = available.y.max(MIN_HEIGHT) / image.y;
+    by_width.min(by_height).min(1.0)
+}
+
+/// Moves a stage name label below earlier labels it would overlap, so actors
+/// standing at the same spot stay readable.
+fn stack_label(mut label: egui::Rect, placed: &[egui::Rect]) -> egui::Rect {
+    while let Some(hit) = placed.iter().find(|other| other.intersects(label)) {
+        label = label.translate(egui::vec2(0.0, hit.bottom() - label.top() + 2.0));
+    }
+    label
+}
+
 fn draw_scene(
     ui: &mut egui::Ui,
     scene: &motion_scene::EvaluatedScene,
@@ -7436,6 +7484,7 @@ fn draw_scene(
     let scale =
         (rect.width() / scene.width.max(1) as f32).min(rect.height() / scene.height.max(1) as f32);
     let origin = rect.center() - egui::vec2(scene.width as f32, scene.height as f32) * scale * 0.5;
+    let mut labels: Vec<egui::Rect> = Vec::new();
     for actor in &scene.actors {
         let point = |dx: f32, dy: f32| {
             let (x, y) = scene.camera.project(
@@ -7538,9 +7587,7 @@ fn draw_scene(
                 );
             }
         }
-        painter.text(
-            point(0.0, 45.0),
-            egui::Align2::CENTER_CENTER,
+        let galley = painter.layout_no_wrap(
             format!(
                 "{} · {}",
                 actor.id,
@@ -7549,6 +7596,12 @@ fn draw_scene(
             egui::FontId::proportional((12.0 * scene.camera.zoom as f32).max(1.0)),
             egui::Color32::WHITE,
         );
+        let label = stack_label(
+            egui::Rect::from_center_size(point(0.0, 45.0), galley.size()),
+            &labels,
+        );
+        painter.galley(label.min, galley, egui::Color32::WHITE);
+        labels.push(label);
     }
     paint_artwork(&painter, rect, motion_art::Plane::Foreground);
     // Composite the completed scene over black once, matching the exported SVG group.
@@ -11804,5 +11857,57 @@ mod accessibility_tests {
             "only {} buttons were found",
             clicked.len()
         );
+    }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    #[test]
+    fn stage_preview_fits_the_visible_height() {
+        // 1408×778 window: a 1280×720 frame in a 1170×330 area was cut off at the bottom.
+        let scale = fit_preview_scale(egui::vec2(1280.0, 720.0), egui::vec2(1170.0, 330.0));
+        assert!((720.0 * scale - 330.0).abs() < 0.01);
+        assert!(1280.0 * scale <= 1170.0);
+        // Wide, short areas still fit the width; the frame never grows past native size.
+        let scale = fit_preview_scale(egui::vec2(640.0, 360.0), egui::vec2(2000.0, 2000.0));
+        assert_eq!(scale, 1.0);
+        let scale = fit_preview_scale(egui::vec2(640.0, 360.0), egui::vec2(320.0, 2000.0));
+        assert_eq!(scale, 0.5);
+        // A squeezed panel keeps a readable minimum instead of collapsing to a strip.
+        let scale = fit_preview_scale(egui::vec2(1280.0, 720.0), egui::vec2(1170.0, 20.0));
+        assert!((720.0 * scale - 120.0).abs() < 0.01);
+        assert_eq!(
+            fit_preview_scale(egui::Vec2::ZERO, egui::vec2(10.0, 10.0)),
+            1.0
+        );
+    }
+
+    #[test]
+    fn overlapping_stage_labels_are_stacked() {
+        let first = egui::Rect::from_center_size(egui::pos2(100.0, 50.0), egui::vec2(80.0, 14.0));
+        let second = stack_label(first, &[first]);
+        assert!(!second.intersects(first));
+        assert_eq!(second.size(), first.size());
+        let third = stack_label(first, &[first, second]);
+        assert!(!third.intersects(first) && !third.intersects(second));
+        let apart = first.translate(egui::vec2(300.0, 0.0));
+        assert_eq!(stack_label(apart, &[first]), apart);
+    }
+
+    #[test]
+    fn status_symbols_render_with_the_bundled_fonts() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        ctx.fonts(|fonts| {
+            let font = egui::FontId::proportional(14.0);
+            // The status bar used this glyph; it rendered as a missing-glyph box.
+            assert!(!fonts.has_glyph(&font, '●'));
+            for text in ["OFFLINE / CPU", "Käyttöohjeet · Koeta Studio", "…"] {
+                assert!(fonts.has_glyphs(&font, text), "{text}");
+            }
+        });
     }
 }

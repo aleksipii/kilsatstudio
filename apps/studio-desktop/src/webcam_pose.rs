@@ -517,9 +517,9 @@ impl Panel {
             ui.colored_label(
                 egui::Color32::YELLOW,
                 if self.recording() {
-                    "● Kamera käytössä · NAUHOITETAAN"
+                    "Kamera käytössä · NAUHOITETAAN"
                 } else {
-                    "● Kamera käytössä"
+                    "Kamera käytössä"
                 },
             );
             ui.horizontal(|ui| {

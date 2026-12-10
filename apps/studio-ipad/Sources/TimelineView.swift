@@ -486,6 +486,6 @@ enum EventLabels {
     private static let gaits = [
         "walk": "Kävely", "jog": "Hölkkä", "run": "Juoksu", "stroll": "Löntystely",
         "sneak": "Hiipiminen", "tiptoe": "Varpaillaan", "limp": "Ontuminen", "sprint": "Pyrähdys",
-        "backwards": "Takaperin", "leap": "Hyppy", "carry": "Kantaa",
+        "backwards": "Takaperin", "leap": "Loikka", "carry": "Kantaa",
     ]
 }
