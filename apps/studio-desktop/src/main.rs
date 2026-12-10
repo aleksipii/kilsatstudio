@@ -3328,7 +3328,11 @@ impl Studio {
                 texture.size_vec2(),
                 egui::vec2(ui.available_width(), ui.available_height() - 8.0),
             );
-            Some(ui.image((texture.id(), texture.size_vec2() * scale)).rect)
+            let size = texture.size_vec2() * scale;
+            Some(
+                ui.vertical_centered(|ui| ui.image((texture.id(), size)).rect)
+                    .inner,
+            )
         } else {
             ui.spinner();
             None
@@ -7440,8 +7444,8 @@ fn toolbar_status_width(busy: bool) -> f32 {
     }
 }
 
-/// Scale for the composited stage image: fills the width but never grows past
-/// its native size or the visible height, so the frame's bottom stays on screen.
+/// Scale for the composited stage image (shown centred): fills the width but never grows
+/// past its native size or the visible height, so the frame's bottom stays on screen.
 fn fit_preview_scale(image: egui::Vec2, available: egui::Vec2) -> f32 {
     const MIN_HEIGHT: f32 = 120.0;
     if image.x <= 0.0 || image.y <= 0.0 {
