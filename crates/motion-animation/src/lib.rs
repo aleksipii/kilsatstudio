@@ -18,7 +18,12 @@ pub use acting::{
     rig_character_posture, rig_emotion_posture, scale_rig_motion, FACE_INTENSITY_THRESHOLD,
     MAX_ACTING_INTENSITY,
 };
+mod gesture_body;
+mod idle;
+mod reach;
 mod rig_motion;
+pub use idle::{rig_idle, IDLE_FADE_SECONDS};
+pub use reach::{rig_gesture_reach, HandReach, ReachAnchor};
 pub use rig_motion::{
     acting_curve, acting_curve_with, blend_rig_motion, rig_body_pose, rig_gait, rig_gait_with_mood,
     rig_gesture, rig_gesture_with, rig_leap, rig_moving_hold, rig_pose_at, rig_sit, BodyPose,
