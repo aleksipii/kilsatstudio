@@ -231,7 +231,7 @@ pub struct ItemPlacement {
 }
 
 /// Depth band of a built layer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Band {
     Sky,
     Far,
@@ -388,10 +388,18 @@ pub fn build(
     // Back-to-front: front scenery goes above the front items' feet.
     drawn.sort_by_key(|(band, ..)| *band == Band::Front);
 
+    // Number layers within each band so the layer list tells them apart.
+    let mut per_band = std::collections::HashMap::<Band, usize>::new();
     let layers: Vec<Layer> = drawn
         .into_iter()
         .enumerate()
         .map(|(index, (band, source, content, plane))| {
+            let ordinal = per_band.entry(band).or_insert(0);
+            *ordinal += 1;
+            let own_name = source
+                .as_ref()
+                .map(|l| l.name.trim().to_owned())
+                .filter(|n| !n.is_empty());
             let mut layer = source.unwrap_or_else(|| Layer {
                 id: String::new(),
                 scene_id: String::new(),
@@ -409,7 +417,10 @@ pub fn build(
             });
             layer.id = format!("{PREFIX}{unit}_{}_{index}", band.name());
             layer.scene_id = scene_id.to_owned();
-            layer.name = format!("Tausta: {}", band.label());
+            layer.name = match own_name {
+                Some(name) => format!("Tausta: {name}"),
+                None => format!("Tausta: {} {ordinal}", band.label()),
+            };
             layer.plane = plane;
             layer.attachment = None;
             layer.active = None;

@@ -303,7 +303,7 @@ Totals: 415 controls; 56 headless click test, 3 unit test, 343 code-reviewed onl
 | Puhe | main.rs:5865 | `sets `self.inspector_tab` = `InspectorTab::Speech`` (toggle) | headless click test | OK |
 | Vie video | main.rs:5866 | `sets `self.inspector_tab` = `InspectorTab::Export`` (toggle) | headless click test | OK |
 | Lisäasetukset | main.rs:5868 | `sets `self.inspector_tab` = `InspectorTab::Advanced`` (toggle) | headless click test | OK |
-| Fysiikkaprofiilit (A06) | main.rs:5920 | `shows/hides section` (collapsing) | headless click test | OK |
+| Fysiikkaprofiilit | main.rs:5920 | `shows/hides section` (collapsing) | headless click test | OK |
 | Rig-nivelet, säännöt ja klipit | main.rs:5929 | `shows/hides section` (collapsing) | headless click test | OK |
 | Model sheet ja hahmotyyli | main.rs:5941 | `shows/hides section` (collapsing) | headless click test | OK |
 | Tyhjennä tapahtumaloki | main.rs:5962 | `self.drag_recorder.clear(); self.status = "Tapahtumaloki tyhjennetty; tallenna .kilsat säilyttääksesi muutokse…` (button) | code-reviewed only | OK |

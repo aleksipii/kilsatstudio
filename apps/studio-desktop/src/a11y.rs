@@ -35,6 +35,75 @@ impl<R> Named for egui::InnerResponse<R> {
     }
 }
 
+/// A floating window whose title bar has a close button with an accessible
+/// name ("Sulje <title>"); egui's own close button reaches VoiceOver unnamed.
+/// With `scroll` the body scrolls, so the window also works on short screens
+/// (pass `false` when the body has its own scroll area). Escape closes
+/// the window when no text field has focus.
+pub(crate) fn window<R>(
+    ctx: &egui::Context,
+    title: &str,
+    open: &mut bool,
+    scroll: bool,
+    configure: impl FnOnce(egui::Window<'static>) -> egui::Window<'static>,
+    body: impl FnOnce(&mut egui::Ui) -> R,
+) -> Option<R> {
+    if !*open {
+        return None;
+    }
+    let mut close = false;
+    let window = configure(
+        egui::Window::new(title.to_owned())
+            .title_bar(false)
+            .collapsible(false),
+    );
+    let shown = window.show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(title).strong().size(15.0));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                close = close_button(ui, title).clicked();
+            });
+        });
+        ui.separator();
+        if scroll {
+            egui::ScrollArea::vertical()
+                .id_salt((title, "body"))
+                .auto_shrink([false, true])
+                .show(ui, body)
+                .inner
+        } else {
+            body(ui)
+        }
+    });
+    let typing = ctx.memory(|m| m.focused().is_some()) && ctx.wants_keyboard_input();
+    if !typing && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        close = true;
+    }
+    if close {
+        *open = false;
+    }
+    shown.and_then(|inner| inner.inner)
+}
+
+/// A painted × (the bundled fonts have no multiplication sign glyph).
+fn close_button(ui: &mut egui::Ui, title: &str) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::vec2(MIN_TARGET, MIN_TARGET), egui::Sense::click());
+    let visuals = ui.style().interact(&response);
+    if response.hovered() {
+        ui.painter().rect_filled(rect, 4.0, visuals.bg_fill);
+    }
+    let r = rect.shrink(7.0);
+    let stroke = egui::Stroke::new(1.6_f32, visuals.fg_stroke.color);
+    ui.painter()
+        .line_segment([r.left_top(), r.right_bottom()], stroke);
+    ui.painter()
+        .line_segment([r.right_top(), r.left_bottom()], stroke);
+    response
+        .on_hover_text("Sulje (Esc)")
+        .named(format!("Sulje {title}"))
+}
+
 /// Roles a pointer or keyboard user acts on.
 #[cfg(test)]
 pub(crate) fn interactive(role: egui::accesskit::Role) -> bool {

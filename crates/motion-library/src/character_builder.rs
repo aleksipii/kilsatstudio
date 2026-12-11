@@ -515,8 +515,8 @@ fn hair(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
             [hw * 0.75, -hh - 5.0],
             [hw + 5.0, -hh - 4.0],
             [hw + 1.0, -hh * 0.3],
-            [hw * 0.6, -hh * 0.7],
-            [-hw * 0.6, -hh * 0.7],
+            [hw * 0.6, -hh * 0.8],
+            [-hw * 0.6, -hh * 0.8],
         ]
     } else {
         vec![
@@ -526,9 +526,11 @@ fn hair(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
             [hw * 0.35, -hh - 6.0],
             [cx, cy],
             [hw + 2.0, -hh * 0.2],
-            [hw * 0.7, -hh * 0.55],
-            [hw * 0.1, -hh * 0.68],
-            [-hw * 0.6, -hh * 0.6],
+            // The fringe ends above the brows, even raised ones, so the
+            // expressions stay readable under every hairstyle.
+            [hw * 0.7, -hh * 0.74],
+            [hw * 0.1, -hh * 0.84],
+            [-hw * 0.6, -hh * 0.78],
         ]
     };
     let mut cap = polygon("hair_front", "head", &fringe, color, 0, 1.6);
@@ -604,7 +606,8 @@ const MOUTHS: [[f64; 2]; 12] = [
     [5.0, 7.0],
 ];
 
-fn face(recipe: &Recipe) -> Vec<RigidPartDefinition> {
+/// `(face, brows)`: the brows are drawn over the fringe.
+fn face(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>) {
     let (hw, hh) = head_half(recipe.head);
     let skin = rgba(recipe.skin_color);
     let mut parts = vec![if recipe.head == Head::Square {
@@ -629,6 +632,7 @@ fn face(recipe: &Recipe) -> Vec<RigidPartDefinition> {
         ellipse("face", "head", [0.0, 0.0, hw, hh], skin, 2.2)
     }];
     let brow_color = shade(recipe.hair_color);
+    let mut brows = Vec::new();
     for (side, cx) in [("l", -16.0), ("r", 16.0)] {
         let mut eye = ellipse(
             &format!("eye_{side}"),
@@ -682,7 +686,8 @@ fn face(recipe: &Recipe) -> Vec<RigidPartDefinition> {
         ] {
             brow.variants.insert(name.into(), variant);
         }
-        parts.extend([eye, pupil, brow]);
+        parts.extend([eye, pupil]);
+        brows.push(hidden_behind(brow));
     }
     let mut mouth = ellipse("mouth", "head", [0.0, 21.0, 10.0, 1.6], INK, 0.0);
     for (name, [rx, ry]) in speaking_visemes().zip(MOUTHS) {
@@ -727,7 +732,7 @@ fn face(recipe: &Recipe) -> Vec<RigidPartDefinition> {
         ]),
     );
     parts.push(mouth);
-    parts
+    (parts, brows)
 }
 
 fn expressions() -> BTreeMap<String, Vec<ExpressionVariant>> {
@@ -770,8 +775,10 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
     parts.extend(legs(recipe, &w));
     parts.extend(torso(recipe, &w));
     parts.extend(arms(recipe, &w));
-    parts.extend(face(recipe));
+    let (face, brows) = face(recipe);
+    parts.extend(face);
     parts.extend(front);
+    parts.extend(brows);
     let hand = |side: &str| HandShapesDefinition {
         part: format!("hand_{side}"),
         shapes: HAND_SHAPE_NAMES

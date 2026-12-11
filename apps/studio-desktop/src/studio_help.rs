@@ -62,12 +62,18 @@ fn sections() -> Vec<(&'static str, &'static str)> {
 }
 
 pub fn show(ctx: &egui::Context, open: &mut bool, topic: &mut usize) {
-    egui::Window::new("Käyttöohjeet · Koeta Studio")
-        .id(egui::Id::new("finnish-help"))
-        .open(open)
-        .default_size(egui::vec2(700.0, 520.0))
-        .min_width(280.0)
-        .show(ctx, |ui| {
+    crate::a11y::window(
+        ctx,
+        "Käyttöohjeet · Koeta Studio",
+        open,
+        false,
+        |window| {
+            window
+                .id(egui::Id::new("finnish-help"))
+                .default_size(egui::vec2(700.0, 520.0))
+                .min_width(280.0)
+        },
+        |ui| {
             let topics = sections();
             *topic = (*topic).min(topics.len().saturating_sub(1));
             ui.weak("Ohje toimii ilman verkkoyhteyttä. Valitse aihe:");
@@ -91,7 +97,8 @@ pub fn show(ctx: &egui::Context, open: &mut bool, topic: &mut usize) {
                         ui.add_space(5.0);
                     }
                 });
-        });
+        },
+    );
 }
 
 #[cfg(test)]

@@ -214,3 +214,25 @@ fn only_builder_ids_carry_parallax() {
         assert_eq!(parallax_factor(id), None, "{id}");
     }
 }
+
+#[test]
+fn built_layers_have_distinct_readable_names() {
+    let spec = BackgroundSpec {
+        items: vec![Item {
+            prop: "bench".into(),
+            x: 0.5,
+            height: 0.3,
+            front: false,
+        }],
+        ..Default::default()
+    };
+    let document = build(&Document::default(), "s", (1280, 720), &spec, |_, _| {
+        Ok(vec![stripe("Penkki")])
+    })
+    .unwrap();
+    let names: Vec<&str> = document.layers.iter().map(|l| l.name.as_str()).collect();
+    let unique: std::collections::HashSet<_> = names.iter().collect();
+    assert_eq!(unique.len(), names.len(), "{names:?}");
+    assert!(names.contains(&"Tausta: Taivas 1"), "{names:?}");
+    assert!(names.contains(&"Tausta: Penkki"), "{names:?}");
+}

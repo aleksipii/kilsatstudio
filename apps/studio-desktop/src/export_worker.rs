@@ -17,14 +17,26 @@ pub enum Format {
     StreamingMp4,
 }
 
+/// The scene's sound for an export.
+pub enum Sound {
+    /// Audio and manifest of a prepared scene: dialogue, cues and mouth timing.
+    Prepared {
+        audio: Arc<motion_audio::AudioBuffer>,
+        manifest: Arc<motion_voice::export::SceneManifest>,
+    },
+    /// Motion only: no dialogue or cues are mixed and every mouth stays at
+    /// rest. The audio track (WAV, MP4) is digital silence of the scene's
+    /// length, rendered on the worker, and the manifest lists no clips.
+    Silent,
+}
+
 pub struct Request {
     pub art: motion_export::ArtContext,
     pub format: Format,
     pub ffmpeg: PathBuf,
     pub script: Script,
     pub scene_index: usize,
-    pub audio: Arc<motion_audio::AudioBuffer>,
-    pub manifest: Arc<motion_voice::export::SceneManifest>,
+    pub sound: Sound,
     pub destination: PathBuf,
     /// User-level caption choice, layered over the screenplay in the shared render path.
     pub captions: motion_script::CaptionMode,
@@ -53,10 +65,22 @@ impl Worker {
     pub fn new() -> Self {
         Self::with_executor(|request, progress| {
             request.cancel.check().map_err(|error| error.to_string())?;
-            // The mixed samples are copied on this worker, never on the UI thread.
-            let rendered = RenderedScene {
-                audio: (*request.audio).clone(),
-                manifest: (*request.manifest).clone(),
+            // The mixed samples are copied (or the silence rendered) on this
+            // worker, never on the UI thread.
+            let rendered = match &request.sound {
+                Sound::Prepared { audio, manifest } => RenderedScene {
+                    audio: (**audio).clone(),
+                    manifest: (**manifest).clone(),
+                },
+                Sound::Silent => {
+                    let scene = request
+                        .script
+                        .scenes
+                        .get(request.scene_index)
+                        .ok_or("Kohtausta ei löytynyt")?;
+                    motion_voice::export::render_scene(&scene.id, scene.duration, &[])
+                        .map_err(|error| error.to_string())?
+                }
             };
             request.cancel.check().map_err(|error| error.to_string())?;
             match request.format {
@@ -231,8 +255,10 @@ mod tests {
                 scenes: vec![],
             },
             scene_index: 0,
-            audio: Arc::new(rendered.audio),
-            manifest: Arc::new(rendered.manifest),
+            sound: Sound::Prepared {
+                audio: Arc::new(rendered.audio),
+                manifest: Arc::new(rendered.manifest),
+            },
             destination: PathBuf::from("unused-worker-test-output"),
             captions: Default::default(),
             cancel: CancellationToken::new(),
@@ -300,6 +326,52 @@ mod tests {
             "Follow of a disabled style equals Hide"
         );
         assert_eq!(serde_json::to_string(&script).unwrap(), before);
+    }
+
+    #[test]
+    fn silent_export_writes_motion_frames_and_true_silence_on_the_worker() {
+        let source = "project: {fps: 10, width: 96, height: 64}\ncharacters: {EMMA: {asset: characters/emma}}\nscenes: [{id: walk, duration: 0.5, events: [{type: move, at: 0, actor: EMMA, x: 80, y: 50, duration: 0.5}, {type: speak, at: 0.1, actor: EMMA, text: Hei, audio: a.wav}]}]\n";
+        let script = motion_script::parse(source).unwrap();
+        let destination = std::env::temp_dir().join(format!(
+            "kilsat-worker-silent-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let export = |destination: &std::path::Path| {
+            let worker = Worker::new();
+            let mut request = request();
+            request.format = Format::Png;
+            request.script = script.clone();
+            request.sound = Sound::Silent;
+            request.destination = destination.to_path_buf();
+            worker.submit(request).unwrap();
+            finished(&worker).unwrap()
+        };
+        let report = export(&destination);
+        assert_eq!(report.frame_count, 5);
+        let first = std::fs::read(destination.join("frame_000000.png")).unwrap();
+        let last = std::fs::read(destination.join("frame_000004.png")).unwrap();
+        assert_ne!(first, last, "the character moves");
+        // Determinism: a second export gives the same pixels.
+        let again = destination.with_extension("again");
+        export(&again);
+        assert_eq!(
+            first,
+            std::fs::read(again.join("frame_000000.png")).unwrap()
+        );
+        // The sound files say exactly what happened: no dialogue, only silence.
+        let manifest: motion_voice::export::SceneManifest =
+            serde_json::from_slice(&std::fs::read(destination.join("scene.json")).unwrap())
+                .unwrap();
+        assert!(manifest.dialogue.is_empty());
+        assert_eq!(manifest.total_frames, 12_000);
+        let wav = hound::WavReader::open(destination.join("scene.wav")).unwrap();
+        assert!(wav.into_samples::<i16>().all(|s| s.unwrap() == 0));
+        std::fs::remove_dir_all(destination).unwrap();
+        std::fs::remove_dir_all(again).unwrap();
     }
 
     #[test]
