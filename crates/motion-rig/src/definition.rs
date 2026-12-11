@@ -31,6 +31,39 @@ pub struct RigDefinition {
     /// variants of the hand parts; see `crate::hand_shapes`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hands: Option<crate::hand_shapes::HandsDefinition>,
+    /// Optional deterministic idle motion (breathing and a slow weight shift)
+    /// while the character stands or sits still. Absent means no idle layer,
+    /// so rigs written before this field render exactly as before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle: Option<IdleDefinition>,
+}
+/// Largest accepted idle amplitude factor.
+pub const MAX_IDLE_AMOUNT: f64 = 2.0;
+/// Strength of the idle layer; `1` is the standard amount, `0` switches a part off.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdleDefinition {
+    /// Chest rise and shoulder lift of the breath, `0..=2`.
+    #[serde(default = "one")]
+    pub breath: f64,
+    /// Slow hip sway and head drift, `0..=2`.
+    #[serde(default = "one")]
+    pub sway: f64,
+}
+impl Default for IdleDefinition {
+    fn default() -> Self {
+        Self {
+            breath: 1.0,
+            sway: 1.0,
+        }
+    }
+}
+impl IdleDefinition {
+    pub fn is_valid(&self) -> bool {
+        [self.breath, self.sway]
+            .iter()
+            .all(|v| v.is_finite() && (0.0..=MAX_IDLE_AMOUNT).contains(v))
+    }
 }
 /// Inclusive bounds, in radians, for a joint's local rotation (rest + offset).
 /// Both bounds are finite, within one full turn of zero, ordered, and contain
@@ -720,6 +753,7 @@ impl RigDefinition {
     fn build(&self) -> Result<(Rig, BTreeMap<&str, usize>), Error> {
         if self.version != 1
             || !valid_id(&self.id)
+            || self.idle.is_some_and(|idle| !idle.is_valid())
             || self.parts.is_empty()
             || self.parts.len() > 256
         {
@@ -1019,6 +1053,7 @@ impl RigDefinition {
             acting,
             limits,
             screens,
+            idle: self.idle,
         };
         // Skinning is the identity at rest; still verify the outline stays simple.
         let rest = prepared.evaluate_parts(&[])?;
@@ -1249,6 +1284,7 @@ pub struct PreparedRig {
     /// Rotation limits per joint index (validated by `build`).
     limits: Vec<Option<JointLimitDefinition>>,
     screens: Vec<crate::screen::PreparedScreen>,
+    idle: Option<IdleDefinition>,
 }
 #[derive(Debug, Clone)]
 struct PreparedPart {
@@ -1270,6 +1306,10 @@ impl PreparedRig {
     }
     pub fn joint_index(&self, id: &str) -> Option<usize> {
         self.ids.get(id).copied()
+    }
+    /// The validated idle layer settings, if the rig has one.
+    pub fn idle(&self) -> Option<IdleDefinition> {
+        self.idle
     }
     /// The validated joint hierarchy (names, parents and rest transforms).
     pub fn rig(&self) -> &Rig {

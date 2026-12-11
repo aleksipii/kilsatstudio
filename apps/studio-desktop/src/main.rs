@@ -54,10 +54,12 @@ mod sequence_panel;
 mod sequence_worker;
 mod set_dressing;
 mod shot_board;
+mod status;
 mod stick_studio;
 mod story_import;
 mod studio_help;
 mod timeline_edit;
+mod timeline_view;
 mod ui_levels;
 mod ui_metrics;
 mod unsaved_guard;
@@ -267,6 +269,15 @@ struct Studio {
     inserting_event: bool,
     event_draft_source: Option<String>,
     pending_event_delete: Option<(usize, usize, String)>,
+    /// Several selected events awaiting a delete confirmation: scene,
+    /// indices and the source they were selected in.
+    pending_group_delete: Option<(usize, std::collections::BTreeSet<usize>, String)>,
+    /// Zoom and scroll of the timeline; UI state, never saved.
+    timeline_view: timeline_view::View,
+    /// Multi-selection on the timeline; `selected_event` stays its primary.
+    timeline_selection: timeline_view::Selection,
+    /// Severity and staleness of `status`.
+    status_tracker: status::StatusTracker,
     timeline_drag: Option<timeline_edit::Drag>,
     timeline_drag_source: Option<String>,
     timeline_seek_drag: bool,
@@ -458,6 +469,10 @@ impl Default for Studio {
             inserting_event: false,
             event_draft_source: None,
             pending_event_delete: None,
+            pending_group_delete: None,
+            timeline_view: timeline_view::View::default(),
+            timeline_selection: timeline_view::Selection::default(),
+            status_tracker: status::StatusTracker::default(),
             timeline_drag: None,
             timeline_drag_source: None,
             timeline_seek_drag: false,
@@ -595,10 +610,18 @@ impl Studio {
                 self.preview = None;
                 self.selected_actor = None;
                 self.validate();
-                self.status = "Projektin rakenne päivitetty. Kumoa palauttaa edellisen käsikirjoituksen; valmistele ääni uudelleen.".into();
+                let hint = if self.jobs.is_empty() {
+                    ""
+                } else {
+                    " Valmistele ääni uudelleen."
+                };
+                self.set_status(
+                    format!("Projektin rakenne päivitetty. Kumoa palauttaa edellisen käsikirjoituksen.{hint}"),
+                    status::Severity::Success,
+                );
             }
             Ok(_) => self.status = "Muutos ylittää käsikirjoituksen 256 KiB:n kokorajan.".into(),
-            Err(error) => self.status = format!("Projektin muokkaus epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Projektin muokkaus epäonnistui: {error}")),
         }
     }
 
@@ -636,7 +659,7 @@ impl Studio {
                     self.status = "Kohtausten järjestys päivitetty. Siirtymät ja ajoitus tarkistettiin; Kumoa palauttaa edellisen käsikirjoituksen.".into();
                 }
             }
-            Err(error) => self.status = format!("Aikajanan muokkaus: {error}"),
+            Err(error) => self.set_error(format!("Aikajanan muokkaus: {error}")),
         }
     }
 
@@ -805,7 +828,11 @@ impl Studio {
             self.settings_draft = scene_settings::Draft::new(script, self.scene_index);
             self.settings_draft_source = Some(self.source.clone());
         }
-        self.status = "Projektin ja kohtauksen asetukset otettu käyttöön. Tapahtuma-ajat säilyvät sekunteina; valmistele ääni uudelleen ennen toistoa tai vientiä.".into();
+        let hint = self.audio_hint();
+        self.set_status(
+            format!("Projektin ja kohtauksen asetukset otettu käyttöön. Tapahtuma-ajat säilyvät sekunteina.{hint}"),
+            status::Severity::Success,
+        );
     }
     fn settings_ui(&mut self, ui: &mut egui::Ui) {
         let Some(script) = &self.script else {
@@ -1022,7 +1049,7 @@ impl Studio {
                     "Uusi tapahtumaluonnos: muokkaa ajoitusta ja asetuksia, sitten paina Käytä."
                         .into();
             }
-            Err(error) => self.status = format!("Toiminto epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Toiminto epäonnistui: {error}")),
         }
     }
     fn request_event_delete(&mut self) {
@@ -1068,9 +1095,15 @@ impl Studio {
                     self.scene_alignment.clear();
                 }
                 self.validate();
-                self.status = "Tapahtuma poistettu. Kumoa palauttaa edellisen käsikirjoituksen. Valmistele kohtauksen ääni uudelleen.".into();
+                let hint = self.audio_hint();
+                self.set_status(
+                    format!(
+                        "Tapahtuma poistettu. Kumoa palauttaa edellisen käsikirjoituksen.{hint}"
+                    ),
+                    status::Severity::Success,
+                );
             }
-            Err(error) => self.status = format!("Tapahtuman poisto: {error}"),
+            Err(error) => self.set_error(format!("Tapahtuman poisto: {error}")),
         }
     }
     /// Turn a palette block dropped on `actor`'s track at `time` into one
@@ -1161,8 +1194,291 @@ impl Studio {
                     block.label()
                 );
             }
-            Err(error) => self.status = format!("Palikkaa ei voitu lisätä: {error}"),
+            Err(error) => self.set_error(format!("Palikkaa ei voitu lisätä: {error}")),
         }
+    }
+    /// Show `text` in the status bar with an explicit severity.
+    fn set_status(&mut self, text: impl Into<String>, severity: status::Severity) {
+        self.status = text.into();
+        self.status_tracker.set(&self.status, severity);
+    }
+    /// Show a failure; the status bar paints it red.
+    fn set_error(&mut self, text: impl Into<String>) {
+        self.set_status(text, status::Severity::Error);
+    }
+    /// Replace a message the document has moved past (once per frame).
+    fn refresh_status(&mut self) {
+        let script = self.script.as_ref();
+        let scene = self.scene_index;
+        if let Some(summary) =
+            self.status_tracker
+                .refresh(&self.status, self.document_revision, || {
+                    format!("Projekti muuttui. {}", status::scene_summary(script, scene))
+                })
+        {
+            self.status = summary;
+        }
+    }
+    /// " Valmistele … uudelleen …" only when the current scene has dialogue.
+    fn audio_hint(&self) -> &'static str {
+        status::audio_hint(self.script.as_ref(), self.scene_index)
+    }
+    /// Events selected on the timeline of the current scene, the inspector's
+    /// event included. An obsolete multi-selection counts as just that event.
+    fn selected_events(&self) -> std::collections::BTreeSet<usize> {
+        if self.timeline_selection.is_current(
+            self.scene_index,
+            self.document_revision,
+            self.selected_event,
+        ) {
+            self.timeline_selection.items.clone()
+        } else {
+            self.selected_event.into_iter().collect()
+        }
+    }
+    /// Apply a click (plain, Cmd or Shift) on a timeline event. `order` is
+    /// the scene's event indices in time order.
+    fn click_timeline_event(
+        &mut self,
+        index: usize,
+        mode: timeline_view::ClickMode,
+        order: &[usize],
+    ) {
+        if !self.timeline_selection.is_current(
+            self.scene_index,
+            self.document_revision,
+            self.selected_event,
+        ) {
+            self.timeline_selection = timeline_view::Selection {
+                scene: self.scene_index,
+                revision: self.document_revision,
+                primary: self.selected_event,
+                items: self.selected_event.into_iter().collect(),
+            };
+        }
+        self.pending_group_delete = None;
+        self.timeline_selection.click(index, mode, order);
+        match self.timeline_selection.primary {
+            Some(primary) => self.select_timeline_event(primary),
+            None => {
+                self.selected_event = None;
+                self.event_draft = None;
+            }
+        }
+        let count = self.timeline_selection.len();
+        if count > 1 {
+            self.set_status(
+                format!("{count} tapahtumaa valittu. Vedä tai Alt+←/→ siirtää kaikkia, Delete poistaa ne. Cmd-napsautus lisää tai poistaa, Shift-napsautus valitsee välin."),
+                status::Severity::Info,
+            );
+        }
+    }
+    /// Select every event of the current scene (Cmd+A on the timeline).
+    fn select_all_timeline_events(&mut self, order: &[usize]) {
+        let Some(&first) = order.first() else {
+            return;
+        };
+        let keep = self.selected_event.filter(|index| order.contains(index));
+        self.click_timeline_event(
+            keep.unwrap_or(first),
+            timeline_view::ClickMode::Replace,
+            order,
+        );
+        self.timeline_selection.select_all(order);
+        self.set_status(
+            format!("Kaikki {} tapahtumaa valittu.", order.len()),
+            status::Severity::Info,
+        );
+    }
+    /// Collapse a multi-selection to the inspector's event.
+    fn collapse_timeline_selection(&mut self) -> bool {
+        if self.selected_events().len() < 2 {
+            return false;
+        }
+        self.timeline_selection.items = self.selected_event.into_iter().collect();
+        self.pending_group_delete = None;
+        self.set_status("Monivalinta poistettu.", status::Severity::Info);
+        true
+    }
+    /// Move every selected event by `delta` seconds as one validated edit and
+    /// one undo step. The group keeps its spacing and stays in the scene.
+    fn shift_selected_events(&mut self, delta: f64) {
+        if self.busy || self.diagnostics_busy || self.export_busy {
+            return;
+        }
+        let indices = self.selected_events();
+        let primary = self.selected_event;
+        let scene_index = self.scene_index;
+        let Some((replacements, speech)) = self.script.as_ref().and_then(|script| {
+            let scene = script.scenes.get(scene_index)?;
+            let result = timeline_view::group_shift(
+                &scene.events,
+                &indices,
+                delta,
+                scene.duration,
+                script.project.fps,
+            );
+            let speech = indices.iter().any(|index| {
+                matches!(
+                    scene.events.get(*index),
+                    Some(motion_script::Event::Speak { .. })
+                )
+            });
+            Some((result, speech))
+        }) else {
+            return;
+        };
+        let replacements = match replacements {
+            Ok(replacements) => replacements,
+            Err(error) => {
+                self.set_error(format!("Valittuja tapahtumia ei siirretty: {error}"));
+                return;
+            }
+        };
+        if replacements.is_empty() {
+            self.set_status(
+                "Valitut tapahtumat ovat jo kohtauksen reunassa; mitään ei siirretty.",
+                status::Severity::Warning,
+            );
+            return;
+        }
+        self.flush_text_edit();
+        let mut source = self.source.clone();
+        for (index, event) in &replacements {
+            match motion_script::apply_event(&source, scene_index, *index, event.clone()) {
+                Ok(next) => source = next,
+                Err(error) => {
+                    self.set_error(format!("Valittujen tapahtumien siirto hylättiin: {error}"));
+                    return;
+                }
+            }
+        }
+        if source.len() > MAX_SOURCE_BYTES {
+            self.set_error("Muutos ylittää käsikirjoituksen 256 KiB:n kokorajan.");
+            return;
+        }
+        let shift = replacements
+            .first()
+            .and_then(|(index, event)| {
+                let script = self.script.as_ref()?;
+                let before = script.scenes.get(scene_index)?.events.get(*index)?;
+                Some(event.actor_time().0 - before.actor_time().0)
+            })
+            .unwrap_or(0.0);
+        self.stop_playback();
+        self.inserting_event = false;
+        self.event_draft_source = None;
+        self.pending_event_delete = None;
+        self.pending_group_delete = None;
+        // One history entry for the whole group.
+        self.record_source_edit(&self.source.clone(), &source);
+        self.source = source;
+        self.document_changed();
+        if speech {
+            self.alignment.clear();
+            self.scene_alignment.clear();
+        }
+        self.validate();
+        self.scene_index = scene_index;
+        self.selected_event = primary;
+        if let (Some(script), Some(primary)) = (&self.script, primary) {
+            self.event_draft = event_editor::Draft::new(script, scene_index, primary);
+        }
+        self.timeline_selection = timeline_view::Selection {
+            scene: scene_index,
+            revision: self.document_revision,
+            primary,
+            items: indices,
+        };
+        let hint = self.audio_hint();
+        self.set_status(
+            format!(
+                "{} tapahtumaa siirretty {shift:+.3} s. Kumoa palauttaa ne kaikki yhdellä kertaa.{hint}",
+                replacements.len()
+            ),
+            status::Severity::Success,
+        );
+    }
+    /// Ask to delete every selected event; the timeline shows the confirmation.
+    fn request_group_delete(&mut self) {
+        if self.busy || self.diagnostics_busy || self.export_busy {
+            return;
+        }
+        let indices = self.selected_events();
+        if indices.len() < 2 {
+            return;
+        }
+        self.set_status(
+            format!(
+                "Vahvista {} tapahtuman poisto aikajanan Poista valitut -painikkeella.",
+                indices.len()
+            ),
+            status::Severity::Warning,
+        );
+        self.pending_group_delete = Some((self.scene_index, indices, self.source.clone()));
+    }
+    /// Delete the confirmed selection as one validated edit and one undo step.
+    fn confirm_group_delete(&mut self) {
+        if self.busy || self.diagnostics_busy || self.export_busy {
+            return;
+        }
+        let Some((scene, indices, original)) = self.pending_group_delete.take() else {
+            return;
+        };
+        if self.scene_index != scene || self.source != original || self.selected_events() != indices
+        {
+            self.set_status(
+                "Valinta tai käsikirjoitus vaihtui; poisto peruttiin.",
+                status::Severity::Warning,
+            );
+            return;
+        }
+        self.flush_text_edit();
+        let speech = self
+            .script
+            .as_ref()
+            .and_then(|script| script.scenes.get(scene))
+            .is_some_and(|current| {
+                indices.iter().any(|index| {
+                    matches!(
+                        current.events.get(*index),
+                        Some(motion_script::Event::Speak { .. })
+                    )
+                })
+            });
+        let mut source = self.source.clone();
+        for index in timeline_view::removal_order(&indices) {
+            match motion_script::remove_event(&source, scene, index) {
+                Ok(next) => source = next,
+                Err(error) => {
+                    self.set_error(format!("Valittujen tapahtumien poisto hylättiin: {error}"));
+                    return;
+                }
+            }
+        }
+        if source.len() > MAX_SOURCE_BYTES {
+            self.set_error("Muokattu käsikirjoitus ylittää 256 KiB:n kokorajan.");
+            return;
+        }
+        self.stop_playback();
+        self.pending_event_delete = None;
+        self.record_source_edit(&self.source.clone(), &source);
+        self.source = source;
+        self.document_changed();
+        if speech {
+            self.alignment.clear();
+            self.scene_alignment.clear();
+        }
+        self.validate();
+        self.timeline_selection = timeline_view::Selection::default();
+        let hint = self.audio_hint();
+        self.set_status(
+            format!(
+                "{} tapahtumaa poistettu. Kumoa palauttaa ne kaikki yhdellä kertaa.{hint}",
+                indices.len()
+            ),
+            status::Severity::Success,
+        );
     }
     fn cancel_timeline_drag(&mut self) {
         self.timeline_drag = None;
@@ -1178,12 +1494,18 @@ impl Studio {
         {
             return;
         }
-        let Some(script) = &self.script else {
-            return;
-        };
         if self.scene_index != drag.scene_index {
             return;
         }
+        // Moving one of several selected events moves them all.
+        let group = self.selected_events();
+        if !drag.resize && group.len() > 1 && group.contains(&drag.event_index) {
+            self.shift_selected_events(drag.shift());
+            return;
+        }
+        let Some(script) = &self.script else {
+            return;
+        };
         let Some(event) = script
             .scenes
             .get(drag.scene_index)
@@ -1205,7 +1527,7 @@ impl Studio {
         });
         self.apply_event_draft();
         if let Some(error) = &self.event_edit_error {
-            self.status = format!("Aikajanan muokkaus hylättiin: {error}");
+            self.set_error(format!("Aikajanan muokkaus hylättiin: {error}"));
         }
     }
     fn flush_text_edit(&mut self) {
@@ -1321,14 +1643,28 @@ impl Studio {
                     if let Err(error) = document.validate() {
                         self.script = None;
                         self.jobs.clear();
-                        self.status = format!(
+                        self.set_error(format!(
                             "Historiasta palautettu käsikirjoitus on keskeneräinen: {error}"
-                        );
+                        ));
                     }
                 }
+                if self.script.is_some() {
+                    // Say what happened and where we are now, not the check summary.
+                    let action = if redo { "Tehty uudelleen." } else { "Kumottu." };
+                    let summary = status::scene_summary(self.script.as_ref(), self.scene_index);
+                    let hint = self.audio_hint();
+                    self.set_status(format!("{action} {summary}{hint}"), status::Severity::Info);
+                }
             }
-            Ok(None) => {}
-            Err(error) => self.status = format!("Historiaa ei muutettu: {error}"),
+            Ok(None) => self.set_status(
+                if redo {
+                    "Ei uudelleen tehtävää muutosta."
+                } else {
+                    "Ei kumottavaa muutosta."
+                },
+                status::Severity::Info,
+            ),
+            Err(error) => self.set_error(format!("Historiaa ei muutettu: {error}")),
         }
     }
     fn apply_event_draft(&mut self) {
@@ -1381,7 +1717,10 @@ impl Studio {
                         .and_then(|s| s.events.get(event))
                         .map(|e| e.actor_time().1.to_owned());
                     self.event_draft = event_editor::Draft::new(script, scene, event);
-                    self.status = "Tapahtuma otettu käyttöön. Valmistele kohtauksen ääni uudelleen ennen toistoa tai vientiä.".into();
+                    let hint = status::audio_hint(Some(script), scene);
+                    self.status = format!("Tapahtuma otettu käyttöön.{hint}");
+                    self.status_tracker
+                        .set(&self.status, status::Severity::Success);
                 }
                 self.event_edit_error = None;
             }
@@ -1455,7 +1794,7 @@ impl Studio {
                     self.status = "Valmistellaan synteettistä ääniesimerkkiä. Äänet ovat testiääniä ja suun ajoitus havainnollinen. Kuuntele painamalla Toista ääni.".into();
                 }
             }
-            Err(error) => self.status = format!("Ääniesimerkki: {error}"),
+            Err(error) => self.set_error(format!("Ääniesimerkki: {error}")),
         }
     }
     /// Document/configuration mutation boundary; idle UI frames never serialize inputs.
@@ -1628,7 +1967,7 @@ impl Studio {
                     true
                 }
                 Err(error) => {
-                    self.status = format!("Projektin avaaminen: {error}");
+                    self.set_error(format!("Projektin avaaminen: {error}"));
                     false
                 }
             };
@@ -1689,7 +2028,7 @@ impl Studio {
                 true
             }
             Err(e) => {
-                self.status = e;
+                self.set_error(e);
                 false
             }
         }
@@ -1700,7 +2039,7 @@ impl Studio {
             return false;
         }
         if let Some(reason) = self.save_target_problem() {
-            self.status = reason.into();
+            self.set_error(reason);
             return false;
         }
         if Path::new(&self.script_path)
@@ -1762,7 +2101,7 @@ impl Studio {
                     true
                 }
                 Err(error) => {
-                    self.status = format!("Projektin tallentaminen: {error}");
+                    self.set_error(format!("Projektin tallentaminen: {error}"));
                     false
                 }
             };
@@ -1831,17 +2170,19 @@ impl Studio {
                 self.jobs = jobs;
                 self.selected = self.selected.min(self.jobs.len().saturating_sub(1));
                 self.preview = None;
-                self.status = format!(
-                    "Tarkistus valmis: {} repliikkiä. Puheääni, nopeus ja kieli määräytyvät käsikirjoituksesta.",
-                    self.jobs.len()
-                );
+                let summary = self
+                    .script
+                    .as_ref()
+                    .map(|script| status::check_summary(script, self.jobs.len()))
+                    .unwrap_or_default();
+                self.set_status(summary, status::Severity::Success);
             }
             Err(e) => {
                 self.invalidate_scene();
                 self.jobs.clear();
                 self.preview = None;
                 self.source_error = script_editor::syntax_error(&self.source);
-                self.status = format!("Käsikirjoituksen tarkistus epäonnistui: {e}");
+                self.set_error(format!("Käsikirjoituksen tarkistus epäonnistui: {e}"));
             }
         }
     }
@@ -1866,7 +2207,7 @@ impl Studio {
             }
             Err(e) => {
                 self.source_error = script_editor::syntax_error(&self.source);
-                self.status = format!("Muotoilu epäonnistui, teksti ei muuttunut: {e}");
+                self.set_error(format!("Muotoilu epäonnistui, teksti ei muuttunut: {e}"));
             }
         }
     }
@@ -2042,7 +2383,7 @@ impl Studio {
                         self.stop_playback();
                         self.busy = true;
                     }
-                    Err(e) => self.status = e,
+                    Err(e) => self.set_error(e),
                 }
             }
         }
@@ -2096,7 +2437,7 @@ impl Studio {
             return;
         };
         if let Err(error) = self.commit_reviewed_timing(ready.json, ready.scene_json) {
-            self.status = format!("Ajoitusta ei muutettu: {error}");
+            self.set_error(format!("Ajoitusta ei muutettu: {error}"));
             return;
         }
         self.stop_playback();
@@ -2208,7 +2549,7 @@ impl Studio {
                             .into();
                 }
             }
-            Err(error) => self.status = format!("Kohtauksen luominen epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Kohtauksen luominen epäonnistui: {error}")),
         }
     }
     fn create_new_episode(&mut self) {
@@ -2240,7 +2581,7 @@ impl Studio {
                 self.confirm_new_episode = false;
                 self.status = "Uusi jakso valmis. Tallenna se uutena tiedostona. Kumoa palauttaa edellisen projektin sisällön.".into();
             }
-            Err(error) => self.status = format!("Jakson luominen epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Jakson luominen epäonnistui: {error}")),
         }
     }
     fn load_stick_studio(&mut self) {
@@ -2250,7 +2591,7 @@ impl Studio {
         let mut document = match stick_studio::load() {
             Ok(document) => document,
             Err(error) => {
-                self.status = format!("Tikku-ukkostudion avaaminen epäonnistui: {error}");
+                self.set_error(format!("Tikku-ukkostudion avaaminen epäonnistui: {error}"));
                 return;
             }
         };
@@ -2411,9 +2752,9 @@ impl Studio {
                 self.busy = true;
                 self.status = "Tuotetaan hahmojen puhe ja ajoitetaan tarina sen mukaan…".into();
             }
-            Err(error) => {
-                self.status = format!("Puheen valmistelun käynnistys epäonnistui: {error}")
-            }
+            Err(error) => self.set_error(format!(
+                "Puheen valmistelun käynnistys epäonnistui: {error}"
+            )),
         }
     }
     fn story_ui(&mut self, ui: &mut egui::Ui) {
@@ -2427,7 +2768,7 @@ impl Studio {
                             ui.ctx().copy_text(guide);
                             self.status = "Ohje kopioitu leikepöydälle. Liitä se tekoälylle ja kirjoita perään tarinan idea, esimerkiksi: Sisu ja Noutaja riitelevät bussipysäkillä.".into();
                         }
-                        Err(error) => self.status = format!("Ohjeen luominen epäonnistui: {error}"),
+                        Err(error) => self.set_error(format!("Ohjeen luominen epäonnistui: {error}")),
                     }
                 }
                 ui.label("2. Liitä tekoälyn vastaus tähän (koko vastaus käy, koodilohko poimitaan).");
@@ -2484,8 +2825,45 @@ impl Studio {
     }
     fn character_builder_ui(&mut self, ctx: &egui::Context) {
         let editable = self.editing_idle() && self.script.is_some();
-        if let Some((id, recipe)) = self.character_builder.ui(ctx, editable) {
-            self.add_built_character(&id, &recipe);
+        let selected = self.selected_actor.as_deref().and_then(|id| {
+            let character = self.script.as_ref()?.characters.get(id)?;
+            Some((id.to_string(), character.rig.is_none()))
+        });
+        let selected = selected.as_ref().map(|(id, basic)| (id.as_str(), *basic));
+        match self.character_builder.ui(ctx, editable, selected) {
+            Some(character_builder_panel::Action::Add(id, recipe)) => {
+                self.add_built_character(&id, &recipe)
+            }
+            Some(character_builder_panel::Action::Dress(id, recipe)) => {
+                self.dress_built_character(&id, &recipe)
+            }
+            None => {}
+        }
+    }
+    fn dress_built_character(
+        &mut self,
+        id: &str,
+        recipe: &motion_library::character_builder::Recipe,
+    ) {
+        match character_builder_panel::dress_in_source(&self.source, id, recipe) {
+            Ok(source) => {
+                self.apply_structure(Ok(source));
+                let dressed = self
+                    .script
+                    .as_ref()
+                    .and_then(|s| s.characters.get(id))
+                    .is_some_and(|c| c.rig.is_some());
+                let message = if dressed {
+                    self.character_builder.remember(id, *recipe);
+                    format!("{id} sai rakennetun ulkoasun. Kumoa palauttaa entisen.")
+                } else {
+                    format!("Ulkoasun vaihto epäonnistui: {}", self.status)
+                };
+                self.character_builder.feedback = Some((dressed, message));
+            }
+            Err(error) => {
+                self.character_builder.feedback = Some((false, error));
+            }
         }
     }
     fn add_built_character(
@@ -2503,6 +2881,7 @@ impl Studio {
                     .map(|_| id.to_string());
                 let added = self.selected_actor.is_some();
                 let message = if added {
+                    self.character_builder.remember(id, *recipe);
                     format!("{id} lisättiin kohtaukseen. Kumoa poistaa hahmon.")
                 } else {
                     format!("Hahmon lisääminen epäonnistui: {}", self.status)
@@ -2732,7 +3111,7 @@ impl Studio {
                     self.status = success.into();
                 }
             }
-            Err(error) => self.status = format!("Muutos epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Muutos epäonnistui: {error}")),
         }
     }
     fn apply_hand_prop(&mut self, remove: bool) {
@@ -3302,6 +3681,8 @@ impl Studio {
                     // Unrenderable captions are reported, never silently dropped.
                     if e.contains("caption") {
                         self.status = format!("Esikatselu: {e}");
+                        self.status_tracker
+                            .set(&self.status, status::Severity::Error);
                     }
                     canvas.error = Some(e);
                 }
@@ -3644,7 +4025,7 @@ impl Studio {
                 self.busy = true;
                 self.status = "Valmistellaan oikea puhe ja mitataan repliikkien kestot…".into();
             }
-            Err(error) => self.status = format!("Puheohjauksen käynnistys epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Puheohjauksen käynnistys epäonnistui: {error}")),
         }
     }
     fn poll_direction(&mut self) {
@@ -3700,7 +4081,7 @@ impl Studio {
                             self.status =
                                 format!("{} Puheen valmistelu {elapsed:.1} s.", self.status);
                         }
-                        Err(error) => self.status = format!("Tarinan puhe: {error}"),
+                        Err(error) => self.set_error(format!("Tarinan puhe: {error}")),
                     }
                 }
                 direction_worker::Update::Finished { generation, result } => {
@@ -3765,7 +4146,7 @@ impl Studio {
                             self.status =
                                 "Ohjaustulos oli vanhasta lähteestä; tulos hylättiin.".into()
                         }
-                        Err(error) => self.status = format!("Puheohjaus: {error}"),
+                        Err(error) => self.set_error(format!("Puheohjaus: {error}")),
                     }
                 }
             }
@@ -3831,7 +4212,9 @@ impl Studio {
                 self.busy = true;
                 self.status = "Valmistellaan kohtauksen ääntä taustalla…".into();
             }
-            Err(error) => self.status = format!("Kohtauksen äänen valmistelu epäonnistui: {error}"),
+            Err(error) => {
+                self.set_error(format!("Kohtauksen äänen valmistelu epäonnistui: {error}"))
+            }
         }
     }
     fn generate(&mut self) {
@@ -3869,7 +4252,7 @@ impl Studio {
                 self.status =
                     "Valmistelu jonossa. Käsikirjoitukseen asetettu WAV-äänite ohittaa puhesynteesin.".into();
             }
-            Err(e) => self.status = format!("Repliikin valmistelu epäonnistui: {e}"),
+            Err(e) => self.set_error(format!("Repliikin valmistelu epäonnistui: {e}")),
         }
     }
     fn kokoro_diagnostic_presets(&self) -> std::collections::BTreeSet<String> {
@@ -3936,7 +4319,7 @@ impl Studio {
                         self.status = "Resurssiluettelo päivitetty; tallenna .kilsat säilyttääksesi muutokset. Viitteen poistaminen ei poista tiedostoa levyltä.".into();
                     }
                     Ok(_) => self.status = "Projekti vaihtui resurssityön aikana; luettelon muutos hylättiin. Tuodut tiedostot säilyvät levyllä.".into(),
-                    Err(error) => self.status = format!("Resurssityö: {error}"),
+                    Err(error) => self.set_error(format!("Resurssityö: {error}")),
                 }
             }
         }
@@ -4027,7 +4410,7 @@ impl Studio {
                             });
                             self.playhead = 0.0;
                         }
-                        Err(error) => self.status = format!("Kohtauksen ääni: {error}"),
+                        Err(error) => self.set_error(format!("Kohtauksen ääni: {error}")),
                     }
                 }
             }
@@ -4161,7 +4544,7 @@ impl Studio {
                     );
                     self.preview = Some(preview);
                 }
-                Err(e) => self.status = format!("Äänen ja ajoituksen esikatselu: {e}"),
+                Err(e) => self.set_error(format!("Äänen ja ajoituksen esikatselu: {e}")),
             }
         }
     }
@@ -4731,6 +5114,7 @@ impl Studio {
                     });
                 });
             });
+        self.refresh_status();
         egui::TopBottomPanel::bottom("studio_status")
             .exact_height(27.0)
             .show(ctx, |ui| {
@@ -4741,7 +5125,9 @@ impl Studio {
                     ui.painter().circle_filled(
                         dot.center(),
                         4.0,
-                        if self.script.is_some() {
+                        if let Some(color) = self.status_tracker.severity(&self.status).color() {
+                            color
+                        } else if self.script.is_some() {
                             ACCENT
                         } else {
                             egui::Color32::from_rgb(238, 185, 107)
@@ -4752,8 +5138,17 @@ impl Studio {
                     let reserve = if busy { 260.0 } else { 0.0 };
                     let text_width = (ui.available_width() - reserve).max(40.0);
                     ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
-                        ui.add(egui::Label::new(&self.status).truncate())
-                            .on_hover_text(&self.status);
+                        let severity = self.status_tracker.severity(&self.status);
+                        let mut text = egui::RichText::new(&self.status);
+                        if let Some(color) = severity.color() {
+                            text = text.color(color);
+                        }
+                        // Colour is not the only cue: the hover text and the
+                        // screen-reader name start with the severity.
+                        let spoken = format!("{}: {}", severity.label(), self.status);
+                        ui.add(egui::Label::new(text).truncate())
+                            .named(spoken.clone())
+                            .on_hover_text(spoken);
                     });
                     if busy {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -4861,7 +5256,7 @@ impl Studio {
         let mut document = self.project_document.clone().unwrap();
         document.source = self.source.clone();
         if let Err(error) = document.validate() {
-            self.status = format!("Resurssityö epäonnistui: {error}");
+            self.set_error(format!("Resurssityö epäonnistui: {error}"));
             return;
         }
         let task = asset_worker::Task {
@@ -4876,7 +5271,7 @@ impl Studio {
                 self.busy = true;
                 self.status = "Päivitetään paikallisia resursseja taustalla…".into();
             }
-            Err(error) => self.status = format!("Resurssityö epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Resurssityö epäonnistui: {error}")),
         }
     }
     fn assets_ui(&mut self, ui: &mut egui::Ui) {
@@ -4914,7 +5309,7 @@ impl Studio {
                     self.status = "Kohtaus luotu. Esikatsele liikettä, valitse puheääni ja valmistele ääni ennen vientiä. Tallenna työ .kilsat-tiedostona.".into();
                 }
             }
-            Err(error) => self.status = format!("Kohtauksen luominen epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Kohtauksen luominen epäonnistui: {error}")),
         }
     }
 
@@ -4935,7 +5330,7 @@ impl Studio {
                         plan.diagnostics.join(" "));
                 }
             }
-            Err(error) => self.status = format!("Automaattiohjaus: {error}"),
+            Err(error) => self.set_error(format!("Automaattiohjaus: {error}")),
         }
     }
 
@@ -6453,7 +6848,7 @@ impl Studio {
             let mut document = document.clone();
             document.source = self.source.clone();
             if let Err(error) = document.validate() {
-                self.status = format!("Videon vienti epäonnistui: {error}");
+                self.set_error(format!("Videon vienti epäonnistui: {error}"));
                 return;
             }
         }
@@ -6499,7 +6894,7 @@ impl Studio {
                     )
                 };
             }
-            Err(error) => self.status = format!("Videon vienti epäonnistui: {error}"),
+            Err(error) => self.set_error(format!("Videon vienti epäonnistui: {error}")),
         }
     }
 
@@ -6624,12 +7019,65 @@ impl Studio {
                 if let Some(index) =
                     timeline_edit::adjacent_event(order, self.selected_event, forward)
                 {
-                    self.select_timeline_event(index);
+                    let indices: Vec<usize> = order.iter().map(|(i, _)| *i).collect();
+                    self.click_timeline_event(index, timeline_view::ClickMode::Replace, &indices);
                     if let Some((_, at)) = order.iter().find(|(i, _)| *i == index) {
                         self.pause_scene();
                         self.seek_scene(*at);
+                        self.timeline_view.reveal(*at, duration);
                     }
                 }
+            }
+            TimelineKey::Extend { forward } => {
+                let Some(index) =
+                    timeline_edit::adjacent_event(order, self.selected_event, forward)
+                else {
+                    return;
+                };
+                let indices: Vec<usize> = order.iter().map(|(i, _)| *i).collect();
+                let mode = if self.selected_event.is_none() {
+                    timeline_view::ClickMode::Replace
+                } else {
+                    timeline_view::ClickMode::Toggle
+                };
+                // Grow the selection and make the new event the inspector's.
+                self.click_timeline_event(index, mode, &indices);
+                if !self.timeline_selection.contains(index) {
+                    self.click_timeline_event(index, timeline_view::ClickMode::Toggle, &indices);
+                }
+                self.timeline_view.reveal(
+                    order
+                        .iter()
+                        .find(|(i, _)| *i == index)
+                        .map_or(self.playhead, |(_, at)| *at),
+                    duration,
+                );
+            }
+            TimelineKey::SelectAll => {
+                let indices: Vec<usize> = order.iter().map(|(i, _)| *i).collect();
+                self.select_all_timeline_events(&indices);
+            }
+            TimelineKey::ClearSelection => {
+                self.collapse_timeline_selection();
+            }
+            TimelineKey::ZoomIn | TimelineKey::ZoomOut | TimelineKey::ZoomFit => {
+                match key {
+                    TimelineKey::ZoomIn => self.timeline_view.zoom_by(
+                        timeline_view::ZOOM_STEP,
+                        self.playhead,
+                        duration,
+                    ),
+                    TimelineKey::ZoomOut => self.timeline_view.zoom_by(
+                        1.0 / timeline_view::ZOOM_STEP,
+                        self.playhead,
+                        duration,
+                    ),
+                    _ => self.timeline_view.fit(),
+                }
+                self.timeline_view.reveal(self.playhead, duration);
+            }
+            TimelineKey::Nudge(frames) if editable && self.selected_events().len() > 1 => {
+                self.shift_selected_events(f64::from(frames) / f64::from(fps));
             }
             TimelineKey::Nudge(frames) if editable => {
                 let Some(index) = self.selected_event else {
@@ -6650,12 +7098,15 @@ impl Studio {
                 };
                 let offset = (f64::from(frames) / f64::from(fps) / duration) as f32;
                 if let Err(error) = drag.update(offset, 1.0, duration, fps) {
-                    self.status = format!("Aikajanan muokkaus: {error}");
+                    self.set_error(format!("Aikajanan muokkaus: {error}"));
                     return;
                 }
                 self.stop_playback();
                 self.timeline_drag_source = Some(self.source.clone());
                 self.finish_timeline_drag(drag);
+            }
+            TimelineKey::Delete if editable && self.selected_events().len() > 1 => {
+                self.request_group_delete();
             }
             TimelineKey::Delete if editable => {
                 if self.selected_event.is_some() {
@@ -6702,6 +7153,107 @@ impl Studio {
                 self.preview = None;
             }
         }
+    }
+
+    /// Zoom buttons and the multi-selection actions above the tracks.
+    fn timeline_tools_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(duration) = self
+            .script
+            .as_ref()
+            .and_then(|script| script.scenes.get(self.scene_index))
+            .map(|scene| scene.duration)
+        else {
+            return;
+        };
+        self.timeline_view.clamp(duration);
+        let selected = self.selected_events().len();
+        let editable = !self.busy && !self.diagnostics_busy && !self.export_busy;
+        ui.horizontal_wrapped(|ui| {
+            ui.small("Zoomaus");
+            let anchor = self.playhead;
+            if ui
+                .add_enabled(self.timeline_view.zoom > 1.0, egui::Button::new("Loitonna"))
+                .named("Loitonna aikajanaa")
+                .on_hover_text("Näytä pidempi aikaväli (Cmd+-, Cmd+vieritys tai nipistys)")
+                .clicked()
+            {
+                self.timeline_view
+                    .zoom_by(1.0 / timeline_view::ZOOM_STEP, anchor, duration);
+            }
+            ui.monospace(format!("×{:.1}", self.timeline_view.zoom));
+            if ui
+                .add_enabled(
+                    self.timeline_view.zoom < timeline_view::MAX_ZOOM,
+                    egui::Button::new("Lähennä"),
+                )
+                .named("Lähennä aikajanaa")
+                .on_hover_text(
+                    "Näytä tarkemmin toistopään ympäriltä (Cmd+=, Cmd+vieritys tai nipistys)",
+                )
+                .clicked()
+            {
+                self.timeline_view
+                    .zoom_by(timeline_view::ZOOM_STEP, anchor, duration);
+            }
+            if ui
+                .add_enabled(self.timeline_view.zoom > 1.0, egui::Button::new("Sovita"))
+                .named("Sovita koko kohtaus aikajanalle")
+                .on_hover_text("Näytä koko kohtaus (Cmd+0)")
+                .clicked()
+            {
+                self.timeline_view.fit();
+            }
+            if self.timeline_view.zoom > 1.0 {
+                let visible = self.timeline_view.visible(duration);
+                let mut start = self.timeline_view.start;
+                ui.add(
+                    egui::Slider::new(&mut start, 0.0..=(duration - visible).max(0.0))
+                        .show_value(false)
+                        .text(format!(
+                            "{:.2}–{:.2} s",
+                            self.timeline_view.start,
+                            self.timeline_view.start + visible
+                        )),
+                )
+                .named("Aikajanan näkyvä kohta");
+                if start != self.timeline_view.start {
+                    self.timeline_view.start = start;
+                    self.timeline_view.clamp(duration);
+                }
+            }
+            if selected > 1 {
+                ui.separator();
+                ui.label(format!("{selected} tapahtumaa valittu"));
+                if self.pending_group_delete.is_some() {
+                    if ui
+                        .add_enabled(editable, egui::Button::new("Vahvista poisto"))
+                        .named(format!("Vahvista {selected} tapahtuman poisto"))
+                        .clicked()
+                    {
+                        self.confirm_group_delete();
+                    }
+                    if ui.button("Peru").clicked() {
+                        self.pending_group_delete = None;
+                        self.set_status("Poisto peruttiin.", status::Severity::Info);
+                    }
+                } else {
+                    if ui
+                        .add_enabled(editable, egui::Button::new("Poista valitut"))
+                        .named(format!("Poista {selected} valittua tapahtumaa"))
+                        .clicked()
+                    {
+                        self.request_group_delete();
+                    }
+                    if ui
+                        .button("Poista valinta")
+                        .on_hover_text("Jätä vain tarkastimen tapahtuma valituksi (Esc)")
+                        .clicked()
+                    {
+                        self.collapse_timeline_selection();
+                    }
+                }
+            }
+        });
     }
 
     fn timeline_ui(&mut self, ui: &mut egui::Ui) {
@@ -6763,6 +7315,7 @@ impl Studio {
         if let Some(error) = &self.playback_error {
             ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
         }
+        self.timeline_tools_ui(ui);
         let Some(script) = &self.script else {
             ui.weak("Paina Tarkista, jotta hahmojen raidat näkyvät aikajanalla.");
             return;
@@ -6919,9 +7472,23 @@ impl Studio {
         let Some(scene) = script.scenes.get(self.scene_index) else {
             return;
         };
+        // Zoom and scroll are view state; the clamp keeps them inside this scene.
+        self.timeline_view.clamp(duration);
+        let mut view = self.timeline_view;
+        let selected_set = self.selected_events();
+        let time_order: Vec<usize> = {
+            let mut order: Vec<(usize, f64)> = events
+                .iter()
+                .map(|(index, _, _, at, ..)| (*index, *at))
+                .collect();
+            order.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
+            order.into_iter().map(|(index, _)| index).collect()
+        };
+        let modifiers = ui.input(|input| input.modifiers);
         // The time ruler stays above the character tracks while they scroll;
         // clicking or dragging it moves the playhead.
         const HEADER: f32 = 4.0;
+        const ROW: f32 = 18.0;
         {
             let label_width = 112.0;
             let width = ui.available_width().max(180.0);
@@ -6929,31 +7496,37 @@ impl Studio {
                 ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::click_and_drag());
             let response = response
                 .named("Aikaviivain: napsauta tai vedä siirtääksesi toistopäätä")
-                .on_hover_text("Napsauta tai vedä: siirrä toistopäätä");
+                .on_hover_text(
+                    "Napsauta tai vedä: siirrä toistopäätä. Cmd+vieritys tai nipistys lähentää.",
+                );
             let track_left = ruler.left() + label_width;
             let track_width = (ruler.width() - label_width - 10.0).max(1.0);
-            let x_at =
-                |time: f64| track_left + (time / duration).clamp(0.0, 1.0) as f32 * track_width;
+            let x_at = |time: f64| view.x_at(time, duration, track_left, track_width);
             let painter = ui.painter_at(ruler);
             painter.rect_filled(ruler, 2.0, egui::Color32::from_rgb(21, 25, 32));
-            for i in 0..=10 {
-                let time = duration * i as f64 / 10.0;
+            let tracks_painter = painter.with_clip_rect(egui::Rect::from_min_max(
+                egui::pos2(track_left - 30.0, ruler.top()),
+                egui::pos2(track_left + track_width + 10.0, ruler.bottom()),
+            ));
+            let ticks = view.ticks(duration, track_width);
+            let decimals = timeline_tick_decimals(&ticks);
+            for time in ticks {
                 let x = x_at(time);
-                let align = if i == 10 {
-                    egui::Align2::RIGHT_TOP
-                } else if i == 0 {
+                let align = if (x - track_left).abs() < 1.0 {
                     egui::Align2::LEFT_TOP
+                } else if (x - track_left - track_width).abs() < 1.0 {
+                    egui::Align2::RIGHT_TOP
                 } else {
                     egui::Align2::CENTER_TOP
                 };
-                painter.text(
+                tracks_painter.text(
                     egui::pos2(x, ruler.top() + 3.0),
                     align,
-                    format!("{time:.1}s"),
+                    format!("{time:.decimals$}s"),
                     egui::FontId::monospace(10.0),
                     egui::Color32::from_gray(150),
                 );
-                painter.line_segment(
+                tracks_painter.line_segment(
                     [
                         egui::pos2(x, ruler.bottom() - 4.0),
                         egui::pos2(x, ruler.bottom()),
@@ -6962,26 +7535,45 @@ impl Studio {
                 );
             }
             let cursor = x_at(self.playhead);
-            painter.add(egui::Shape::convex_polygon(
-                vec![
-                    egui::pos2(cursor - 5.0, ruler.bottom() - 8.0),
-                    egui::pos2(cursor + 5.0, ruler.bottom() - 8.0),
-                    egui::pos2(cursor, ruler.bottom()),
-                ],
-                ACCENT,
-                egui::Stroke::NONE,
-            ));
+            if cursor >= track_left - 1.0 && cursor <= track_left + track_width + 1.0 {
+                painter.add(egui::Shape::convex_polygon(
+                    vec![
+                        egui::pos2(cursor - 5.0, ruler.bottom() - 8.0),
+                        egui::pos2(cursor + 5.0, ruler.bottom() - 8.0),
+                        egui::pos2(cursor, ruler.bottom()),
+                    ],
+                    ACCENT,
+                    egui::Stroke::NONE,
+                ));
+            }
             if editable && (response.clicked() || response.dragged()) {
                 if let Some(position) = response.interact_pointer_pos() {
-                    seek = Some(timeline_seek(position.x, track_left, track_width, duration));
+                    seek = Some(timeline_seek(
+                        &view,
+                        position.x,
+                        track_left,
+                        track_width,
+                        duration,
+                    ));
                 }
+            }
+            if response.hovered() {
+                timeline_zoom_gesture(ui, &mut view, duration, track_left, track_width);
             }
         }
         egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
             let label_width = 112.0;
-            let track_height = 82.0;
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, HEADER + actor_ids.len() as f32 * track_height), egui::Sense::hover());
+            let track_left_estimate = ui.max_rect().left() + label_width;
+            let track_width = (width - label_width - 10.0).max(1.0);
+            // Stack overlapping bars of one kind into sub-rows so every name stays
+            // readable; the layout depends on the zoom, like the bars themselves.
+            let layout = timeline_layout(
+                &events,
+                actor_ids.len(),
+                |time| view.x_at(time, duration, track_left_estimate, track_width),
+            );
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, HEADER + layout.total_height), egui::Sense::hover());
             // A stable id keeps keyboard focus on the timeline across frames.
             let response = ui.interact(rect, egui::Id::new("scene_timeline"), egui::Sense::click_and_drag()).named(TIMELINE_NAME);
             if response.clicked() || response.drag_started() {
@@ -6996,57 +7588,80 @@ impl Studio {
                     tab: false,
                     escape: false,
                 }));
-                key = ui.input_mut(read_timeline_key);
+                if selected_set.len() > 1
+                    && self.timeline_drag.is_none()
+                    && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+                {
+                    key = Some(TimelineKey::ClearSelection);
+                } else {
+                    key = ui.input_mut(read_timeline_key);
+                }
             }
             let track_left = rect.left() + label_width;
-            let track_width = (rect.width() - label_width - 10.0).max(1.0);
-            let x_at = |time: f64| track_left + (time / duration).clamp(0.0, 1.0) as f32 * track_width;
+            let x_at = |time: f64| view.x_at(time, duration, track_left, track_width);
+            let track_top = |track: usize| rect.top() + HEADER + layout.track_tops.get(track).copied().unwrap_or(0.0);
+            let track_height = |track: usize| layout.track_heights.get(track).copied().unwrap_or(ROW);
+            let lanes_clip = egui::Rect::from_min_max(egui::pos2(track_left, rect.top()), egui::pos2(track_left + track_width, rect.bottom()));
+            let bars = painter.with_clip_rect(lanes_clip.intersect(painter.clip_rect()));
             painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(21, 25, 32));
-            for i in 0..=10 {
-                let time = duration * i as f64 / 10.0;
+            for time in view.ticks(duration, track_width) {
                 let x = x_at(time);
-                painter.line_segment([egui::pos2(x, rect.top() + HEADER), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(48)));
+                bars.line_segment([egui::pos2(x, rect.top() + HEADER), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(48)));
             }
             for (track, actor) in actor_ids.iter().enumerate() {
-                let y = rect.top() + HEADER + track as f32 * track_height;
+                let y = track_top(track);
                 painter.text(egui::pos2(rect.left()+10.0, y+8.0), egui::Align2::LEFT_TOP, actor, egui::FontId::proportional(13.0), if self.selected_actor.as_ref() == Some(actor) { ACCENT } else { egui::Color32::from_gray(210) });
-                painter.line_segment([egui::pos2(rect.left(),y+track_height), egui::pos2(rect.right(),y+track_height)], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(47)));
+                painter.line_segment([egui::pos2(rect.left(),y+track_height(track)), egui::pos2(rect.right(),y+track_height(track))], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(47)));
             }
+            let bar_y = |slot: usize, track: usize| track_top(track) + layout.rows[slot] as f32 * ROW + 3.0;
             let mut hit_boxes = Vec::new();
-            for (index, track, _, at, length, lane, label, color) in &events {
-                let y = rect.top()+HEADER+*track as f32*track_height+*lane as f32*18.0+3.0;
+            // Bars whose real end is on screen; a bar cut off by the zoomed view
+            // has no draggable end edge.
+            let mut end_visible = Vec::new();
+            for (slot, (index, track, _, at, length, _, label, color)) in events.iter().enumerate() {
+                let y = bar_y(slot, *track);
                 let start = x_at(*at);
-                let end = x_at(*at+*length).max(start+8.0).min(track_left+track_width);
+                let end = x_at(*at+*length).max(start+8.0);
                 let bar = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y), egui::pos2(end,y+15.0));
-                painter.rect_filled(bar, 3.0, color.gamma_multiply(if self.selected_event == Some(*index) { 1.0 } else { 0.65 }));
-                if self.selected_event == Some(*index) { painter.rect_stroke(bar, 3.0, egui::Stroke::new(1.0_f32, egui::Color32::WHITE), egui::StrokeKind::Inside); }
-                if bar.width() > 38.0 { painter.with_clip_rect(bar.shrink2(egui::vec2(4.0,0.0))).text(bar.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(10.0), egui::Color32::WHITE); }
-                hit_boxes.push((*index, bar));
+                // Bars outside the zoomed window are neither drawn nor hit.
+                let visible = bar.intersect(lanes_clip);
+                if visible.width() <= 0.0 {
+                    continue;
+                }
+                let selected = selected_set.contains(index);
+                bars.rect_filled(bar, 3.0, color.gamma_multiply(if selected { 1.0 } else { 0.65 }));
+                if selected { bars.rect_stroke(bar, 3.0, egui::Stroke::new(if selected_set.len() > 1 { 2.0_f32 } else { 1.0_f32 }, egui::Color32::WHITE), egui::StrokeKind::Inside); }
+                if visible.width() > 38.0 { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(10.0), egui::Color32::WHITE); }
+                if bar.right() <= lanes_clip.right() + 0.5 { end_visible.push(*index); }
+                hit_boxes.push((*index, visible));
             }
             let cursor = x_at(self.playhead);
-            painter.line_segment([egui::pos2(cursor,rect.top()), egui::pos2(cursor,rect.bottom())], egui::Stroke::new(2.0_f32, ACCENT));
+            bars.line_segment([egui::pos2(cursor,rect.top()), egui::pos2(cursor,rect.bottom())], egui::Stroke::new(2.0_f32, ACCENT));
             if response.has_focus() {
                 painter.rect_stroke(rect, 4.0, egui::Stroke::new(2.0_f32, ACCENT), egui::StrokeKind::Inside);
             }
+            let track_under = |y: f32| -> Option<usize> {
+                (0..actor_ids.len()).find(|track| y >= track_top(*track) && y < track_top(*track) + track_height(*track))
+            };
             // Palette drops: the pointer picks the character track and the time.
-            let drop_target = |position: egui::Pos2| -> Option<(String, f64, f32)> {
+            let drop_target = |position: egui::Pos2| -> Option<(String, f64, f32, f32)> {
                 if position.x < track_left || position.y < rect.top() + HEADER {
                     return None;
                 }
-                let track = ((position.y - rect.top() - HEADER) / track_height) as usize;
+                let track = track_under(position.y)?;
                 let actor = actor_ids.get(track)?;
-                let time = timeline_seek(position.x, track_left, track_width, duration);
-                Some((actor.clone(), time, rect.top() + HEADER + track as f32 * track_height))
+                let time = timeline_seek(&view, position.x, track_left, track_width, duration);
+                Some((actor.clone(), time, track_top(track), track_height(track)))
             };
             if let (Some(block), Some(position)) = (
                 response.dnd_hover_payload::<motion_blocks::Block>(),
                 ui.input(|input| input.pointer.latest_pos()),
             ) {
-                if let Some((actor, time, top)) = drop_target(position) {
-                    let row = egui::Rect::from_min_max(egui::pos2(track_left, top), egui::pos2(track_left + track_width, top + track_height));
+                if let Some((actor, time, top, height)) = drop_target(position) {
+                    let row = egui::Rect::from_min_max(egui::pos2(track_left, top), egui::pos2(track_left + track_width, top + height));
                     painter.rect_filled(row, 0.0, ACCENT.gamma_multiply(0.08));
                     let x = x_at(time);
-                    painter.line_segment([egui::pos2(x, top), egui::pos2(x, top + track_height)], egui::Stroke::new(2.0_f32, ACCENT));
+                    painter.line_segment([egui::pos2(x, top), egui::pos2(x, top + height)], egui::Stroke::new(2.0_f32, ACCENT));
                     painter.text(egui::pos2(x + 4.0, top + 2.0), egui::Align2::LEFT_TOP, format!("{} → {actor} · {time:.2} s", block.label()), egui::FontId::proportional(11.0), ACCENT);
                 }
             }
@@ -7055,16 +7670,18 @@ impl Studio {
                 ui.input(|input| input.pointer.latest_pos()),
             ) {
                 match drop_target(position) {
-                    Some((actor, time, _)) => drop = Some(((*block).clone(), actor, time)),
+                    Some((actor, time, _, _)) => drop = Some(((*block).clone(), actor, time)),
                     None => self.status = "Pudota palikka jonkin hahmon raidalle.".into(),
                 }
             }
             // The last few pixels of a bar resize it; the rest moves it.
             let edge_at = |position: egui::Pos2| {
-                hit_boxes.iter().rev().find(|(_, bar)| {
-                    (position.x - bar.right()).abs() <= 5.0 && position.y >= bar.top() && position.y <= bar.bottom() && bar.width() > 10.0
+                hit_boxes.iter().rev().find(|(index, bar)| {
+                    (position.x - bar.right()).abs() <= 5.0 && position.y >= bar.top() && position.y <= bar.bottom() && bar.width() > 10.0 && end_visible.contains(index)
                 }).map(|(index, _)| *index)
             };
+            // Pixels convert to seconds at the zoomed scale.
+            let drag_width = view.scaled_width(track_width);
             if !self.busy && !self.diagnostics_busy {
                 if response.drag_started_by(egui::PointerButton::Primary) {
                     if let Some(origin) = ui.input(|input| input.pointer.press_origin()) {
@@ -7075,13 +7692,16 @@ impl Studio {
                             self.timeline_drag = Some(drag);
                             self.timeline_drag_source = Some(self.source.clone());
                             self.timeline_seek_drag = false;
-                            selection = Some(index);
+                            selection = Some((index, timeline_view::ClickMode::Replace));
                             pause_drag = true;
                         } else if let Some(index) = timeline_event_at(origin, &hit_boxes) {
                             self.timeline_drag = timeline_edit::Drag::new(self.scene_index, index, &scene.events[index], origin.x);
                             self.timeline_drag_source = self.timeline_drag.as_ref().map(|_| self.source.clone());
                             self.timeline_seek_drag = false;
-                            selection = Some(index);
+                            // Dragging one of several selected events keeps the group.
+                            if !(selected_set.len() > 1 && selected_set.contains(&index)) {
+                                selection = Some((index, timeline_view::ClickMode::Replace));
+                            }
                             pause_drag = self.timeline_drag.is_some();
                         } else {
                             self.timeline_seek_drag = origin.x >= track_left;
@@ -7091,28 +7711,46 @@ impl Studio {
                 if response.dragged_by(egui::PointerButton::Primary) || response.drag_stopped_by(egui::PointerButton::Primary) {
                     if let Some(position) = ui.input(|input| input.pointer.latest_pos()) {
                         if let Some(drag) = &mut self.timeline_drag {
-                            if let Err(error) = drag.update(position.x, track_width, duration, script.project.fps) {
+                            if let Err(error) = drag.update(position.x, drag_width, duration, script.project.fps) {
                                 self.status = format!("Aikajanan muokkaus: {error}");
                                 self.timeline_drag = None;
                                 self.timeline_drag_source = None;
                             }
                         } else if self.timeline_seek_drag {
-                            seek = Some(timeline_seek(position.x, track_left, track_width, duration));
+                            seek = Some(timeline_seek(&view, position.x, track_left, track_width, duration));
                         }
                     }
                 }
                 if let Some(drag) = &self.timeline_drag {
-                    if let Some((_,track,_,_,length,lane,_,_)) = events.iter().find(|(index,..)|*index==drag.event_index) {
-                        let y=rect.top()+HEADER+*track as f32*track_height+*lane as f32*18.0+3.0;
-                        let length = if drag.resize { drag.proposed_duration } else { *length };
-                        let start=x_at(drag.proposed_at);
-                        let end=x_at(drag.proposed_at+length).max(start+8.0).min(track_left+track_width);
-                        let ghost=egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y),egui::pos2(end,y+15.0));
-                        painter.rect_filled(ghost,3.0,ACCENT.gamma_multiply(0.25));
-                        painter.rect_stroke(ghost,3.0,egui::Stroke::new(2.0_f32,ACCENT),egui::StrokeKind::Inside);
-                        let text = if drag.resize { format!("kesto {length:.3} s · käytä vapauttamalla hiiri") } else { format!("{:.3} s · käytä vapauttamalla hiiri",drag.proposed_at) };
-                        painter.text(egui::pos2(start,rect.top()+2.0),egui::Align2::LEFT_TOP,text,egui::FontId::monospace(11.0),ACCENT);
+                    let group = !drag.resize && selected_set.len() > 1 && selected_set.contains(&drag.event_index);
+                    // Ghosts of every event that moves: the group follows the dragged one.
+                    let moved: Vec<(usize, f64, f64)> = if group {
+                        timeline_view::group_shift(&scene.events, &selected_set, drag.shift(), duration, script.project.fps)
+                            .map(|moved| moved.iter().map(|(index, event)| (*index, event.actor_time().0, timeline_event_length(event))).collect())
+                            .unwrap_or_default()
+                    } else {
+                        vec![(drag.event_index, drag.proposed_at, if drag.resize { drag.proposed_duration } else { f64::NAN })]
+                    };
+                    for (index, at, length) in &moved {
+                        if let Some(slot) = events.iter().position(|(i, ..)| i == index) {
+                            let (_, track, _, _, old_length, ..) = &events[slot];
+                            let length = if length.is_nan() { *old_length } else { *length };
+                            let y = bar_y(slot, *track);
+                            let start = x_at(*at);
+                            let end = x_at(at + length).max(start + 8.0);
+                            let ghost = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y),egui::pos2(end,y+15.0));
+                            bars.rect_filled(ghost,3.0,ACCENT.gamma_multiply(0.25));
+                            bars.rect_stroke(ghost,3.0,egui::Stroke::new(2.0_f32,ACCENT),egui::StrokeKind::Inside);
+                        }
                     }
+                    let text = if drag.resize {
+                        format!("kesto {:.3} s · käytä vapauttamalla hiiri", drag.proposed_duration)
+                    } else if group {
+                        format!("{} tapahtumaa · {:+.3} s · käytä vapauttamalla hiiri", selected_set.len(), drag.shift())
+                    } else {
+                        format!("{:.3} s · käytä vapauttamalla hiiri", drag.proposed_at)
+                    };
+                    painter.text(egui::pos2(x_at(drag.proposed_at).max(track_left), rect.top()+2.0),egui::Align2::LEFT_TOP,text,egui::FontId::monospace(11.0),ACCENT);
                 }
                 if response.drag_stopped_by(egui::PointerButton::Primary) {
                     commit_drag = self.timeline_drag.take();
@@ -7120,15 +7758,22 @@ impl Studio {
                 }
                 if response.clicked_by(egui::PointerButton::Primary) {
                     if let Some(position) = response.interact_pointer_pos() {
+                        let mode = timeline_view::ClickMode::from_modifiers(modifiers);
                         if position.x >= track_left {
-                            seek = Some(timeline_seek(position.x, track_left, track_width, duration));
-                            selection = timeline_event_at(position, &hit_boxes);
-                        } else if position.y >= rect.top()+HEADER {
-                            let track = ((position.y-rect.top()-HEADER)/track_height) as usize;
+                            let hit = timeline_event_at(position, &hit_boxes);
+                            // Cmd/Shift-clicks change the selection without moving the playhead.
+                            if mode == timeline_view::ClickMode::Replace || hit.is_none() {
+                                seek = Some(timeline_seek(&view, position.x, track_left, track_width, duration));
+                            }
+                            selection = hit.map(|index| (index, mode));
+                        } else if let Some(track) = track_under(position.y) {
                             if let Some(actor) = actor_ids.get(track) { self.selected_actor = Some(actor.clone()); self.selected_event = None; }
                         }
                     }
                 }
+            }
+            if response.hovered() {
+                timeline_zoom_gesture(ui, &mut view, duration, track_left, track_width);
             }
             if let Some(position) = response.hover_pos() {
                 if self.timeline_drag.as_ref().is_some_and(|d| d.resize) || edge_at(position).is_some_and(|index| matches!(scene.events.get(index), Some(motion_script::Event::Move { .. } | motion_script::Event::Gesture { .. }))) {
@@ -7136,20 +7781,29 @@ impl Studio {
                 }
                 if let Some((index,_)) = hit_boxes.iter().rev().find(|(_,bar)|bar.contains(position)) {
                     if let Some((_,_,actor,at,length,_,label,_)) = events.iter().find(|(i,..)|i==index) {
-                        response.on_hover_text(format!("{actor} · {label}\n{at:.3} s{}\nMuokkaa napsauttamalla. Siirrä aikaa vetämällä, muuta kestoa oikeasta reunasta; Esc peruu.", if *length > 0.0 { format!(" · kesto {length:.3} s") } else { " · pistemerkki / kesto valmistelematta".into() }));
+                        response.on_hover_text(format!("{actor} · {label}\n{at:.3} s{}\nMuokkaa napsauttamalla. Cmd-napsautus lisää valintaan, Shift-napsautus valitsee välin. Siirrä aikaa vetämällä, muuta kestoa oikeasta reunasta; Esc peruu.", if *length > 0.0 { format!(" · kesto {length:.3} s") } else { " · pistemerkki / kesto valmistelematta".into() }));
                     }
                 }
             }
         });
-        if let Some(index) = selection {
-            self.select_timeline_event(index);
+        // Follow the playhead while playing so it never runs off a zoomed view.
+        if self.scene_playing() {
+            view.reveal(self.playhead, duration);
+        }
+        self.timeline_view = view;
+        if let Some((index, mode)) = selection {
+            self.click_timeline_event(index, mode, &time_order);
         }
         if let Some(key) = key {
-            let mut order: Vec<(usize, f64)> = events
+            let order: Vec<(usize, f64)> = time_order
                 .iter()
-                .map(|(index, _, _, at, ..)| (*index, *at))
+                .filter_map(|index| {
+                    events
+                        .iter()
+                        .find(|(i, ..)| i == index)
+                        .map(|(_, _, _, at, ..)| (*index, *at))
+                })
                 .collect();
-            order.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
             self.timeline_key(key, &order);
         }
         if pause_drag {
@@ -7169,7 +7823,7 @@ impl Studio {
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(111, 219, 178);
 
 /// Accessible name of the timeline; it also lists its keyboard commands.
-const TIMELINE_NAME: &str = "Aikajana. ←/→ siirtää toistopäätä ruudun (Shift: 10 ruutua), Home/End alkuun/loppuun, ↑/↓ valitsee edellisen/seuraavan tapahtuman, Alt+←/→ siirtää valittua tapahtumaa, Delete poistaa sen vahvistuksen jälkeen, välilyönti toistaa tai pysäyttää.";
+const TIMELINE_NAME: &str = "Aikajana. ←/→ siirtää toistopäätä ruudun (Shift: 10 ruutua), Home/End alkuun/loppuun, ↑/↓ valitsee edellisen/seuraavan tapahtuman, Shift+↑/↓ lisää sen valintaan, Cmd+A valitsee kaikki, Esc jättää vain yhden valituksi, Alt+←/→ siirtää valittuja tapahtumia, Delete poistaa ne vahvistuksen jälkeen, Cmd+= ja Cmd+- lähentävät ja loitontavat, Cmd+0 sovittaa koko kohtauksen, välilyönti toistaa tai pysäyttää.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum TimelineKey {
@@ -7180,10 +7834,20 @@ enum TimelineKey {
     Select {
         forward: bool,
     },
-    /// Move the selected event by frames.
+    /// Move the selected events by frames.
     Nudge(i32),
     Delete,
     TogglePlay,
+    /// Add the previous/next event to the selection.
+    Extend {
+        forward: bool,
+    },
+    SelectAll,
+    /// Keep only the inspector's event selected.
+    ClearSelection,
+    ZoomIn,
+    ZoomOut,
+    ZoomFit,
 }
 
 /// Consume at most one timeline command from the keyboard input.
@@ -7205,6 +7869,26 @@ fn read_timeline_key(input: &mut egui::InputState) -> Option<TimelineKey> {
         if take(modifiers, Key::ArrowRight) {
             return Some(TimelineKey::Step(frames));
         }
+    }
+    // Cmd+=/+/-/0 zoom the timeline instead of the whole window while it
+    // has focus; egui scales the window only for keys nobody consumed.
+    for (key, command) in [
+        (Key::Equals, TimelineKey::ZoomIn),
+        (Key::Plus, TimelineKey::ZoomIn),
+        (Key::Minus, TimelineKey::ZoomOut),
+        (Key::Num0, TimelineKey::ZoomFit),
+        (Key::A, TimelineKey::SelectAll),
+    ] {
+        if take(Modifiers::COMMAND, key) {
+            return Some(command);
+        }
+    }
+    // Shift+↑/↓ before plain ↑/↓: plain shortcuts also match with Shift held.
+    if take(Modifiers::SHIFT, Key::ArrowUp) {
+        return Some(TimelineKey::Extend { forward: false });
+    }
+    if take(Modifiers::SHIFT, Key::ArrowDown) {
+        return Some(TimelineKey::Extend { forward: true });
     }
     [
         (Key::Home, TimelineKey::Start),
@@ -7279,6 +7963,130 @@ fn quantized_seek(seconds: f64, duration: f64) -> f64 {
         return 0.0;
     }
     ((seconds.clamp(0.0, duration) * 24000.0).round() / 24000.0).min(duration)
+}
+/// Event layout on the timeline: every event's row inside its track, and the
+/// top and height of each track.
+struct TimelineLayout {
+    /// Row of each event (same order as the input), counted from the track top.
+    rows: Vec<usize>,
+    track_tops: Vec<f32>,
+    track_heights: Vec<f32>,
+    total_height: f32,
+}
+
+/// Lay out `events` (index, track, actor, start, length, kind lane, …): the
+/// four kind lanes keep their order, and bars of one kind that would overlap
+/// on screen stack into extra rows instead of covering each other's names.
+#[allow(clippy::type_complexity)]
+fn timeline_layout(
+    events: &[(usize, usize, String, f64, f64, usize, String, egui::Color32)],
+    tracks: usize,
+    x_at: impl Fn(f64) -> f32,
+) -> TimelineLayout {
+    const LANES: usize = 4;
+    const ROW: f32 = 18.0;
+    const MIN_TRACK: f32 = 82.0;
+    let mut sub_rows = vec![0; events.len()];
+    let mut lane_rows = vec![[1usize; LANES]; tracks];
+    for (track, lanes) in lane_rows.iter_mut().enumerate() {
+        for (lane, lane_count) in lanes.iter_mut().enumerate() {
+            let members: Vec<usize> = events
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| e.1 == track && e.5 == lane)
+                .map(|(slot, _)| slot)
+                .collect();
+            let spans: Vec<(f32, f32)> = members
+                .iter()
+                .map(|slot| {
+                    let (_, _, _, at, length, ..) = &events[*slot];
+                    let start = x_at(*at);
+                    (start, x_at(at + length).max(start + 8.0))
+                })
+                .collect();
+            let rows = timeline_view::stack_rows(&spans, 2.0);
+            for (slot, row) in members.iter().zip(&rows) {
+                sub_rows[*slot] = *row;
+            }
+            *lane_count = rows.iter().max().map_or(1, |max| max + 1);
+        }
+    }
+    let rows = events
+        .iter()
+        .zip(&sub_rows)
+        .map(|(event, row)| {
+            let lane = event.5.min(LANES - 1);
+            lane_rows
+                .get(event.1)
+                .map_or(0, |lanes| lanes[..lane].iter().sum::<usize>())
+                + row
+        })
+        .collect();
+    let mut track_tops = Vec::with_capacity(tracks);
+    let mut track_heights = Vec::with_capacity(tracks);
+    let mut top = 0.0;
+    for lanes in &lane_rows {
+        let height = (lanes.iter().sum::<usize>() as f32 * ROW + 10.0).max(MIN_TRACK);
+        track_tops.push(top);
+        track_heights.push(height);
+        top += height;
+    }
+    TimelineLayout {
+        rows,
+        track_tops,
+        track_heights,
+        total_height: top,
+    }
+}
+
+/// Decimals for ruler labels: enough to tell neighbouring ticks apart.
+fn timeline_tick_decimals(ticks: &[f64]) -> usize {
+    let step = ticks
+        .windows(2)
+        .map(|w| w[1] - w[0])
+        .fold(f64::INFINITY, f64::min);
+    if !step.is_finite() || step >= 0.1 - 1e-9 {
+        1
+    } else if step >= 0.01 - 1e-9 {
+        2
+    } else {
+        3
+    }
+}
+
+/// Length of a span event; 0 for point events.
+fn timeline_event_length(event: &motion_script::Event) -> f64 {
+    motion_scene::event_edit::length(event).unwrap_or(0.0)
+}
+
+/// Cmd+scroll or a trackpad pinch zooms around the pointer; horizontal
+/// scrolling (or Shift+scroll) pans a zoomed timeline.
+fn timeline_zoom_gesture(
+    ui: &egui::Ui,
+    view: &mut timeline_view::View,
+    duration: f64,
+    track_left: f32,
+    track_width: f32,
+) {
+    let (zoom, pan, pointer) = ui.input(|input| {
+        (
+            input.zoom_delta(),
+            input.smooth_scroll_delta.x,
+            input.pointer.hover_pos(),
+        )
+    });
+    if zoom != 1.0 && zoom.is_finite() && zoom > 0.0 {
+        let anchor = pointer.map_or(view.start + view.visible(duration) / 2.0, |p| {
+            view.time_at(p.x, duration, track_left, track_width)
+        });
+        view.zoom_by(f64::from(zoom), anchor, duration);
+    }
+    if pan != 0.0 && view.zoom > 1.0 && track_width > 0.0 {
+        view.pan(
+            -f64::from(pan) / f64::from(track_width) * view.visible(duration),
+            duration,
+        );
+    }
 }
 fn timeline_event_at(position: egui::Pos2, boxes: &[(usize, egui::Rect)]) -> Option<usize> {
     boxes
@@ -7363,14 +8171,19 @@ fn chip_label(ui: &egui::Ui, full: &str, max_width: f32) -> String {
     }
     "…".to_owned()
 }
-fn timeline_seek(pointer_x: f32, left: f32, width: f32, duration: f64) -> f64 {
+/// Playhead time under `pointer_x` in a (possibly zoomed) view, on the
+/// 24 kHz sample clock.
+fn timeline_seek(
+    view: &timeline_view::View,
+    pointer_x: f32,
+    left: f32,
+    width: f32,
+    duration: f64,
+) -> f64 {
     if !pointer_x.is_finite() || !left.is_finite() || !width.is_finite() || width <= 0.0 {
         return 0.0;
     }
-    quantized_seek(
-        ((pointer_x - left) / width).clamp(0.0, 1.0) as f64 * duration,
-        duration,
-    )
+    quantized_seek(view.time_at(pointer_x, duration, left, width), duration)
 }
 
 /// Finnish explanation shown when the strict policy blocks a step.
@@ -7399,7 +8212,7 @@ impl Studio {
             Ok(recorder) => self.drag_recorder = recorder,
             Err(error) => {
                 self.drag_recorder = Default::default();
-                self.status = format!("Tapahtumalokia ei ladattu: {error}");
+                self.set_error(format!("Tapahtumalokia ei ladattu: {error}"));
             }
         }
     }
@@ -8373,13 +9186,34 @@ mod scene_preview_tests {
     }
     #[test]
     fn timeline_seeking_clamps_and_uses_audio_sample_clock() {
-        assert_eq!(timeline_seek(-50.0, 100.0, 200.0, 8.0), 0.0);
-        assert_eq!(timeline_seek(500.0, 100.0, 200.0, 8.0), 8.0);
-        assert_eq!(timeline_seek(200.0, 100.0, 200.0, 8.0), 4.0);
-        let seek = timeline_seek(123.45, 100.0, 200.0, 8.0);
+        assert_eq!(
+            timeline_seek(&timeline_view::View::default(), -50.0, 100.0, 200.0, 8.0),
+            0.0
+        );
+        assert_eq!(
+            timeline_seek(&timeline_view::View::default(), 500.0, 100.0, 200.0, 8.0),
+            8.0
+        );
+        assert_eq!(
+            timeline_seek(&timeline_view::View::default(), 200.0, 100.0, 200.0, 8.0),
+            4.0
+        );
+        let seek = timeline_seek(&timeline_view::View::default(), 123.45, 100.0, 200.0, 8.0);
         assert!((seek * 24000.0 - (seek * 24000.0).round()).abs() < 1e-8);
-        assert_eq!(timeline_seek(f32::NAN, 0.0, 1.0, 8.0), 0.0);
-        assert_eq!(timeline_seek(1.0, 0.0, 0.0, 8.0), 0.0);
+        assert_eq!(
+            timeline_seek(&timeline_view::View::default(), f32::NAN, 0.0, 1.0, 8.0),
+            0.0
+        );
+        assert_eq!(
+            timeline_seek(&timeline_view::View::default(), 1.0, 0.0, 0.0, 8.0),
+            0.0
+        );
+        // Zoomed 4x from 2 s: the same pixel lands four times finer.
+        let zoomed = timeline_view::View {
+            zoom: 4.0,
+            start: 2.0,
+        };
+        assert_eq!(timeline_seek(&zoomed, 200.0, 100.0, 200.0, 8.0), 3.0);
         assert_eq!(quantized_seek(f64::NAN, 8.0), 0.0);
     }
     #[test]
@@ -12177,5 +13011,305 @@ mod layout_tests {
                 assert!(fonts.has_glyphs(&font, text), "{text}");
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod timeline_selection_and_status_tests {
+    use super::*;
+
+    /// Two overlapping gestures, an emotion and no dialogue.
+    const SOURCE: &str = "characters: {A: {asset: characters/a}}\nscenes:\n  - id: first\n    duration: 4\n    events:\n      - {type: gesture, at: 0.5, actor: A, value: wave, duration: 1.0}\n      - {type: gesture, at: 1.0, actor: A, value: shrug, duration: 1.0}\n      - {type: emotion, at: 2.0, actor: A, value: happy}\n";
+
+    fn studio() -> Studio {
+        let mut studio = Studio::default();
+        studio.source = SOURCE.into();
+        studio.validate();
+        assert!(studio.script.is_some(), "{}", studio.status);
+        studio
+    }
+
+    fn starts(studio: &Studio) -> Vec<f64> {
+        studio.script.as_ref().unwrap().scenes[0]
+            .events
+            .iter()
+            .map(|event| event.actor_time().0)
+            .collect()
+    }
+
+    const ORDER: [usize; 3] = [0, 1, 2];
+
+    #[test]
+    fn check_without_dialogue_does_not_report_zero_lines_or_audio_steps() {
+        let studio = studio();
+        assert!(!studio.status.contains("0 repliikkiä"), "{}", studio.status);
+        assert!(
+            studio.status.contains("ei repliikkejä"),
+            "{}",
+            studio.status
+        );
+        assert_eq!(
+            studio.status_tracker.severity(&studio.status),
+            status::Severity::Success
+        );
+    }
+
+    #[test]
+    fn cmd_click_group_moves_together_and_undoes_in_one_step() {
+        let mut studio = studio();
+        let original = studio.source.clone();
+        studio.click_timeline_event(0, timeline_view::ClickMode::Replace, &ORDER);
+        studio.click_timeline_event(2, timeline_view::ClickMode::Toggle, &ORDER);
+        assert_eq!(studio.selected_events(), [0, 2].into());
+        assert_eq!(studio.selected_event, Some(2));
+        studio.shift_selected_events(0.5);
+        assert_eq!(starts(&studio), vec![1.0, 1.0, 2.5]);
+        // The selection survives its own edit, so the group can move again.
+        assert_eq!(studio.selected_events(), [0, 2].into());
+        assert!(
+            studio.status.contains("2 tapahtumaa siirretty"),
+            "{}",
+            studio.status
+        );
+        assert!(!studio.status.contains("Valmistele"), "{}", studio.status);
+        let after_first = studio.source.clone();
+        studio.shift_selected_events(-1.0 / 24.0);
+        assert!((starts(&studio)[0] - (1.0 - 1.0 / 24.0)).abs() < 1e-9);
+        studio.undo_edit(false);
+        assert_eq!(studio.source, after_first);
+        studio.undo_edit(false);
+        assert_eq!(studio.source, original);
+        // The undo message describes the restored scene, not a check result.
+        assert!(studio.status.starts_with("Kumottu."), "{}", studio.status);
+        assert!(!studio.status.contains("Tarkistus"), "{}", studio.status);
+        // Undo moved the document on: the old multi-selection no longer applies.
+        assert!(studio.selected_events().len() <= 1);
+    }
+
+    #[test]
+    fn dragging_one_selected_event_moves_the_whole_group() {
+        let mut studio = studio();
+        studio.click_timeline_event(0, timeline_view::ClickMode::Replace, &ORDER);
+        studio.click_timeline_event(2, timeline_view::ClickMode::Range, &ORDER);
+        assert_eq!(studio.selected_events(), [0, 1, 2].into());
+        let event = studio.script.as_ref().unwrap().scenes[0].events[1].clone();
+        let mut drag = timeline_edit::Drag::new(0, 1, &event, 0.0).unwrap();
+        // 100 px of a 400 px track at zoom 2 is an eighth of 4 s.
+        let view = timeline_view::View {
+            zoom: 2.0,
+            start: 0.0,
+        };
+        drag.update(100.0, view.scaled_width(400.0), 4.0, 24)
+            .unwrap();
+        assert!((drag.shift() - 0.5).abs() < 1e-9);
+        studio.timeline_drag_source = Some(studio.source.clone());
+        studio.finish_timeline_drag(drag);
+        assert_eq!(starts(&studio), vec![1.0, 1.5, 2.5]);
+        studio.undo_edit(false);
+        assert_eq!(starts(&studio), vec![0.5, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn group_delete_needs_confirmation_and_is_one_undo_step() {
+        let mut studio = studio();
+        let original = studio.source.clone();
+        studio.click_timeline_event(0, timeline_view::ClickMode::Replace, &ORDER);
+        studio.click_timeline_event(1, timeline_view::ClickMode::Toggle, &ORDER);
+        studio.timeline_key(TimelineKey::Delete, &[(0, 0.5), (1, 1.0), (2, 2.0)]);
+        assert!(studio.pending_group_delete.is_some());
+        assert_eq!(
+            starts(&studio).len(),
+            3,
+            "nothing removed before confirming"
+        );
+        studio.confirm_group_delete();
+        assert_eq!(starts(&studio), vec![2.0]);
+        assert_eq!(
+            studio.status_tracker.severity(&studio.status),
+            status::Severity::Success
+        );
+        studio.undo_edit(false);
+        assert_eq!(studio.source, original);
+        // A confirmation for a selection that changed since is refused.
+        studio.click_timeline_event(0, timeline_view::ClickMode::Replace, &ORDER);
+        studio.click_timeline_event(1, timeline_view::ClickMode::Toggle, &ORDER);
+        studio.request_group_delete();
+        let pending = studio.pending_group_delete.clone();
+        studio.click_timeline_event(2, timeline_view::ClickMode::Toggle, &ORDER);
+        studio.pending_group_delete = pending;
+        studio.confirm_group_delete();
+        assert_eq!(starts(&studio).len(), 3);
+        assert_eq!(
+            studio.status_tracker.severity(&studio.status),
+            status::Severity::Warning
+        );
+    }
+
+    #[test]
+    fn keyboard_extends_selects_all_clears_and_zooms() {
+        let mut studio = studio();
+        let order = [(0, 0.5), (1, 1.0), (2, 2.0)];
+        studio.timeline_key(TimelineKey::Select { forward: true }, &order);
+        studio.timeline_key(TimelineKey::Extend { forward: true }, &order);
+        assert_eq!(studio.selected_events(), [0, 1].into());
+        studio.timeline_key(TimelineKey::Nudge(12), &order);
+        assert_eq!(starts(&studio), vec![1.0, 1.5, 2.0]);
+        studio.timeline_key(TimelineKey::SelectAll, &order);
+        assert_eq!(studio.selected_events().len(), 3);
+        studio.timeline_key(TimelineKey::ClearSelection, &order);
+        assert_eq!(studio.selected_events().len(), 1);
+        studio.timeline_key(TimelineKey::ZoomIn, &order);
+        assert_eq!(studio.timeline_view.zoom, timeline_view::ZOOM_STEP);
+        studio.timeline_key(TimelineKey::ZoomOut, &order);
+        assert_eq!(studio.timeline_view.zoom, 1.0);
+        studio.timeline_key(TimelineKey::ZoomIn, &order);
+        studio.timeline_key(TimelineKey::ZoomFit, &order);
+        assert_eq!(studio.timeline_view, timeline_view::View::default());
+    }
+
+    #[test]
+    fn timeline_shortcuts_are_read_before_their_plain_variants() {
+        let read = |modifiers: egui::Modifiers, key: egui::Key| {
+            let ctx = egui::Context::default();
+            let mut result = None;
+            let _ = ctx.run(
+                egui::RawInput {
+                    modifiers,
+                    events: vec![egui::Event::Key {
+                        key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    }],
+                    ..Default::default()
+                },
+                |ctx| result = ctx.input_mut(read_timeline_key),
+            );
+            result
+        };
+        assert_eq!(
+            read(egui::Modifiers::COMMAND, egui::Key::Equals),
+            Some(TimelineKey::ZoomIn)
+        );
+        assert_eq!(
+            read(egui::Modifiers::COMMAND, egui::Key::Minus),
+            Some(TimelineKey::ZoomOut)
+        );
+        assert_eq!(
+            read(egui::Modifiers::COMMAND, egui::Key::Num0),
+            Some(TimelineKey::ZoomFit)
+        );
+        assert_eq!(
+            read(egui::Modifiers::COMMAND, egui::Key::A),
+            Some(TimelineKey::SelectAll)
+        );
+        assert_eq!(
+            read(egui::Modifiers::SHIFT, egui::Key::ArrowDown),
+            Some(TimelineKey::Extend { forward: true })
+        );
+        assert_eq!(
+            read(egui::Modifiers::NONE, egui::Key::ArrowDown),
+            Some(TimelineKey::Select { forward: true })
+        );
+    }
+
+    type Row = (usize, usize, String, f64, f64, usize, String, egui::Color32);
+
+    fn gesture_row(index: usize, at: f64, length: f64) -> Row {
+        (index, 0, "A".into(), at, length, 2, String::new(), GESTURE)
+    }
+
+    #[test]
+    fn overlapping_gestures_get_their_own_rows() {
+        let view = timeline_view::View::default();
+        let x = |t: f64| view.x_at(t, 4.0, 0.0, 400.0);
+        let events = vec![
+            gesture_row(0, 0.5, 1.0),
+            gesture_row(1, 1.0, 1.0),
+            (2, 0, "A".into(), 2.0, 0.0, 1, String::new(), EMOTION),
+        ];
+        let layout = timeline_layout(&events, 1, x);
+        // Kind lanes 0 and 1 come first; the two gestures stack below them.
+        assert_eq!(layout.rows, vec![2, 3, 1]);
+        // One extra gesture row: the track grows by one row (18 px) from 82 px.
+        assert_eq!(layout.track_heights, vec![100.0]);
+        // Separate gestures share a row.
+        let separate = vec![gesture_row(0, 0.5, 1.0), gesture_row(3, 3.0, 0.5)];
+        assert_eq!(timeline_layout(&separate, 1, x).rows, vec![2, 2]);
+        // Many overlapping bars grow the track instead of hiding names.
+        let crowd: Vec<Row> = (0..6).map(|i| gesture_row(i, 1.0, 1.0)).collect();
+        let layout = timeline_layout(&crowd, 1, x);
+        assert_eq!(layout.rows, (2..8).collect::<Vec<_>>());
+        assert!(layout.track_heights[0] > 82.0);
+        assert_eq!(layout.total_height, layout.track_heights[0]);
+        assert_eq!(timeline_tick_decimals(&[0.0, 0.05, 0.1]), 2);
+        assert_eq!(timeline_tick_decimals(&[0.0, 1.0, 2.0]), 1);
+    }
+
+    #[test]
+    fn errors_are_red_and_stale_messages_are_replaced() {
+        let mut studio = studio();
+        studio.set_error("Tarinan puhe: malli ei vastaa");
+        assert_eq!(
+            studio.status_tracker.severity(&studio.status).color(),
+            status::Severity::Error.color()
+        );
+        // A frame passes, then the document changes without a new message.
+        studio.refresh_status();
+        studio.document_changed();
+        studio.refresh_status();
+        assert!(
+            studio.status.starts_with("Projekti muuttui."),
+            "{}",
+            studio.status
+        );
+        assert!(
+            studio.status.contains("ei repliikkejä"),
+            "{}",
+            studio.status
+        );
+        assert_eq!(
+            studio.status_tracker.severity(&studio.status),
+            status::Severity::Info
+        );
+    }
+
+    #[test]
+    fn zoom_labels_render_with_the_bundled_fonts() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        ctx.fonts(|fonts| {
+            let font = egui::FontId::monospace(12.0);
+            for text in ["×1.5", "0.50–1.00 s", "+0.500 s"] {
+                assert!(fonts.has_glyphs(&font, text), "{text}");
+            }
+        });
+    }
+
+    #[test]
+    fn timeline_renders_headless_with_zoom_and_a_group_selection() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = studio();
+        studio.click_timeline_event(0, timeline_view::ClickMode::Replace, &ORDER);
+        studio.click_timeline_event(1, timeline_view::ClickMode::Toggle, &ORDER);
+        studio.timeline_view.zoom_by(4.0, 1.0, 4.0);
+        for time in [0.0, 0.1] {
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1408.0, 744.0),
+                    )),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| studio.workspace_ui(ctx),
+            );
+        }
+        assert_eq!(studio.timeline_view.zoom, 4.0);
+        assert_eq!(studio.selected_events(), [0, 1].into());
     }
 }

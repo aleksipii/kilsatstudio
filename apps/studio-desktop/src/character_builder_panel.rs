@@ -1,5 +1,8 @@
-//! Character builder window: pick body, head, hair, clothes and colours, see the
-//! result and add it to the project as a new character.
+//! Character builder window: pick body, height, head, hair, eyes, clothes,
+//! accessories and colours, see the result and add it to the project as a new
+//! character, or give an existing character the built look. A basic
+//! (built-in figure) character dressed this way moves onto the same rig,
+//! joint editor, gestures and poses as every built character.
 //!
 //! The preview goes through the same scene evaluation and renderer as export,
 //! on one background thread at a time; nothing renders on the event loop.
@@ -7,11 +10,13 @@ use crate::a11y::Named;
 use eframe::egui;
 use motion_export::{ArtContext, ScenePreview};
 use motion_library::character_builder::{
-    build_character, Body, Hair, Head, Legs, Recipe, Rgb, Top,
+    build_character, Body, Eyes, FacialHair, Glasses, Hair, Hat, Head, HeadSize, Height, Legs,
+    Neckwear, Recipe, Rgb, Top,
 };
 use motion_lipsync::Viseme;
 use motion_script::{Event, Layer, Script};
 use motion_tts::CancellationToken;
+use std::collections::BTreeMap;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
@@ -139,6 +144,26 @@ pub fn add_to_source(
     place_apart(&added, id, scene_index)
 }
 
+/// Give the existing character `id` the built rig, keeping its voice, events,
+/// keys and placement. A basic character becomes a rig character; a rig
+/// character (built or not) gets the new look. Anything the rig system cannot
+/// take over (bone keys of the built-in figure, its clip strengths or live
+/// clips, joint keys on joints the built rig lacks) is reported, not dropped.
+pub fn dress_in_source(source: &str, id: &str, recipe: &Recipe) -> Result<String, String> {
+    let mut script = motion_script::parse(source).map_err(|e| e.to_string())?;
+    let character = script
+        .characters
+        .get_mut(id)
+        .ok_or_else(|| format!("Hahmoa {id} ei ole projektissa."))?;
+    character.rig = Some(build_character(id, recipe).map_err(|e| e.to_string())?);
+    let dressed =
+        motion_script::to_source_preserving(&script, source).map_err(|e| e.to_string())?;
+    motion_script::parse(&dressed).map_err(|e| {
+        format!("{id} ei voi vielä siirtyä rakennetuksi hahmoksi: {e}. Poista tai muuta ensin nämä kohdat.")
+    })?;
+    Ok(dressed)
+}
+
 /// Give a newly added character its own spot on stage: a resting offset at the
 /// start of the scene, chosen where it stands furthest from everyone else at
 /// the start, middle and end of the scene. Without it every new character
@@ -200,9 +225,20 @@ fn place_apart(source: &str, id: &str, scene_index: usize) -> Result<String, Str
     motion_script::apply_actor_track(source, scene_index, id, &[key]).map_err(|e| e.to_string())
 }
 
+/// What the window asks the editor to do.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Action {
+    /// Add a new character with this id.
+    Add(String, Recipe),
+    /// Give the existing character this built look.
+    Dress(String, Recipe),
+}
+
 pub struct Panel {
     pub open: bool,
     id: String,
+    /// Recipes used this session, so reopening a character starts from its look.
+    remembered: BTreeMap<String, Recipe>,
     look: Look,
     requested: Option<Look>,
     job: Option<Receiver<Result<Picture, String>>>,
@@ -216,6 +252,7 @@ impl Default for Panel {
         Self {
             open: false,
             id: "OMA_HAHMO".into(),
+            remembered: BTreeMap::new(),
             look: Look::default(),
             requested: None,
             job: None,
@@ -292,7 +329,16 @@ impl Panel {
         egui::Grid::new("character_builder_choices").show(ui, |ui| {
             let r = &mut self.look.recipe;
             pick(ui, "Vartalo", &mut r.body, Body::ALL, Body::label);
+            pick(ui, "Pituus", &mut r.height, Height::ALL, Height::label);
             pick(ui, "Pää", &mut r.head, Head::ALL, Head::label);
+            pick(
+                ui,
+                "Pään koko",
+                &mut r.head_size,
+                HeadSize::ALL,
+                HeadSize::label,
+            );
+            pick(ui, "Silmät", &mut r.eyes, Eyes::ALL, Eyes::label);
             pick(ui, "Hiukset", &mut r.hair, Hair::ALL, Hair::label);
             pick(ui, "Yläosa", &mut r.top, Top::ALL, Top::label);
             if r.top != Top::Dress {
@@ -320,6 +366,20 @@ impl Panel {
                 color(ui, "Alaosan väri", &mut r.legs_color);
             }
             color(ui, "Kenkien väri", &mut r.shoe_color);
+            pick(ui, "Lasit", &mut r.glasses, Glasses::ALL, Glasses::label);
+            pick(ui, "Päähine", &mut r.hat, Hat::ALL, Hat::label);
+            pick(ui, "Kaula", &mut r.neckwear, Neckwear::ALL, Neckwear::label);
+            pick(
+                ui,
+                "Parta",
+                &mut r.facial_hair,
+                FacialHair::ALL,
+                FacialHair::label,
+            );
+            // One colour for the hat, scarf and tie; hidden when none is worn.
+            if r.hat != Hat::None || r.neckwear != Neckwear::None {
+                color(ui, "Asusteiden väri", &mut r.accessory_color);
+            }
         });
         ui.separator();
         ui.label("Kokeile esikatselussa");
@@ -336,8 +396,19 @@ impl Panel {
         ui.checkbox(&mut self.look.blink, "Silmät kiinni (räpäytys)");
     }
 
-    /// Show the window when open. Returns the id and recipe to add.
-    pub fn ui(&mut self, ctx: &egui::Context, editable: bool) -> Option<(String, Recipe)> {
+    /// Remember the look given to `id` (after a successful add or dress).
+    pub fn remember(&mut self, id: &str, recipe: Recipe) {
+        self.remembered.insert(id.to_string(), recipe);
+    }
+
+    /// Show the window when open. `selected` is the character selected in the
+    /// editor, if any, and whether it is a basic (built-in figure) character.
+    pub fn ui(
+        &mut self,
+        ctx: &egui::Context,
+        editable: bool,
+        selected: Option<(&str, bool)>,
+    ) -> Option<Action> {
         if !self.open {
             return None;
         }
@@ -388,7 +459,37 @@ impl Panel {
                             )
                             .clicked();
                         if editable && (clicked || enter) {
-                            add = Some((self.id.trim().to_string(), self.look.recipe));
+                            add = Some(Action::Add(self.id.trim().to_string(), self.look.recipe));
+                        }
+                        if let Some((selected, basic)) = selected {
+                            ui.separator();
+                            if let Some(recipe) = self.remembered.get(selected) {
+                                if ui
+                                    .button(format!("Lataa hahmon {selected} valinnat"))
+                                    .on_hover_text("Palauttaa valinnat, joilla hahmo tällä kerralla rakennettiin.")
+                                    .clicked()
+                                {
+                                    self.look.recipe = *recipe;
+                                }
+                            }
+                            let (title, hint) = if basic {
+                                (
+                                    format!("Muuta {selected} rakennetuksi hahmoksi"),
+                                    "Perushahmo saa tämän ulkoasun ja siirtyy samaan nivelmuokkaimeen, eleisiin ja asentoihin kuin rakennetut hahmot. Repliikit, liikkeet ja ääni säilyvät. Kumoa palauttaa perushahmon.",
+                                )
+                            } else {
+                                (
+                                    format!("Vaihda hahmon {selected} ulkoasu"),
+                                    "Korvaa valitun hahmon rakenteen tällä ulkoasulla. Repliikit, liikkeet, ääni ja vakionivelten avainruudut säilyvät. Kumoa palauttaa entisen.",
+                                )
+                            };
+                            let clicked = ui
+                                .add_enabled(editable, egui::Button::new(title))
+                                .on_hover_text(hint)
+                                .clicked();
+                            if editable && clicked {
+                                add = Some(Action::Dress(selected.to_string(), self.look.recipe));
+                            }
                         }
                         if let Some((ok, message)) = &self.feedback {
                             let color = if *ok {
@@ -492,6 +593,82 @@ mod tests {
         )
         .unwrap();
         assert_eq!(two, again);
+    }
+
+    #[test]
+    fn a_basic_character_can_take_the_built_look_and_keep_its_story() {
+        let before = motion_script::parse(SOURCE).unwrap();
+        assert!(before.characters["EMMA"].rig.is_none());
+        let recipe = Recipe {
+            height: Height::Tall,
+            glasses: Glasses::Round,
+            hat: Hat::Beanie,
+            ..Recipe::default()
+        };
+        let dressed = dress_in_source(SOURCE, "EMMA", &recipe).unwrap();
+        let after = motion_script::parse(&dressed).unwrap();
+        let emma = &after.characters["EMMA"];
+        assert_eq!(
+            emma.rig.as_ref(),
+            Some(&build_character("EMMA", &recipe).unwrap())
+        );
+        // Voice, events and the other character are untouched.
+        assert_eq!(
+            format!("{:?}", emma.voice),
+            format!("{:?}", before.characters["EMMA"].voice)
+        );
+        assert_eq!(emma.asset, before.characters["EMMA"].asset);
+        assert_eq!(after.scenes[0].events, before.scenes[0].events);
+        assert_eq!(
+            format!("{:?}", after.characters["ALEX"]),
+            format!("{:?}", before.characters["ALEX"])
+        );
+        motion_scene::evaluate(&after, 0, 1.0).unwrap();
+        // Dressing again replaces the look; unknown ids are refused.
+        let again = dress_in_source(&dressed, "EMMA", &Recipe::default()).unwrap();
+        let emma = &motion_script::parse(&again).unwrap().characters["EMMA"];
+        assert_eq!(
+            emma.rig.as_ref(),
+            Some(&build_character("EMMA", &Recipe::default()).unwrap())
+        );
+        assert!(dress_in_source(SOURCE, "NOBODY", &recipe).is_err());
+    }
+
+    #[test]
+    fn dressing_reports_what_the_rig_cannot_take_over() {
+        // Bone keys of the built-in figure have no rig joint to land on.
+        let script = motion_script::parse(SOURCE).unwrap();
+        let mut keyed = script.clone();
+        keyed.scenes[0].composition.bone_tracks.insert(
+            "EMMA".into(),
+            [(
+                "chest".to_string(),
+                vec![motion_script::ActorKey {
+                    x: 3.0,
+                    ..Default::default()
+                }],
+            )]
+            .into(),
+        );
+        let source = motion_script::to_source(&keyed).unwrap();
+        motion_script::parse(&source).unwrap();
+        let error = dress_in_source(&source, "EMMA", &Recipe::default()).unwrap_err();
+        assert!(error.contains("EMMA") && error.contains("bone"), "{error}");
+    }
+
+    #[test]
+    fn every_new_choice_changes_the_preview() {
+        let base = render_preview(Look::default()).unwrap();
+        let mut looks = [Look::default(); 6];
+        looks[0].recipe.height = Height::Short;
+        looks[1].recipe.head_size = HeadSize::Large;
+        looks[2].recipe.eyes = Eyes::Dots;
+        looks[3].recipe.glasses = Glasses::Square;
+        looks[4].recipe.hat = Hat::Cap;
+        looks[5].recipe.facial_hair = FacialHair::Beard;
+        for look in looks {
+            assert_ne!(base.2, render_preview(look).unwrap().2, "{look:?}");
+        }
     }
 
     #[test]

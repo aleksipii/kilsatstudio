@@ -53,6 +53,25 @@ edellisen tai seuraavan tapahtuman, Alt+←/→ siirtää valittua tapahtumaa ru
 (Alt+Shift: 10 ruutua), Delete tai askelpalautin pyytää poistovahvistuksen
 tarkastimessa ja välilyönti toistaa tai pysäyttää. Esc peruu vedon.
 
+Zoomaus: Lähennä, Loitonna ja Sovita aikajanan yläpuolella, Cmd+vieritys tai
+nipistys ohjauslevyllä hiiren kohdalta, ja kohdistetulla aikajanalla Cmd+= ja
+Cmd+- sekä Cmd+0 (koko kohtaus). Lähennettyä aikajanaa vieritetään sivuttain
+vierittämällä tai liukusäätimellä; toiston aikana näkymä seuraa toistopäätä.
+
+Monivalinta: Cmd-napsautus lisää tapahtuman valintaan tai poistaa sen,
+Shift-napsautus valitsee kaikki tapahtumat aikajärjestyksessä välillä, Shift+↑/↓
+laajentaa valintaa ja Cmd+A valitsee kohtauksen kaikki tapahtumat. Valittuja
+siirretään yhdessä vetämällä yhtä niistä tai Alt+←/→; ryhmä säilyttää välinsä ja
+pysyy kohtauksen sisällä. Delete pyytää vahvistuksen (Poista valitut → Vahvista
+poisto). Siirto ja poisto ovat kumpikin yksi Kumoa-askel. Esc jättää valituksi vain
+tarkastimen tapahtuman. Päällekkäiset saman lajin palkit (esim. kaksi elettä)
+pinoutuvat omille riveilleen, jotta kaikkien nimet näkyvät.
+
+Tilarivi: virheet näkyvät punaisina ja huomautukset oranssina. Jos projekti
+muuttuu eikä toiminto kerro uutta tilaa, vanha viesti korvataan kohtauksen
+yhteenvedolla. Ohje valmistella ääni uudelleen näytetään vain kohtauksille, joissa
+on repliikkejä.
+
 ## 3. Uusi jakso ja kohtaus
 
 Paina vasemmalla + Uusi jakso, anna nimi ja vahvista Luo jakso. Tallenna nykyinen
