@@ -9,13 +9,15 @@
 //! whole body uniformly from the floor up (the root joint's scale) and head
 //! size scales the head joint, so procedural motion stays proportional and the
 //! mouth part, its anchor and its variants stay the same in head space.
-//! Version 1 recipes build exactly the rig they built before. All shapes are
-//! original.
+//! Version 1 and 2 recipes build exactly the rig they built before. From
+//! version 3 the rear hair, scarf tail, tie and skirt hang from their own
+//! joints with sensible dangle springs (secondary motion); at rest they draw
+//! where version 2 draws them. All shapes are original.
 use motion_rig::{
-    BlinkDefinition, EllipseDefinition, ExpressionVariant, EyesDefinition, HandShapesDefinition,
-    HandsDefinition, IdleDefinition, OutlineDefinition, OutlineMode, PartVariantDefinition,
-    RigDefinition, RigJointDefinition, RigidPartDefinition, VisemeMapDefinition, HAND_SHAPE_NAMES,
-    VISEME_NAMES,
+    BlinkDefinition, DangleDefinition, EllipseDefinition, ExpressionVariant, EyesDefinition,
+    HandShapesDefinition, HandsDefinition, IdleDefinition, OutlineDefinition, OutlineMode,
+    PartVariantDefinition, RigDefinition, RigJointDefinition, RigidPartDefinition,
+    VisemeMapDefinition, HAND_SHAPE_NAMES, VISEME_NAMES,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -23,8 +25,9 @@ use std::collections::BTreeMap;
 /// Longest accepted character id.
 pub const MAX_BUILDER_ID: usize = 48;
 /// Current recipe schema version. Version 1 (no height, head size, eyes or
-/// accessories, no idle layer) is still accepted and builds as before.
-pub const RECIPE_VERSION: u32 = 2;
+/// accessories, no idle layer) and version 2 (no secondary motion) are still
+/// accepted and build exactly as before.
+pub const RECIPE_VERSION: u32 = 3;
 
 macro_rules! choice {
     ($(#[$doc:meta])* $name:ident { $($variant:ident => $label:literal),+ $(,)? }) => {
@@ -1170,6 +1173,130 @@ fn accessories(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefin
     (torso, head)
 }
 
+/// A dangle spring: `(mass, stiffness, damping)` from the spring profiles.
+const GENTLE: (f64, f64, f64) = (1.5, 100.0, 15.0);
+const BOUNCY: (f64, f64, f64) = (0.8, 250.0, 8.0);
+
+/// Move part `part` onto a new joint `joint` (child of `parent`, at the
+/// parent-local `pivot`, unrotated and unscaled) so it draws exactly where it
+/// did, and let that joint dangle toward `tip` (relative to the pivot).
+fn dangle(
+    rig: &mut RigDefinition,
+    (part, joint, parent): (&str, &str, &str),
+    pivot: [f64; 2],
+    tip: [f64; 2],
+    (mass, stiffness, damping): (f64, f64, f64),
+    limit: f64,
+) {
+    let Some(part) = rig.parts.iter_mut().find(|p| p.id == part) else {
+        return;
+    };
+    let shift = |points: &mut Vec<[f64; 2]>| {
+        for p in points {
+            *p = [p[0] - pivot[0], p[1] - pivot[1]];
+        }
+    };
+    let shift_ellipse = |e: &mut EllipseDefinition| {
+        e.cx -= pivot[0];
+        e.cy -= pivot[1];
+    };
+    part.joint = joint.into();
+    shift(&mut part.points);
+    if let Some(e) = part.ellipse.as_mut() {
+        shift_ellipse(e);
+    }
+    for variant in part.variants.values_mut().chain(part.views.values_mut()) {
+        if let Some(points) = variant.points.as_mut() {
+            shift(points);
+        }
+        if let Some(e) = variant.ellipse.as_mut() {
+            shift_ellipse(e);
+        }
+    }
+    rig.joints.push(RigJointDefinition {
+        id: joint.into(),
+        parent: Some(parent.into()),
+        x: pivot[0],
+        y: pivot[1],
+        rotation: 0.0,
+        scale_x: 1.0,
+        scale_y: 1.0,
+    });
+    rig.dangles.push(DangleDefinition {
+        joint: joint.into(),
+        mass,
+        stiffness,
+        damping,
+        tip,
+        limit,
+    });
+}
+
+/// Recipe version 3: long hair, a bob or a bun, a scarf tail, a tie and a
+/// skirt swing behind the body's movement. Gentle springs for hair, tie and
+/// skirt, a bouncy one for the light scarf tail and the bun; small limits so
+/// nothing flips over.
+fn add_dangles(rig: &mut RigDefinition, recipe: &Recipe) {
+    let (_, hh) = head_half(recipe.head);
+    let crown = [0.0, -hh * 0.6];
+    match recipe.hair {
+        Hair::Long => dangle(
+            rig,
+            ("hair_rear", "hair", "head"),
+            crown,
+            [0.0, hh * 1.6 + 46.0],
+            GENTLE,
+            0.3,
+        ),
+        Hair::Bob => dangle(
+            rig,
+            ("hair_rear", "hair", "head"),
+            crown,
+            [0.0, hh * 1.3],
+            GENTLE,
+            0.25,
+        ),
+        Hair::Bun => dangle(
+            rig,
+            ("hair_rear", "hair", "head"),
+            [0.0, -hh - 2.0],
+            [0.0, -12.0],
+            BOUNCY,
+            0.2,
+        ),
+        _ => {}
+    }
+    match recipe.neckwear {
+        Neckwear::Scarf => dangle(
+            rig,
+            ("scarf_tail", "scarf_tail", "torso"),
+            [7.5, -62.5],
+            [2.5, 39.5],
+            BOUNCY,
+            0.45,
+        ),
+        Neckwear::Tie => dangle(
+            rig,
+            ("tie", "tie", "torso"),
+            [0.0, -62.0],
+            [0.0, 46.0],
+            GENTLE,
+            0.35,
+        ),
+        Neckwear::None => {}
+    }
+    if recipe.top != Top::Dress && recipe.legs == Legs::Skirt {
+        dangle(
+            rig,
+            ("skirt", "skirt", "root"),
+            [0.0, -12.0],
+            [0.0, 60.0],
+            GENTLE,
+            0.12,
+        );
+    }
+}
+
 fn expressions() -> BTreeMap<String, Vec<ExpressionVariant>> {
     [
         ("happy", "happy", "smile"),
@@ -1216,7 +1343,7 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
                 return Err(BuildError::NotInVersion1(choice));
             }
         }
-        RECIPE_VERSION => {}
+        2 | RECIPE_VERSION => {}
         other => return Err(BuildError::UnsupportedVersion(other)),
     }
     let w = widths(recipe.body);
@@ -1280,6 +1407,10 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
         idle: (recipe.version >= 2).then(IdleDefinition::default),
         ..Default::default()
     };
+    let mut rig = rig;
+    if recipe.version >= 3 {
+        add_dangles(&mut rig, recipe);
+    }
     rig.validate().map_err(BuildError::Rig)?;
     Ok(rig)
 }

@@ -36,6 +36,70 @@ pub struct RigDefinition {
     /// so rigs written before this field render exactly as before.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idle: Option<IdleDefinition>,
+    /// Optional secondary motion: joints (hair, ears, scarf ends, hems) that
+    /// swing behind their parent's movement on a damped spring. Empty means
+    /// no dangles, so rigs written before this field render exactly as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dangles: Vec<DangleDefinition>,
+}
+/// Most dangle joints one rig may declare.
+pub const MAX_DANGLES: usize = 32;
+/// Smallest accepted dangle mass, stiffness or damping (matches the spring module).
+pub const MIN_DANGLE_COEFFICIENT: f64 = 1e-3;
+/// Largest accepted dangle mass.
+pub const MAX_DANGLE_MASS: f64 = 1e3;
+/// Largest accepted dangle stiffness and damping.
+pub const MAX_DANGLE_STIFFNESS: f64 = 1e6;
+/// Largest accepted distance from a dangle joint to its tip.
+pub const MAX_DANGLE_TIP: f64 = 10_000.0;
+/// Smallest accepted distance from a dangle joint to its tip.
+pub const MIN_DANGLE_TIP: f64 = 1.0;
+/// Secondary motion of one joint: its `tip` (a joint-local point, the end that
+/// hangs) is pulled toward where the animation puts it by a damped spring
+/// `m·x'' + c·x' + k·(x − target) = 0`, and the joint turns so the tip points at
+/// the lagging spring position, at most `limit` radians either way.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DangleDefinition {
+    pub joint: String,
+    pub mass: f64,
+    pub stiffness: f64,
+    pub damping: f64,
+    /// Joint-local end point that lags, for example the ends of the hair.
+    pub tip: [f64; 2],
+    /// Largest swing either way in radians, `(0, π]`.
+    #[serde(default = "default_dangle_limit")]
+    pub limit: f64,
+}
+fn default_dangle_limit() -> f64 {
+    0.6
+}
+impl DangleDefinition {
+    /// Finite coefficients in the spring module's ranges, a tip at a usable
+    /// distance and a limit in `(0, π]`. The joint is checked by the rig.
+    pub fn is_valid(&self) -> bool {
+        let coefficient =
+            |v: f64, max: f64| v.is_finite() && (MIN_DANGLE_COEFFICIENT..=max).contains(&v);
+        let length = self.tip[0].hypot(self.tip[1]);
+        coefficient(self.mass, MAX_DANGLE_MASS)
+            && coefficient(self.stiffness, MAX_DANGLE_STIFFNESS)
+            && coefficient(self.damping, MAX_DANGLE_STIFFNESS)
+            && length.is_finite()
+            && (MIN_DANGLE_TIP..=MAX_DANGLE_TIP).contains(&length)
+            && self.limit.is_finite()
+            && self.limit > 0.0
+            && self.limit <= std::f64::consts::PI
+    }
+}
+/// A validated dangle with its joint resolved to an index.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreparedDangle {
+    pub joint: usize,
+    pub mass: f64,
+    pub stiffness: f64,
+    pub damping: f64,
+    pub tip: Vec2,
+    pub limit: f64,
 }
 /// Largest accepted idle amplitude factor.
 pub const MAX_IDLE_AMOUNT: f64 = 2.0;
@@ -783,6 +847,22 @@ impl RigDefinition {
                 },
             });
         }
+        if self.dangles.len() > MAX_DANGLES {
+            return Err(Error::InvalidDefinition);
+        }
+        let mut dangling = BTreeSet::new();
+        for dangle in &self.dangles {
+            let joint = ids
+                .get(dangle.joint.as_str())
+                .map(|&i| &joints[i])
+                .ok_or(Error::InvalidDefinition)?;
+            if joint.parent.is_none()
+                || !dangling.insert(dangle.joint.as_str())
+                || !dangle.is_valid()
+            {
+                return Err(Error::InvalidDefinition);
+            }
+        }
         for (id, limit) in &self.joint_limits {
             let joint = ids
                 .get(id.as_str())
@@ -1046,6 +1126,18 @@ impl RigDefinition {
             .map(|j| self.joint_limits.get(&j.name).copied())
             .collect();
         let screens = crate::screen::prepare_slots(self);
+        let dangles = self
+            .dangles
+            .iter()
+            .map(|d| PreparedDangle {
+                joint: ids[d.joint.as_str()],
+                mass: d.mass,
+                stiffness: d.stiffness,
+                damping: d.damping,
+                tip: Vec2::new(d.tip[0], d.tip[1]),
+                limit: d.limit,
+            })
+            .collect();
         let prepared = PreparedRig {
             rig,
             ids,
@@ -1054,6 +1146,7 @@ impl RigDefinition {
             limits,
             screens,
             idle: self.idle,
+            dangles,
         };
         // Skinning is the identity at rest; still verify the outline stays simple.
         let rest = prepared.evaluate_parts(&[])?;
@@ -1285,6 +1378,7 @@ pub struct PreparedRig {
     limits: Vec<Option<JointLimitDefinition>>,
     screens: Vec<crate::screen::PreparedScreen>,
     idle: Option<IdleDefinition>,
+    dangles: Vec<PreparedDangle>,
 }
 #[derive(Debug, Clone)]
 struct PreparedPart {
@@ -1310,6 +1404,10 @@ impl PreparedRig {
     /// The validated idle layer settings, if the rig has one.
     pub fn idle(&self) -> Option<IdleDefinition> {
         self.idle
+    }
+    /// The validated secondary-motion joints, in definition order.
+    pub fn dangles(&self) -> &[PreparedDangle] {
+        &self.dangles
     }
     /// The validated joint hierarchy (names, parents and rest transforms).
     pub fn rig(&self) -> &Rig {

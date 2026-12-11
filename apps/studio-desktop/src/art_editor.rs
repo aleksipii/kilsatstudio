@@ -1729,6 +1729,7 @@ mod tests {
             rigid_parts: Vec::new(),
             mouth: None,
             view: motion_scene::FaceView::Front,
+            bones: Vec::new(),
         });
         mask_frame(&ctx, &mut editor, &mut document, &scene, vec![]);
         mask_frame(

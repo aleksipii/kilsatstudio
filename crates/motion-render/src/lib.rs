@@ -1156,6 +1156,7 @@ mod tests {
                 rigid_parts: Vec::new(),
                 mouth: None,
                 view: motion_scene::FaceView::Front,
+                bones: Vec::new(),
             }],
         }
     }
