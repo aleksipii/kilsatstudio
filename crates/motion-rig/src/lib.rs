@@ -14,9 +14,9 @@ pub use definition::{
     EvaluatedPart, EvaluatedTexture, ExpressionVariant, EyesDefinition, FaceView, IdleDefinition,
     JointLimitDefinition, MouthShapes, OutlineDefinition, OutlineMode, PartTextureDefinition,
     PartVariantDefinition, PreparedRig, RigDefinition, RigJointDefinition, RigidPartDefinition,
-    TextureFit, TextureGlow, VertexWeight, VisemeMapDefinition, ELLIPSE_SEGMENTS, EMOTION_NAMES,
-    MAX_EVALUATED_POINTS, MAX_IDLE_AMOUNT, MAX_JOINT_LIMIT, MAX_OUTLINE_WIDTH, MAX_SMOOTH,
-    VIEW_NAMES, VISEME_NAMES,
+    SpeechMouth, SpeechMouthKind, TextureFit, TextureGlow, VertexWeight, VisemeMapDefinition,
+    ELLIPSE_SEGMENTS, EMOTION_NAMES, MAX_EVALUATED_POINTS, MAX_IDLE_AMOUNT, MAX_JOINT_LIMIT,
+    MAX_OUTLINE_WIDTH, MAX_SMOOTH, VIEW_NAMES, VISEME_NAMES,
 };
 pub use hand_shapes::{HandShape, HandShapesDefinition, HandsDefinition, HAND_SHAPE_NAMES};
 pub use ik::{solve_two_bone, BendDirection, IkError, LimbIk, TwoBoneSolution};

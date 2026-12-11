@@ -9,10 +9,12 @@ mod import;
 pub mod local_package;
 pub mod manual;
 pub mod mouth_chart;
+pub mod mouth_pose;
 pub mod rhubarb;
 pub mod timing_eval;
 pub mod xsheet;
 pub use import::{arpabet_to_ipa, import_alignment_json, AlignmentAudio};
+pub use mouth_pose::MouthPose;
 
 use serde::{Deserialize, Serialize};
 use std::fmt;

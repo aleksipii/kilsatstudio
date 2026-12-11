@@ -468,13 +468,7 @@ fn render_scene(
                     .find(|(id, _)| *id == actor.id)
                     .map(|(_, v)| *v)
                     .unwrap_or(Viseme::Rest);
-                let (w, h) = match viseme {
-                    Viseme::A => (14.0, 14.0),
-                    Viseme::O | Viseme::U => (8.0, 11.0),
-                    Viseme::E | Viseme::I => (18.0, 6.0),
-                    Viseme::Rest | Viseme::Closed => (13.0, 2.0),
-                    _ => (12.0, 5.0),
-                };
+                let (w, h) = motion_lipsync::MouthPose::stick_size(viseme);
                 let w = w * k;
                 write!(
                     svg,
