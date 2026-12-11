@@ -15,7 +15,9 @@ pub mod time;
 pub use time::SEQUENCE_SAMPLE_RATE;
 mod foot_lock;
 mod hands;
+mod idle;
 mod props;
+mod reach;
 mod taps;
 pub mod tracks;
 pub use taps::{TapDiagnostic, TapSkip};
@@ -1004,6 +1006,18 @@ fn add_rig_motion(
         let Some(joint) = rig.joint_index(name) else {
             continue;
         };
+        // Procedural moves are authored for unit-scale bodies. A uniformly
+        // scaled root (a taller or shorter character) scales everything under
+        // it, so its own travel scales too and the motion stays proportional.
+        let mut delta = *delta;
+        if *name == "root" {
+            let scale = rig.rig().joints()[joint].rest.scale;
+            if scale.x == scale.y && scale.y != 1.0 {
+                delta.translation.x *= scale.y;
+                delta.translation.y *= scale.y;
+            }
+        }
+        let delta = &delta;
         match offsets.iter_mut().find(|(j, _)| *j == joint) {
             Some((_, offset)) => {
                 offset.translation.x += delta.translation.x;
@@ -1304,6 +1318,7 @@ fn evaluate_validated(
                     id,
                 )
                 .map_err(invalid_principles)?;
+                let mut reach = [None, None];
                 if let Some((gesture, progress, _)) = gesture {
                     // The rig layer shapes its own timing from progress.
                     let principles = motion_script::timed_gesture_principles(
@@ -1320,16 +1335,30 @@ fn evaluate_validated(
                         weights.gesture,
                         &principles,
                     );
+                    reach = motion_animation::rig_gesture_reach(
+                        gesture,
+                        progress,
+                        weights.gesture,
+                        &principles,
+                    );
                     // Energy sizes the gesture; squash and stretch stay as set.
                     let motion = motion_animation::scale_rig_motion(&motion, acting.energy);
                     add_rig_motion(rig, &mut offsets, &motion);
-                } else if principles.moving_hold > 0.0 && walk_seconds.is_none() {
+                } else if principles.moving_hold > 0.0
+                    && walk_seconds.is_none()
+                    && rig.idle().is_none()
+                {
                     // Moving hold: a long hold keeps breathing instead of freezing.
                     if let Some(still) = still_seconds(&events, id, time_seconds) {
                         let motion =
                             motion_animation::rig_moving_hold(still, principles.moving_hold);
                         add_rig_motion(rig, &mut offsets, &motion);
                     }
+                }
+                // The rig's own idle layer: breathing and a slow weight shift.
+                if let Some(idle) = rig.idle() {
+                    let motion = idle::motion(&events, id, time_seconds, idle);
+                    add_rig_motion(rig, &mut offsets, &motion);
                 }
                 let changes = pose_changes(&events, id, time_seconds);
                 if !changes.is_empty() {
@@ -1340,6 +1369,9 @@ fn evaluate_validated(
                     );
                     add_rig_motion(rig, &mut offsets, &motion);
                 }
+                // Gesture contacts (hand on face, clapping hands) land on this
+                // rig's own proportions.
+                reach::apply(rig, reach, &mut offsets);
                 // Planted feet override the leg layers above.
                 if let Some(walk) = &locked_walk {
                     walk.plant_rig(rig, &mut offsets).map_err(|reason| {

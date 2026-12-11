@@ -1,22 +1,30 @@
-//! Character builder: a handful of choices (body, head, hair, clothes, colours)
-//! become one project-owned [`RigDefinition`] with every viseme (`rest` is the
-//! base mouth), a blink, the four emotion expressions and five hand shapes.
+//! Character builder: a handful of choices (body, height, head, hair, eyes,
+//! clothes, accessories, colours) become one project-owned [`RigDefinition`]
+//! with every viseme (`rest` is the base mouth), a blink, the four emotion
+//! expressions, five hand shapes and (from recipe version 2) an idle layer.
 //!
 //! The output is a pure function of the recipe and the character id. The joint
-//! ids and bone lengths equal the stick cast's, so authored FK clips and
-//! hand-held props work on built characters. All shapes are original.
+//! ids and bone lengths equal the stick cast's, so authored FK clips, library
+//! gestures and hand-held props work on built characters. Height scales the
+//! whole body uniformly from the floor up (the root joint's scale) and head
+//! size scales the head joint, so procedural motion stays proportional and the
+//! mouth part, its anchor and its variants stay the same in head space.
+//! Version 1 recipes build exactly the rig they built before. All shapes are
+//! original.
 use motion_rig::{
     BlinkDefinition, EllipseDefinition, ExpressionVariant, EyesDefinition, HandShapesDefinition,
-    HandsDefinition, OutlineDefinition, OutlineMode, PartVariantDefinition, RigDefinition,
-    RigJointDefinition, RigidPartDefinition, VisemeMapDefinition, HAND_SHAPE_NAMES, VISEME_NAMES,
+    HandsDefinition, IdleDefinition, OutlineDefinition, OutlineMode, PartVariantDefinition,
+    RigDefinition, RigJointDefinition, RigidPartDefinition, VisemeMapDefinition, HAND_SHAPE_NAMES,
+    VISEME_NAMES,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// Longest accepted character id.
 pub const MAX_BUILDER_ID: usize = 48;
-/// Recipe schema version.
-pub const RECIPE_VERSION: u32 = 1;
+/// Current recipe schema version. Version 1 (no height, head size, eyes or
+/// accessories, no idle layer) is still accepted and builds as before.
+pub const RECIPE_VERSION: u32 = 2;
 
 macro_rules! choice {
     ($(#[$doc:meta])* $name:ident { $($variant:ident => $label:literal),+ $(,)? }) => {
@@ -34,6 +42,65 @@ macro_rules! choice {
     };
 }
 choice!(Body { Slim => "Hoikka", Medium => "Tavallinen", Sturdy => "Tanakka" });
+choice!(
+    /// Whole-body scale from the floor up.
+    Height { Short => "Lyhyt", Medium => "Keskipitkä", Tall => "Pitkä" }
+);
+choice!(
+    /// Head scale; a large head on a short body reads as a child.
+    HeadSize { Small => "Pieni", Medium => "Tavallinen", Large => "Iso" }
+);
+choice!(Eyes {
+    Round => "Pyöreät",
+    Dots => "Pisteet",
+    Wide => "Suuret",
+    Sleepy => "Uniset",
+    Lashes => "Ripset",
+});
+choice!(Glasses { None => "Ei laseja", Round => "Pyöreät lasit", Square => "Kulmikkaat lasit" });
+choice!(Hat { None => "Ei hattua", Cap => "Lippis", Beanie => "Pipo" });
+choice!(Neckwear { None => "Ei mitään", Scarf => "Huivi", Tie => "Solmio" });
+choice!(FacialHair { None => "Ei partaa", Mustache => "Viikset", Beard => "Parta" });
+
+/// Defaults that keep the look of version 1 recipes.
+macro_rules! default_choice {
+    ($($name:ident => $variant:ident),+ $(,)?) => {
+        $(impl Default for $name {
+            fn default() -> Self {
+                $name::$variant
+            }
+        })+
+    };
+}
+default_choice!(
+    Height => Medium,
+    HeadSize => Medium,
+    Eyes => Round,
+    Glasses => None,
+    Hat => None,
+    Neckwear => None,
+    FacialHair => None,
+);
+impl Height {
+    /// Uniform scale of the whole body.
+    pub fn scale(self) -> f64 {
+        match self {
+            Height::Short => 0.86,
+            Height::Medium => 1.0,
+            Height::Tall => 1.12,
+        }
+    }
+}
+impl HeadSize {
+    /// Scale of the head and everything drawn on it.
+    pub fn scale(self) -> f64 {
+        match self {
+            HeadSize::Small => 0.9,
+            HeadSize::Medium => 1.0,
+            HeadSize::Large => 1.16,
+        }
+    }
+}
 choice!(Head { Round => "Pyöreä", Oval => "Soikea", Square => "Kulmikas" });
 choice!(Hair {
     Bald => "Kalju",
@@ -54,6 +121,7 @@ choice!(Legs { Trousers => "Housut", Shorts => "Shortsit", Skirt => "Hame" });
 pub type Rgb = [u8; 3];
 
 /// Everything the builder needs; unknown fields and versions are rejected.
+/// Fields added in version 2 default to the version 1 look when omitted.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Recipe {
@@ -69,6 +137,26 @@ pub struct Recipe {
     pub top_color: Rgb,
     pub legs_color: Rgb,
     pub shoe_color: Rgb,
+    #[serde(default)]
+    pub height: Height,
+    #[serde(default)]
+    pub head_size: HeadSize,
+    #[serde(default)]
+    pub eyes: Eyes,
+    #[serde(default)]
+    pub glasses: Glasses,
+    #[serde(default)]
+    pub hat: Hat,
+    #[serde(default)]
+    pub neckwear: Neckwear,
+    #[serde(default)]
+    pub facial_hair: FacialHair,
+    /// Hat, scarf and tie colour.
+    #[serde(default = "default_accessory_color")]
+    pub accessory_color: Rgb,
+}
+fn default_accessory_color() -> Rgb {
+    [196, 64, 52]
 }
 impl Default for Recipe {
     fn default() -> Self {
@@ -84,7 +172,31 @@ impl Default for Recipe {
             top_color: [74, 128, 150],
             legs_color: [58, 66, 92],
             shoe_color: [42, 40, 44],
+            height: Height::Medium,
+            head_size: HeadSize::Medium,
+            eyes: Eyes::Round,
+            glasses: Glasses::None,
+            hat: Hat::None,
+            neckwear: Neckwear::None,
+            facial_hair: FacialHair::None,
+            accessory_color: default_accessory_color(),
         }
+    }
+}
+impl Recipe {
+    /// The first version 2 choice that differs from the version 1 look.
+    fn version_2_choice(&self) -> Option<&'static str> {
+        [
+            (self.height != Height::Medium, "height"),
+            (self.head_size != HeadSize::Medium, "head_size"),
+            (self.eyes != Eyes::Round, "eyes"),
+            (self.glasses != Glasses::None, "glasses"),
+            (self.hat != Hat::None, "hat"),
+            (self.neckwear != Neckwear::None, "neckwear"),
+            (self.facial_hair != FacialHair::None, "facial_hair"),
+        ]
+        .into_iter()
+        .find_map(|(set, name)| set.then_some(name))
     }
 }
 
@@ -94,6 +206,8 @@ pub enum BuildError {
     InvalidId,
     #[error("unsupported character recipe version {0}")]
     UnsupportedVersion(u32),
+    #[error("character recipe version 1 has no `{0}`; use version {RECIPE_VERSION}")]
+    NotInVersion1(&'static str),
     #[error("built rig is invalid: {0:?}")]
     Rig(motion_rig::Error),
 }
@@ -212,7 +326,14 @@ fn widths(body: Body) -> Widths {
     }
 }
 
-fn joints(w: &Widths) -> Vec<RigJointDefinition> {
+/// Built soles sit this far below the root (thigh 70, shin 62, shoe; the
+/// legs splay a little, so a few hundredths less than the straight 145).
+const SOLE: f64 = 144.57;
+/// Standard head radius (round head) and head joint height over the torso.
+const HEAD_RADIUS: f64 = 42.0;
+const HEAD_Y: f64 = -110.0;
+
+fn joints(w: &Widths, recipe: &Recipe) -> Vec<RigJointDefinition> {
     let joint =
         |id: String, parent: Option<String>, x: f64, y: f64, rotation: f64| RigJointDefinition {
             id,
@@ -223,10 +344,31 @@ fn joints(w: &Widths) -> Vec<RigJointDefinition> {
             scale_x: 1.0,
             scale_y: 1.0,
         };
+    let scaled = |mut joint: RigJointDefinition, scale: f64| {
+        joint.scale_x = scale;
+        joint.scale_y = scale;
+        joint
+    };
+    // Height scales the whole body about the soles, so the feet stay on the
+    // floor line; head size scales about the chin, so the neck still meets it.
+    let (body, head) = (recipe.height.scale(), recipe.head_size.scale());
+    let root_y = if body == 1.0 {
+        0.0
+    } else {
+        SOLE * (1.0 - body)
+    };
+    let head_y = if head == 1.0 {
+        HEAD_Y
+    } else {
+        HEAD_Y - HEAD_RADIUS * (head - 1.0)
+    };
     let mut joints = vec![
-        joint("root".into(), None, 0.0, 0.0, 0.0),
+        scaled(joint("root".into(), None, 0.0, root_y, 0.0), body),
         joint("torso".into(), Some("root".into()), 0.0, -85.0, 0.0),
-        joint("head".into(), Some("torso".into()), 0.0, -110.0, 0.0),
+        scaled(
+            joint("head".into(), Some("torso".into()), 0.0, head_y, 0.0),
+            head,
+        ),
     ];
     for (side, sign) in [("l", -1.0), ("r", 1.0)] {
         let id = |name: &str| format!("{name}_{side}");
@@ -309,7 +451,17 @@ fn torso(recipe: &Recipe, w: &Widths) -> Vec<RigidPartDefinition> {
             )
         });
     }
-    parts.push(capsule("neck", "head", 40.0, 7.0, rgba(recipe.skin_color)));
+    // The neck hangs from the head joint down to the chest line, whatever the
+    // head's scale (40 rig units for the standard head).
+    let head = recipe.head_size.scale();
+    let neck = 40.0 + HEAD_RADIUS * (head - 1.0);
+    parts.push(capsule(
+        "neck",
+        "head",
+        neck / head,
+        7.0 / head,
+        rgba(recipe.skin_color),
+    ));
     // The chest hangs from the torso joint and reaches down over the hips.
     let hem = if recipe.top == Top::Dress {
         // Torso y = 85 is the hip line.
@@ -502,7 +654,8 @@ fn hair(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
     } else {
         (hw * 0.85, -hh * 0.82)
     };
-    let fringe: Vec<[f64; 2]> = if recipe.hair == Hair::Spiky {
+    // Under a hat the spikes are flattened into an ordinary fringe.
+    let fringe: Vec<[f64; 2]> = if recipe.hair == Hair::Spiky && recipe.hat == Hat::None {
         vec![
             [-hw - 1.0, -hh * 0.3],
             [-hw - 4.0, -hh - 5.0],
@@ -631,27 +784,52 @@ fn face(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
     } else {
         ellipse("face", "head", [0.0, 0.0, hw, hh], skin, 2.2)
     }];
+    if recipe.facial_hair == FacialHair::Beard {
+        // Along the jaw and below the lowest open mouth, so speech stays readable.
+        parts.push(hidden_behind(polygon(
+            "beard",
+            "head",
+            &[
+                [-hw, -2.0],
+                [-hw + 6.0, 4.0],
+                [-18.0, 29.0],
+                [0.0, 37.0],
+                [18.0, 29.0],
+                [hw - 6.0, 4.0],
+                [hw, -2.0],
+                [hw * 0.72, hh * 0.8],
+                [0.0, hh + 10.0],
+                [-hw * 0.72, hh * 0.8],
+            ],
+            rgba(recipe.hair_color),
+            3,
+            1.8,
+        )));
+    }
     let brow_color = shade(recipe.hair_color);
     let mut brows = Vec::new();
+    let style = eye_style(recipe.eyes);
     for (side, cx) in [("l", -16.0), ("r", 16.0)] {
+        let [ey, erx, ery] = style.eye;
         let mut eye = ellipse(
             &format!("eye_{side}"),
             "head",
-            [cx, -3.0, 8.0, 9.0],
-            WHITE,
+            [cx, ey, erx, ery],
+            style.white,
             1.2,
         );
         eye.variants.insert(
             "blink".into(),
             PartVariantDefinition {
                 color: Some(INK),
-                ..oval(cx, -3.0, 8.0, 1.1)
+                ..oval(cx, ey, erx, 1.1)
             },
         );
+        let [py, prx, pry] = style.pupil;
         let mut pupil = ellipse(
             &format!("pupil_{side}"),
             "head",
-            [cx, -2.0, 3.1, 4.2],
+            [cx, py, prx, pry],
             INK,
             0.0,
         );
@@ -687,7 +865,30 @@ fn face(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
             brow.variants.insert(name.into(), variant);
         }
         parts.extend([eye, pupil]);
+        if recipe.eyes == Eyes::Lashes {
+            parts.push(lashes(side, cx));
+        }
         brows.push(hidden_behind(brow));
+    }
+    if recipe.facial_hair == FacialHair::Mustache {
+        // Over the lip but under the mouth, so every mouth shape stays visible.
+        parts.push(hidden_behind(polygon(
+            "mustache",
+            "head",
+            &[
+                [-14.0, 15.5],
+                [-8.0, 11.0],
+                [0.0, 13.0],
+                [8.0, 11.0],
+                [14.0, 15.5],
+                [7.0, 16.5],
+                [0.0, 15.0],
+                [-7.0, 16.5],
+            ],
+            rgba(recipe.hair_color),
+            2,
+            1.2,
+        )));
     }
     let mut mouth = ellipse("mouth", "head", [0.0, 21.0, 10.0, 1.6], INK, 0.0);
     for (name, [rx, ry]) in speaking_visemes().zip(MOUTHS) {
@@ -732,7 +933,241 @@ fn face(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
         ]),
     );
     parts.push(mouth);
+    parts.extend(glasses(recipe.glasses, style.eye[0]));
     (parts, brows)
+}
+
+/// Eye and pupil `[cy, rx, ry]` of an eye style; `white` is the eye fill.
+struct EyeStyle {
+    eye: [f64; 3],
+    pupil: [f64; 3],
+    white: [u8; 4],
+}
+fn eye_style(eyes: Eyes) -> EyeStyle {
+    let style = |eye, pupil, white| EyeStyle { eye, pupil, white };
+    match eyes {
+        Eyes::Round | Eyes::Lashes => style([-3.0, 8.0, 9.0], [-2.0, 3.1, 4.2], WHITE),
+        // No white: the pupils are the dots; the closed eye is still a line.
+        Eyes::Dots => style([-3.0, 8.0, 9.0], [-2.0, 3.6, 4.6], HIDDEN),
+        Eyes::Wide => style([-4.0, 9.5, 11.0], [-3.0, 3.8, 5.0], WHITE),
+        Eyes::Sleepy => style([-1.0, 8.0, 5.2], [0.0, 3.0, 3.3], WHITE),
+    }
+}
+
+/// Three lashes on the outer upper rim; on a blink they drop onto the line.
+fn lashes(side: &str, cx: f64) -> RigidPartDefinition {
+    // Left-eye shape, outer side toward -x: `(dx, y)`.
+    const LASHES: [[f64; 2]; 11] = [
+        [-7.8, -5.5],
+        [-13.0, -10.0],
+        [-7.4, -8.0],
+        [-9.5, -15.0],
+        [-4.6, -10.6],
+        [-4.5, -16.0],
+        [-1.4, -11.8],
+        [0.0, -12.3],
+        [0.0, -10.8],
+        [-4.0, -9.6],
+        [-6.6, -7.2],
+    ];
+    let mirror = if side == "l" { 1.0 } else { -1.0 };
+    let at = |drop: f64| -> Vec<[f64; 2]> {
+        let mut points: Vec<[f64; 2]> = LASHES
+            .iter()
+            .map(|[dx, y]| [cx + mirror * dx, y + drop])
+            .collect();
+        if mirror < 0.0 {
+            // Keep the winding the same on both sides.
+            points.reverse();
+        }
+        points
+    };
+    let mut part = polygon(&format!("lashes_{side}"), "head", &at(0.0), INK, 0, 0.0);
+    part.variants.insert("blink".into(), shape(&at(8.5)));
+    hidden_behind(part)
+}
+
+/// Lenses, bridge and arms, centred on the eyes at height `eye_y`.
+fn glasses(style: Glasses, eye_y: f64) -> Vec<RigidPartDefinition> {
+    if style == Glasses::None {
+        return Vec::new();
+    }
+    let lens_fill = [214, 234, 246, 70];
+    let rim = OutlineDefinition {
+        color: INK,
+        width: 2.4,
+        mode: OutlineMode::Over,
+    };
+    let cy = eye_y - 1.0;
+    let mut parts = Vec::new();
+    for (side, cx) in [("l", -16.0), ("r", 16.0)] {
+        let mut lens = match style {
+            Glasses::Square => polygon(
+                &format!("glasses_{side}"),
+                "head",
+                &[
+                    [cx - 12.0, cy - 10.0],
+                    [cx + 12.0, cy - 10.0],
+                    [cx + 11.0, cy + 10.0],
+                    [cx - 11.0, cy + 10.0],
+                ],
+                lens_fill,
+                3,
+                0.0,
+            ),
+            _ => ellipse(
+                &format!("glasses_{side}"),
+                "head",
+                [cx, cy, 11.5, 11.5],
+                lens_fill,
+                0.0,
+            ),
+        };
+        lens.outline = Some(rim);
+        parts.push(hidden_behind(lens));
+    }
+    parts.push(hidden_behind(polygon(
+        "glasses_bridge",
+        "head",
+        &[
+            [-6.0, cy - 3.0],
+            [6.0, cy - 3.0],
+            [6.0, cy - 0.6],
+            [-6.0, cy - 0.6],
+        ],
+        INK,
+        0,
+        0.0,
+    )));
+    parts
+}
+
+/// `(on the torso, on the head over the hair)`.
+fn accessories(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>) {
+    let color = rgba(recipe.accessory_color);
+    let trim = shade(recipe.accessory_color);
+    let mut torso = Vec::new();
+    match recipe.neckwear {
+        Neckwear::None => {}
+        Neckwear::Scarf => {
+            torso.push(polygon(
+                "scarf",
+                "torso",
+                &[
+                    [-15.0, -75.0],
+                    [15.0, -75.0],
+                    [17.0, -62.0],
+                    [0.0, -57.0],
+                    [-17.0, -62.0],
+                ],
+                color,
+                2,
+                1.6,
+            ));
+            torso.push(hidden_behind(polygon(
+                "scarf_tail",
+                "torso",
+                &[[3.0, -62.0], [12.0, -63.0], [15.0, -24.0], [5.0, -22.0]],
+                trim,
+                2,
+                1.6,
+            )));
+        }
+        Neckwear::Tie => {
+            torso.push(hidden_behind(polygon(
+                "tie",
+                "torso",
+                &[
+                    [-3.0, -62.0],
+                    [3.0, -62.0],
+                    [6.5, -22.0],
+                    [0.0, -14.0],
+                    [-6.5, -22.0],
+                ],
+                color,
+                0,
+                1.2,
+            )));
+            torso.push(hidden_behind(polygon(
+                "tie_knot",
+                "torso",
+                &[[-5.0, -70.0], [5.0, -70.0], [3.5, -61.0], [-3.5, -61.0]],
+                trim,
+                0,
+                1.2,
+            )));
+        }
+    }
+    let (hw, hh) = head_half(recipe.head);
+    let mut head = Vec::new();
+    match recipe.hat {
+        Hat::None => {}
+        Hat::Cap => {
+            head.push(polygon(
+                "hat",
+                "head",
+                &[
+                    [-hw - 3.0, -hh * 0.74],
+                    [-hw - 1.0, -hh * 0.98],
+                    [-hw * 0.6, -hh - 9.0],
+                    [0.0, -hh - 12.0],
+                    [hw * 0.6, -hh - 9.0],
+                    [hw + 1.0, -hh * 0.98],
+                    [hw + 3.0, -hh * 0.74],
+                ],
+                color,
+                3,
+                1.8,
+            ));
+            // The visor points at the viewer: a flat crescent under the crown.
+            head.push(hidden_behind(polygon(
+                "hat_brim",
+                "head",
+                &[
+                    [-hw * 0.9, -hh * 0.76],
+                    [hw * 0.9, -hh * 0.76],
+                    [hw * 0.62, -hh * 0.6],
+                    [0.0, -hh * 0.55],
+                    [-hw * 0.62, -hh * 0.6],
+                ],
+                trim,
+                3,
+                1.6,
+            )));
+        }
+        Hat::Beanie => {
+            head.push(polygon(
+                "hat",
+                "head",
+                &[
+                    [-hw - 4.0, -hh * 0.7],
+                    [-hw - 3.0, -hh * 1.02],
+                    [-hw * 0.6, -hh - 17.0],
+                    [0.0, -hh - 22.0],
+                    [hw * 0.6, -hh - 17.0],
+                    [hw + 3.0, -hh * 1.02],
+                    [hw + 4.0, -hh * 0.7],
+                ],
+                color,
+                3,
+                1.8,
+            ));
+            head.push(polygon(
+                "hat_band",
+                "head",
+                &[
+                    [-hw - 5.0, -hh * 0.9],
+                    [hw + 5.0, -hh * 0.9],
+                    [hw + 5.0, -hh * 0.66],
+                    [-hw - 5.0, -hh * 0.66],
+                ],
+                trim,
+                2,
+                1.6,
+            ));
+        }
+    }
+    (torso, head)
 }
 
 fn expressions() -> BTreeMap<String, Vec<ExpressionVariant>> {
@@ -755,6 +1190,16 @@ fn expressions() -> BTreeMap<String, Vec<ExpressionVariant>> {
     .collect()
 }
 
+fn blink_parts(eyes: Eyes) -> Vec<String> {
+    let mut parts: Vec<String> = ["eye_l", "eye_r", "pupil_l", "pupil_r"]
+        .map(String::from)
+        .into();
+    if eyes == Eyes::Lashes {
+        parts.extend(["lashes_l".into(), "lashes_r".into()]);
+    }
+    parts
+}
+
 /// Build and validate the rig of character `id`.
 pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, BuildError> {
     if id.is_empty()
@@ -765,20 +1210,39 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
     {
         return Err(BuildError::InvalidId);
     }
-    if recipe.version != RECIPE_VERSION {
-        return Err(BuildError::UnsupportedVersion(recipe.version));
+    match recipe.version {
+        1 => {
+            if let Some(choice) = recipe.version_2_choice() {
+                return Err(BuildError::NotInVersion1(choice));
+            }
+        }
+        RECIPE_VERSION => {}
+        other => return Err(BuildError::UnsupportedVersion(other)),
     }
     let w = widths(recipe.body);
     let (behind, front) = hair(recipe);
+    let (neckwear, hat) = accessories(recipe);
     // Part order is draw order.
     let mut parts = behind;
     parts.extend(legs(recipe, &w));
     parts.extend(torso(recipe, &w));
+    parts.extend(neckwear);
     parts.extend(arms(recipe, &w));
     let (face, brows) = face(recipe);
     parts.extend(face);
     parts.extend(front);
+    parts.extend(hat);
     parts.extend(brows);
+    if recipe.version >= 2 {
+        // Forearms and hands in front of the face: a facepalm covers the
+        // eyes and a thinker's fist rests on the chin instead of slipping
+        // behind the head. Upper arms stay behind it.
+        let front =
+            |p: &RigidPartDefinition| p.id.starts_with("forearm_") || p.id.starts_with("hand_");
+        let (hands, rest): (Vec<_>, Vec<_>) = parts.into_iter().partition(|p| front(p));
+        parts = rest;
+        parts.extend(hands);
+    }
     let hand = |side: &str| HandShapesDefinition {
         part: format!("hand_{side}"),
         shapes: HAND_SHAPE_NAMES
@@ -789,7 +1253,7 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
     let rig = RigDefinition {
         version: 1,
         id: format!("{}_built", id.to_ascii_lowercase()),
-        joints: joints(&w),
+        joints: joints(&w, recipe),
         parts,
         visemes: Some(VisemeMapDefinition {
             part: "mouth".into(),
@@ -802,9 +1266,7 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
             pupils: vec!["pupil_l".into(), "pupil_r".into()],
             travel: 3.4,
             blink: Some(BlinkDefinition {
-                parts: ["eye_l", "eye_r", "pupil_l", "pupil_r"]
-                    .map(String::from)
-                    .into(),
+                parts: blink_parts(recipe.eyes),
                 variant: "blink".into(),
                 interval: 3.6,
                 duration: 0.12,
@@ -814,6 +1276,8 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
             left: Some(hand("l")),
             right: Some(hand("r")),
         }),
+        // Version 1 recipes keep their exact old rig, without an idle layer.
+        idle: (recipe.version >= 2).then(IdleDefinition::default),
         ..Default::default()
     };
     rig.validate().map_err(BuildError::Rig)?;

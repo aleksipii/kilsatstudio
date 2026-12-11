@@ -25,22 +25,22 @@ pub const RIG_MOTION_JOINTS: [&str; 11] = [
     "shin_r",
 ];
 
-const ROOT: usize = 0;
-const TORSO: usize = 1;
-const HEAD: usize = 2;
-const UPPER_ARM_L: usize = 3;
-const FOREARM_L: usize = 4;
-const UPPER_ARM_R: usize = 5;
-const FOREARM_R: usize = 6;
-const THIGH_L: usize = 7;
-const SHIN_L: usize = 8;
-const THIGH_R: usize = 9;
-const SHIN_R: usize = 10;
+pub(crate) const ROOT: usize = 0;
+pub(crate) const TORSO: usize = 1;
+pub(crate) const HEAD: usize = 2;
+pub(crate) const UPPER_ARM_L: usize = 3;
+pub(crate) const FOREARM_L: usize = 4;
+pub(crate) const UPPER_ARM_R: usize = 5;
+pub(crate) const FOREARM_R: usize = 6;
+pub(crate) const THIGH_L: usize = 7;
+pub(crate) const SHIN_L: usize = 8;
+pub(crate) const THIGH_R: usize = 9;
+pub(crate) const SHIN_R: usize = 10;
 
 /// One offset per entry of [`RIG_MOTION_JOINTS`].
 pub type RigMotion = [Transform2; 11];
 
-fn rest() -> RigMotion {
+pub(crate) fn rest() -> RigMotion {
     [Transform2::default(); 11]
 }
 
@@ -123,14 +123,14 @@ const CROUCH_DROP: f64 = 16.0;
 const CROUCH_THIGH: f64 = -0.45;
 const CROUCH_SHIN: f64 = 1.0;
 
-fn rotation(value: f64) -> Transform2 {
+pub(crate) fn rotation(value: f64) -> Transform2 {
     Transform2 {
         rotation: value,
         ..Default::default()
     }
 }
 
-fn translation(x: f64, y: f64) -> Transform2 {
+pub(crate) fn translation(x: f64, y: f64) -> Transform2 {
     Transform2 {
         translation: Vec2::new(x, y),
         ..Default::default()
@@ -150,7 +150,7 @@ const GAIT_EASE_IN_CYCLES: f64 = 0.5;
 /// Phase lag (radians) of forearms and shins behind the limb that drives them.
 const GAIT_DRAG: f64 = 0.5;
 
-fn smoothstep(u: f64) -> f64 {
+pub(crate) fn smoothstep(u: f64) -> f64 {
     let u = u.clamp(0.0, 1.0);
     u * u * (3.0 - 2.0 * u)
 }
@@ -594,7 +594,7 @@ pub fn acting_curve_with(progress: f64, principles: &Principles) -> f64 {
 fn driver(progress: f64, principles: &Principles) -> f64 {
     acting_curve_with(progress / (1.0 - principles.overlap), principles)
 }
-fn follower(progress: f64, principles: &Principles) -> f64 {
+pub(crate) fn follower(progress: f64, principles: &Principles) -> f64 {
     let overlap = principles.overlap;
     acting_curve_with((progress - overlap) / (1.0 - overlap), principles)
 }
@@ -726,8 +726,7 @@ pub fn rig_gesture_with(
             motion[HEAD] = rotation(0.06 * trail);
         }
         Gesture::Bow => {
-            // Knees give a little; head and shoulders dip.
-            motion[ROOT] = translation(0.0, 6.0 * lead);
+            // Head and shoulders dip; the knees give in `gesture_body`.
             motion[TORSO] = translation(0.0, 6.0 * lead);
             motion[HEAD] = translation(0.0, 16.0 * trail);
             motion[UPPER_ARM_L] = rotation(-0.12 * trail);
@@ -807,6 +806,7 @@ pub fn rig_gesture_with(
             motion[HEAD] = rotation(0.1 * trail);
         }
     }
+    crate::gesture_body::add_body(&mut motion, gesture, p, lead, trail);
     if principles.squash_stretch > 0.0 {
         let (x, y) = squash_scale(gesture_stretch(gesture, p, w, principles));
         motion[TORSO].scale = Vec2::new(x, y);
