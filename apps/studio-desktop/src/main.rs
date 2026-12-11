@@ -2825,8 +2825,45 @@ impl Studio {
     }
     fn character_builder_ui(&mut self, ctx: &egui::Context) {
         let editable = self.editing_idle() && self.script.is_some();
-        if let Some((id, recipe)) = self.character_builder.ui(ctx, editable) {
-            self.add_built_character(&id, &recipe);
+        let selected = self.selected_actor.as_deref().and_then(|id| {
+            let character = self.script.as_ref()?.characters.get(id)?;
+            Some((id.to_string(), character.rig.is_none()))
+        });
+        let selected = selected.as_ref().map(|(id, basic)| (id.as_str(), *basic));
+        match self.character_builder.ui(ctx, editable, selected) {
+            Some(character_builder_panel::Action::Add(id, recipe)) => {
+                self.add_built_character(&id, &recipe)
+            }
+            Some(character_builder_panel::Action::Dress(id, recipe)) => {
+                self.dress_built_character(&id, &recipe)
+            }
+            None => {}
+        }
+    }
+    fn dress_built_character(
+        &mut self,
+        id: &str,
+        recipe: &motion_library::character_builder::Recipe,
+    ) {
+        match character_builder_panel::dress_in_source(&self.source, id, recipe) {
+            Ok(source) => {
+                self.apply_structure(Ok(source));
+                let dressed = self
+                    .script
+                    .as_ref()
+                    .and_then(|s| s.characters.get(id))
+                    .is_some_and(|c| c.rig.is_some());
+                let message = if dressed {
+                    self.character_builder.remember(id, *recipe);
+                    format!("{id} sai rakennetun ulkoasun. Kumoa palauttaa entisen.")
+                } else {
+                    format!("Ulkoasun vaihto epäonnistui: {}", self.status)
+                };
+                self.character_builder.feedback = Some((dressed, message));
+            }
+            Err(error) => {
+                self.character_builder.feedback = Some((false, error));
+            }
         }
     }
     fn add_built_character(
@@ -2844,6 +2881,7 @@ impl Studio {
                     .map(|_| id.to_string());
                 let added = self.selected_actor.is_some();
                 let message = if added {
+                    self.character_builder.remember(id, *recipe);
                     format!("{id} lisättiin kohtaukseen. Kumoa poistaa hahmon.")
                 } else {
                     format!("Hahmon lisääminen epäonnistui: {}", self.status)
