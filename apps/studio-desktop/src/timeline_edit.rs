@@ -78,6 +78,11 @@ impl Drag {
         Ok(())
     }
 
+    /// Seconds the start has moved so far; other selected events follow it.
+    pub fn shift(&self) -> f64 {
+        self.proposed_at - self.retime.original_at
+    }
+
     pub fn replacement(&self, event: &Event) -> Event {
         self.retime
             .apply(event, self.proposed_at, self.proposed_duration)
