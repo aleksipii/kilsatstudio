@@ -156,11 +156,11 @@ pub fn dress_in_source(source: &str, id: &str, recipe: &Recipe) -> Result<String
         .get_mut(id)
         .ok_or_else(|| format!("Hahmoa {id} ei ole projektissa."))?;
     character.rig = Some(build_character(id, recipe).map_err(|e| e.to_string())?);
-    let dressed =
-        motion_script::to_source_preserving(&script, source).map_err(|e| e.to_string())?;
-    motion_script::parse(&dressed).map_err(|e| {
+    let refused = |e: &dyn std::fmt::Display| {
         format!("{id} ei voi vielä siirtyä rakennetuksi hahmoksi: {e}. Poista tai muuta ensin nämä kohdat.")
-    })?;
+    };
+    let dressed = motion_script::to_source_preserving(&script, source).map_err(|e| refused(&e))?;
+    motion_script::parse(&dressed).map_err(|e| refused(&e))?;
     Ok(dressed)
 }
 
@@ -654,6 +654,7 @@ mod tests {
         motion_script::parse(&source).unwrap();
         let error = dress_in_source(&source, "EMMA", &Recipe::default()).unwrap_err();
         assert!(error.contains("EMMA") && error.contains("bone"), "{error}");
+        assert!(error.contains("ei voi vielä siirtyä"), "{error}");
     }
 
     #[test]
