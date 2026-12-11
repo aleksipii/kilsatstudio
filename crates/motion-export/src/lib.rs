@@ -9,6 +9,8 @@ mod captions;
 mod clip_library_tests;
 mod color;
 #[cfg(test)]
+mod dangle_bone_tests;
+#[cfg(test)]
 mod export_preview_parity_tests;
 mod frames;
 #[cfg(all(test, feature = "gpu"))]

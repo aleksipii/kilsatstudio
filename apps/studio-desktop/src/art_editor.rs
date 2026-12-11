@@ -1823,6 +1823,104 @@ mod tests {
         assert_eq!(strokes[0].points, vec![Point { x: 85.0, y: 60.0 }]);
     }
     #[test]
+    fn painted_dab_on_a_bone_layer_uses_bone_local_coordinates() {
+        let ctx = egui::Context::default();
+        let mut editor = Editor {
+            tool: Tool::MaskPaint,
+            selected: Some("mask".into()),
+            mask_radius: 7.0,
+            ..Default::default()
+        };
+        let mut document = mask_document();
+        document.layers[0].attachment = Some("actor".into());
+        document.layers[0].bone = Some("arm".into());
+        let mut scene = mask_scene();
+        // The arm joint sits 10 units right of the root, turned a quarter turn.
+        let arm = motion_rig::Affine2 {
+            a: 0.0,
+            b: 1.0,
+            c: -1.0,
+            d: 0.0,
+            tx: 10.0,
+            ty: 0.0,
+        };
+        scene.actors.push(motion_scene::ActorPose {
+            id: "actor".into(),
+            x: 40.0,
+            y: 30.0,
+            emotion: "neutral".into(),
+            rotation: 0.0,
+            scale: motion_scene::Vec2::new(1.0, 1.0),
+            wave: 0.0,
+            skeleton: [motion_scene::Vec2::new(0.0, 0.0); 7],
+            rigid_parts: Vec::new(),
+            mouth: None,
+            view: motion_scene::FaceView::Front,
+            bones: vec![("arm".into(), arm)],
+        });
+        mask_frame(&ctx, &mut editor, &mut document, &scene, vec![]);
+        mask_frame(
+            &ctx,
+            &mut editor,
+            &mut document,
+            &scene,
+            mask_button(60.0, 60.0, true),
+        );
+        mask_frame(
+            &ctx,
+            &mut editor,
+            &mut document,
+            &scene,
+            mask_button(60.0, 60.0, false),
+        );
+        let Some(ClipShape::Painted { strokes, .. }) = &document.layers[0].clip_shape else {
+            panic!("painted mask")
+        };
+        // Scene point (125, 90) is (60, -75) in the turned arm's own space.
+        assert_eq!(strokes[0].points, vec![Point { x: 60.0, y: -75.0 }]);
+    }
+    #[test]
+    fn bone_picker_keeps_valid_bones_and_clears_stale_ones() {
+        let actors = vec![
+            (
+                "A".to_string(),
+                vec!["root".to_string(), "hair".to_string()],
+            ),
+            ("B".to_string(), vec![]),
+        ];
+        let ctx = egui::Context::default();
+        let mut pick = |layer: &mut Layer| {
+            let _ = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default()
+                    .show(ctx, |ui| super::bone_picker(ui, layer, &actors));
+            });
+        };
+        let mut layer = mask_document().layers.remove(0);
+        layer.attachment = Some("A".into());
+        layer.bone = Some("hair".into());
+        pick(&mut layer);
+        assert_eq!(layer.bone.as_deref(), Some("hair"));
+        layer.attachment = Some("B".into());
+        pick(&mut layer);
+        assert_eq!(layer.bone, None, "B has no such bone");
+        layer.attachment = Some("A".into());
+        layer.bone = Some("hair".into());
+        layer.attachment = None;
+        pick(&mut layer);
+        assert_eq!(layer.bone, None, "no actor, no bone");
+        let script = motion_script::parse(
+            "characters:\n  P:\n    asset: custom\n    rig:\n      version: 1\n      id: p\n      joints: [{id: root, parent: null}, {id: arm, parent: root}]\n      parts: [{id: body, joint: root, points: [[0,0],[10,0],[0,10]], color: [1,2,3,255]}]\n  S: {asset: stick}\nscenes: [{id: s, duration: 1, events: []}]\n",
+        )
+        .unwrap();
+        assert_eq!(
+            super::actor_bones(&script.characters),
+            vec![
+                ("P".to_string(), vec!["root".to_string(), "arm".to_string()]),
+                ("S".to_string(), vec![]),
+            ]
+        );
+    }
+    #[test]
     fn painted_drafts_cancel_on_selection_scene_camera_and_document_changes() {
         for changed in 0..6 {
             let ctx = egui::Context::default();
