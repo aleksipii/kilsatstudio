@@ -194,11 +194,13 @@ impl Script {
                 };
                 match ik_support(character.rig.as_ref(), effector) {
                     IkSupport::Supported => {}
-                    IkSupport::UnknownEffector => return Err(Error::Validation(format!(
+                    IkSupport::UnknownEffector => {
+                        return Err(Error::Validation(format!(
                         "{}: ik_tracks for {actor}: unknown hand or foot {effector}; use one of {}",
                         scene.id,
                         IK_EFFECTORS.join(", ")
-                    ))),
+                    )))
+                    }
                     IkSupport::NoRig => {
                         return Err(unsupported(
                             "the built-in figure has no two-bone limbs; give the character a rig"
