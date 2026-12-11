@@ -1,4 +1,4 @@
-# Editable artwork and project version 2
+# Editable artwork and project versions 2 and 3
 
 `.kilsat` version 2 stores a required `art: {layers: [...]}` object alongside
 exact MotionScript source and the asset inventory. Version 1 is migrated explicitly
@@ -16,8 +16,12 @@ v2 projects load as foreground/always visible. Within each plane, vector order
 is drawing order, back to front. Content is an image referencing an image inventory asset, freehand stroke,
 filled rectangle, or filled ellipse. RGBA colors use integer bytes. Geometry uses
 finite scene coordinates; rectangles have positive dimensions. Attached artwork
-and its clip use actor-local coordinates translated by the actor position; this
-version does not bind to individual bones or inherit rotation/scale. Clipping is
+and its clip use actor-local coordinates translated by the actor position. An
+attached layer may also name a `bone` (a joint of that character's custom rig):
+it then follows the bone's full transform, root pose included (position,
+rotation, scale, dangles), and its coordinates and clip are bone-local with
+`(0, 0)` at the joint. A bone needs an `attachment`, and project validation
+rejects a bone the character's rig does not have. Clipping is
 a rectangle, not an arbitrary painted mask. Raster contents are linked resources,
 not editable pixels.
 
@@ -57,3 +61,12 @@ layer regardless of timing. Project validation rejects shortening a scene beyond
 an existing interval; retime artwork first. Save/load and artwork Undo preserve
 plane and interval. Older strict application builds may reject these new fields;
 the current loader accepts older v2 files without them.
+
+## Format version 3: bone-attached artwork
+
+A project whose artwork uses `bone` is saved with `format_version: 3`; every
+other project is still saved as version 2, byte for byte as before. This build
+loads versions 1, 2 and 3 into the same in-memory model (`FORMAT_VERSION` 2);
+`ProjectDocument::saved_format_version` reports what a save writes. A version 2
+file that carries a `bone` is rejected as inconsistent, and older builds reject
+version 3 files by version rather than misreading them.
