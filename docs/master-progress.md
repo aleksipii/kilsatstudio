@@ -3129,3 +3129,23 @@ ja palautuskopiota ei ole kokeiltu oikeassa ikkunassa; nimettömät säätimet, 
 näppäimistökäyttö, pienet osumakohteet, tiedostonvalitsin ja Cmd+S puuttuvat; osa virheilmoituksista
 on englanniksi; ohjeen suoratoistorajat (60 s/300 s) eroavat koodista (300 s/3600 s);
 Ääniesimerkin kansio poistetaan edelleen suljettaessa.
+
+## 2026-12-10 — käyttöliittymän QA: PR #201, #202 ja #203 yhdistetty
+
+- #201 (`c444aeb`): nimetyt säätimet, aikajanan näppäimistökäyttö, osumakohteet vähintään
+  24 px, tiedostonvalitsin ja Cmd+O/S/Shift+S, suomenkieliset virheilmoitukset,
+  painikeläpikäynti `docs/button-audit.md`.
+- #202 (`24c18b4`): tumma teema myös vaalean tilan Macilla, YAML tarkistetaan avattaessa,
+  käyttöohjeen puutteet korjattu.
+- #203 (`fef9016`): näyttämön esikatselu mahtuu ikkunaan, työkalupalkki rivittyy,
+  tilapiste piirretään, nimilaput eivät mene päällekkäin, liike "Hyppy" → "Loikka".
+
+Tarkistettu: #203:n haarassa `cargo test --workspace` 1475 läpi, 0 virhettä; fmt, check ja
+clippy puhtaat; PR:ien CI vihreä (macOS-töitä ajettiin uudelleen, koska ajokonetta ei saatu).
+#203:n yhteydessä oikeaa ikkunaa ohjattiin Käyttöavun kautta: tasot, välilehdet, kumoaminen,
+rakentajat, aikajanan näppäimet, tallennus ja avaus, tallentamattomien kysely ja palautus
+`kill -9`:n jälkeen.
+
+Yhä auki: kohtauksen vientiä ei ole kokeiltu oikeassa ikkunassa (vaatii valmistellun äänen);
+ikkunoiden sulkupainikkeilta puuttuu saavutettava nimi; hahmonrakentaja tuskin mahtuu
+774 pt:n ikkunaan; ääntä, puhetta, kameraa ja VoiceOveria ei ole testattu.
