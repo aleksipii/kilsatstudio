@@ -125,6 +125,26 @@ viseemikuvaus ja esimerkit.
 - Seuraavaksi: käyttäjän katselmus ja yhdistämislupa; ORK:n G1-katselmus (KS-002d);
   A09 liittää `ModelPolicy`n projektiin ja käyttöliittymään.
 
+### A07 / huulisynkka kaikille nukeille — 11.12.2026
+- Tila: review (PR feat/studio-pro-pass-haaraa vasten)
+- Omistaja: A07
+- Tehty: haara `feat/lipsync-all-puppets` (`origin/feat/studio-pro-pass` `abe19b7`:n päällä).
+  - `motion_lipsync::mouth_pose`: yksi jaettu `MouthPose` (leuka, leveys, korkeus) 13
+    viseemille, kaikki erilaisia; `resolve_mapped` lainaa osittaisen suusarjan piirroksen
+    saman klassisen kaavion muodon viseemiltä.
+  - Tikku-ukko (SVG, GPU-komennot, työpöydän piirtäjä) käyttää samaa taulukkoa;
+    `viseme_openness` lukee sen.
+  - `PreparedRig::speech_mouth`: kartoitettu suu, nimetty `mouth`-osa tai `head`-osa.
+    `motion_scene::apply_speech`: piirretty variantti → saman muodon variantti →
+    suuosan muodonmuutos nivelen kehyksessä → johdettu suu pääosaan puhuessa.
+    Puhdas funktio: toisto ja hiljaisuus palauttavat piirroksen.
+  - Dokumentti [lipsync-all-puppets.md](../lipsync-all-puppets.md).
+- Tarkistettu: ks. PR:n kuvaus (fmt, clippy, workspace-testit); jokaisen nuketyypin
+  13 viseemiä renderöity PNG-kontaktiarkeiksi ja katsottu; esikatselu = vienti
+  pikselitasolla (`lipsync_puppet_tests`). Ääntä ei toistettu, malleja ei ladattu.
+- Tekemättä: suun ajoitusta ei ole mitattu oikeaa puhetta vasten; nukke ilman pää- ja
+  suuosaa saa vain pään nyökkäyksen; GUI:ta ei ajettu.
+
 ## Tarkistukset
 
 ```sh

@@ -19,6 +19,8 @@ pub use frames::{ExportFrames, MAX_EXPORT_SECONDS};
 #[cfg(test)]
 mod lighting_tests;
 #[cfg(test)]
+mod lipsync_puppet_tests;
+#[cfg(test)]
 mod live_clip_tests;
 mod media;
 pub mod otio;

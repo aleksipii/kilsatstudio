@@ -360,13 +360,8 @@ fn build_inner(
             .find(|(id, _)| *id == actor.id)
             .map(|(_, v)| *v)
             .unwrap_or(Viseme::Rest);
-        let (w, h) = match viseme {
-            Viseme::A => (14.0, 14.0),
-            Viseme::O | Viseme::U => (8.0, 11.0),
-            Viseme::E | Viseme::I => (18.0, 6.0),
-            Viseme::Rest | Viseme::Closed => (13.0, 2.0),
-            _ => (12.0, 5.0),
-        };
+        let (w, h) = motion_lipsync::MouthPose::stick_size(viseme);
+        let (w, h) = (w as f32, h as f32);
         push(
             1.0,
             [fx(0.0), hy + 10.0, w * k / 2.0, h / 2.0],
@@ -2170,17 +2165,17 @@ mod tests {
         for (v, half) in [
             (Viseme::A, [7.0, 7.0]),
             (Viseme::O, [4.0, 5.5]),
-            (Viseme::U, [4.0, 5.5]),
+            (Viseme::U, [3.0, 4.0]),
             (Viseme::E, [9.0, 3.0]),
-            (Viseme::I, [9.0, 3.0]),
+            (Viseme::I, [10.0, 2.0]),
             (Viseme::Rest, [6.5, 1.0]),
-            (Viseme::Closed, [6.5, 1.0]),
-            (Viseme::TeethLip, [6.0, 2.5]),
-            (Viseme::TongueTeeth, [6.0, 2.5]),
-            (Viseme::TongueUp, [6.0, 2.5]),
-            (Viseme::Sibilant, [6.0, 2.5]),
-            (Viseme::Sh, [6.0, 2.5]),
-            (Viseme::R, [6.0, 2.5]),
+            (Viseme::Closed, [6.0, 0.5]),
+            (Viseme::TeethLip, [6.0, 2.0]),
+            (Viseme::TongueTeeth, [6.0, 3.0]),
+            (Viseme::TongueUp, [6.5, 3.5]),
+            (Viseme::Sibilant, [7.5, 1.5]),
+            (Viseme::Sh, [5.0, 3.5]),
+            (Viseme::R, [4.5, 3.0]),
         ] {
             let c = build(&s, 640, 360, &[("EMMA", v)], Labels::OmitAcknowledged).unwrap();
             assert_eq!(c.commands[9].0[2][2..], half);
