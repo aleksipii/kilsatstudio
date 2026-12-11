@@ -15,6 +15,8 @@ pub mod time;
 pub use time::SEQUENCE_SAMPLE_RATE;
 mod foot_lock;
 mod hands;
+mod mouth;
+pub use mouth::SPEECH_MOUTH_ID;
 mod props;
 mod taps;
 pub mod tracks;
@@ -24,36 +26,64 @@ pub use taps::{TapDiagnostic, TapSkip};
 pub const SPEECH_HEAD_DIP: f64 = 3.0;
 
 /// Rule-based mouth openness used for speech head motion; rest and closed are zero.
+/// Shared with every puppet's mouth through `motion_lipsync::MouthPose`.
 pub fn viseme_openness(viseme: Viseme) -> f64 {
-    match viseme {
-        Viseme::Rest | Viseme::Closed => 0.0,
-        Viseme::A => 1.0,
-        Viseme::O | Viseme::U => 0.7,
-        Viseme::E | Viseme::I => 0.4,
-        _ => 0.3,
-    }
+    motion_lipsync::MouthPose::of(viseme).open
 }
 
 /// Applies speech head motion from the same per-actor visemes the mouth renders,
 /// so preview and export share one audio sample clock. Missing actors are ignored;
 /// actors without a viseme are unchanged.
 ///
-/// Custom rigs with a `visemes` map also swap the mouth part to the variant for
-/// the actor's viseme (`Rest` when none is supplied). Visemes the rig does not map
-/// keep the base shape. The swap is a pure function of the evaluated pose and the
-/// viseme, so repeated or out-of-order calls give identical parts.
+/// Custom rigs get one shared mouth evaluation (see [`MouthVariants`]):
+/// - the rig's drawn variant for the viseme (`Rest` when none is supplied), else
+///   a drawn variant of the same classic chart shape
+///   (`motion_lipsync::mouth_pose::resolve_mapped`);
+/// - else, while speaking, the mouth part deformed to the viseme's
+///   `motion_lipsync::MouthPose` (a silent or resting mouth keeps its drawing,
+///   so an emotion's smile stays between lines);
+/// - rigs without a mouth part get a derived mouth on their head part while a
+///   viseme is supplied.
+///
+/// The result is a pure function of the evaluated pose and the viseme, so
+/// repeated or out-of-order calls give identical parts.
 pub fn apply_speech(scene: &mut EvaluatedScene, mouths: &[(&str, Viseme)]) {
     for actor in &mut scene.actors {
         let viseme = mouths.iter().find(|(id, _)| *id == actor.id).map(|m| m.1);
         if let Some(viseme) = viseme {
             actor.skeleton[HEAD].y += viseme_openness(viseme) * SPEECH_HEAD_DIP;
         }
-        if let Some(mouth) = &actor.mouth {
-            let wanted = viseme.unwrap_or(Viseme::Rest);
-            if let Some((_, shape)) = mouth.shapes.iter().find(|(v, _)| *v == wanted) {
-                actor.rigid_parts[mouth.part] = shape.clone();
-            }
+        let Some(mouth) = &actor.mouth else { continue };
+        // Props may have removed parts since evaluation; never touch another part.
+        if actor.rigid_parts.get(mouth.part).map(|p| &p.id) != Some(&mouth.base.id) {
+            continue;
         }
+        if mouth.kind == motion_rig::SpeechMouthKind::Head {
+            let next = mouth.part + 1;
+            if actor
+                .rigid_parts
+                .get(next)
+                .is_some_and(|p| p.id == mouth::SPEECH_MOUTH_ID)
+            {
+                actor.rigid_parts.remove(next);
+            }
+            let drawn =
+                viseme.and_then(|v| mouth::on_head(&mouth.base, mouth.frame, v, actor.view));
+            if let Some(drawn) = drawn {
+                actor.rigid_parts.insert(next, drawn);
+            }
+            continue;
+        }
+        let wanted = viseme.unwrap_or(Viseme::Rest);
+        let drawn = motion_lipsync::mouth_pose::resolve_mapped(wanted, |v| {
+            mouth.shapes.iter().any(|(s, _)| *s == v)
+        })
+        .and_then(|v| mouth.shapes.iter().find(|(s, _)| *s == v));
+        actor.rigid_parts[mouth.part] = match drawn {
+            Some((_, shape)) => shape.clone(),
+            None if wanted == Viseme::Rest => mouth.base.clone(),
+            None => mouth::deform(&mouth.base, mouth.frame, wanted),
+        };
     }
 }
 
@@ -95,12 +125,18 @@ fn viseme_from_name(name: &str) -> Option<Viseme> {
     .find(|v| viseme_name(*v) == name)
 }
 
-/// Mouth-part alternatives evaluated for one pose, one per viseme the rig maps.
-/// `apply_speech` copies the match over `rigid_parts[part]`.
+/// A rig's speaking mouth for one pose: the drawn alternatives, one per viseme
+/// the rig maps, plus what [`apply_speech`] needs to derive the others.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MouthVariants {
+    /// Index into `rigid_parts` of the mouth (for `Head`, of the head part).
     pub part: usize,
     pub shapes: Vec<(Viseme, motion_rig::EvaluatedPart)>,
+    /// That part as evaluated, before any speech.
+    pub base: motion_rig::EvaluatedPart,
+    /// Actor-local transform of the part's joint; derived shapes keep to it.
+    pub frame: motion_rig::Affine2,
+    pub kind: motion_rig::SpeechMouthKind,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1353,6 +1389,7 @@ fn evaluate_validated(
                         .map_err(|error| Error::InvalidAnimation(error.to_string()))?;
                 }
                 let invalid = |error: motion_rig::Error| Error::InvalidAnimation(error.to_string());
+                let mut drawn_mouths: Option<Vec<(Viseme, motion_rig::EvaluatedPart)>> = None;
                 if rig.has_acting() {
                     let mut holding = [false; 2];
                     if let Some(character) = script.characters.get(id) {
@@ -1382,16 +1419,24 @@ fn evaluate_validated(
                     };
                     let (parts, mouth) = rig.evaluate_acting(&offsets, input).map_err(invalid)?;
                     pose.rigid_parts = parts;
-                    pose.mouth = mouth.map(|m| MouthVariants {
-                        part: m.part,
-                        shapes: m
-                            .shapes
+                    drawn_mouths = mouth.map(|m| {
+                        m.shapes
                             .into_iter()
                             .filter_map(|(name, part)| Some((viseme_from_name(name)?, part)))
-                            .collect(),
+                            .collect()
                     });
                 } else if !offsets.is_empty() {
                     pose.rigid_parts = rig.evaluate_parts(&offsets).map_err(invalid)?;
+                }
+                if let Some(speech) = rig.speech_mouth() {
+                    let frame = rig.world_transforms(&offsets).map_err(invalid)?[speech.joint];
+                    pose.mouth = pose.rigid_parts.get(speech.part).map(|base| MouthVariants {
+                        part: speech.part,
+                        shapes: drawn_mouths.take().unwrap_or_default(),
+                        base: base.clone(),
+                        frame,
+                        kind: speech.kind,
+                    });
                 }
                 // Screen content is a pure function of scene time on the same
                 // joint transforms, so preview, seek and export show one frame.

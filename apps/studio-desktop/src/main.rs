@@ -7583,13 +7583,9 @@ fn waveform(ui: &mut egui::Ui, peaks: &[WaveformPeak], position: f64) {
 fn mouth_preview(ui: &mut egui::Ui, viseme: Viseme) {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(170.0, 100.0), egui::Sense::hover());
     let center = rect.center();
-    let (width, height) = match viseme {
-        Viseme::Rest | Viseme::Closed => (45.0, 2.0),
-        Viseme::A => (40.0, 28.0),
-        Viseme::O | Viseme::U => (20.0, 22.0),
-        Viseme::I | Viseme::E => (48.0, 11.0),
-        _ => (35.0, 8.0),
-    };
+    // The shared proportions every puppet's mouth follows, at a 40-unit rest width.
+    let (width, height) = motion_lipsync::MouthPose::of(viseme).size(40.0);
+    let (width, height) = (width as f32, height.max(2.0) as f32);
     ui.painter().rect_filled(
         egui::Rect::from_center_size(center, egui::vec2(width, height)),
         6.0,
@@ -7735,13 +7731,8 @@ fn draw_scene(
             .find(|(id, _)| *id == actor.id)
             .map(|(_, v)| *v)
             .unwrap_or(Viseme::Rest);
-        let (w, h) = match viseme {
-            Viseme::A => (14.0, 14.0),
-            Viseme::O | Viseme::U => (8.0, 11.0),
-            Viseme::E | Viseme::I => (18.0, 6.0),
-            Viseme::Rest | Viseme::Closed => (13.0, 2.0),
-            _ => (12.0, 5.0),
-        };
+        let (w, h) = motion_lipsync::MouthPose::stick_size(viseme);
+        let (w, h) = (w as f32, h as f32);
         painter.add(egui::Shape::convex_polygon(
             vec![
                 face(-w * 0.5, 10.0 - h * 0.5),

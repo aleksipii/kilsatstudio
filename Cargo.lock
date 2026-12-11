@@ -2095,6 +2095,7 @@ dependencies = [
  "motion-art",
  "motion-audio",
  "motion-jobs",
+ "motion-library",
  "motion-lipsync",
  "motion-project",
  "motion-render",

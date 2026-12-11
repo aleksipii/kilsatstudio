@@ -1212,6 +1212,24 @@ pub struct MouthShapes {
     pub part: usize,
     pub shapes: Vec<(&'static str, EvaluatedPart)>,
 }
+/// How speech reaches a rig's face; see [`PreparedRig::speech_mouth`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SpeechMouthKind {
+    /// `visemes` maps visemes to drawn variants of the mouth part.
+    Mapped,
+    /// No `visemes` map, but a part is named as a mouth: its drawing is
+    /// deformed per viseme.
+    Named,
+    /// No mouth part: a mouth is drawn on this head part while speaking.
+    Head,
+}
+/// The part (and its joint index) speech animates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpeechMouth {
+    pub part: usize,
+    pub joint: usize,
+    pub kind: SpeechMouthKind,
+}
 /// FNV-1a over the seed and window index: stable across platforms and runs.
 fn blink_hash(seed: &str, window: u64) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
@@ -1454,6 +1472,34 @@ impl PreparedRig {
             || !a.expressions.is_empty()
             || !a.pupils.is_empty()
             || a.hands.iter().any(Option::is_some)
+    }
+    /// The part speech animates on this rig, if any: the `visemes` mouth part;
+    /// else a part named `mouth` (or `suu`), whole or as an `_`/`-` separated
+    /// word; else a part named `head` (or `pää`) that a derived mouth is drawn
+    /// on. First match in part order. `None` for rigs without a face.
+    pub fn speech_mouth(&self) -> Option<SpeechMouth> {
+        let at = |kind, part: usize| SpeechMouth {
+            part,
+            joint: self.parts[part].joint,
+            kind,
+        };
+        if let Some((part, _)) = &self.acting.mouth {
+            return Some(at(SpeechMouthKind::Mapped, *part));
+        }
+        let named = |words: [&str; 2]| {
+            let ids = || self.parts.iter().map(|p| p.definition.id.to_lowercase());
+            ids()
+                .position(|id| words.contains(&id.as_str()))
+                .or_else(|| {
+                    ids().position(|id| {
+                        id.split(['_', '-', ' ', '.'])
+                            .any(|word| words.contains(&word))
+                    })
+                })
+        };
+        named(["mouth", "suu"])
+            .map(|part| at(SpeechMouthKind::Named, part))
+            .or_else(|| named(["head", "pää"]).map(|part| at(SpeechMouthKind::Head, part)))
     }
     /// Whether this rig draws `shape` for the left (`0`) or right (`1`) hand.
     pub fn draws_hand_shape(&self, hand: usize, shape: crate::HandShape) -> bool {

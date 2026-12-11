@@ -288,10 +288,12 @@ the view with `face: three_quarter_left|three_quarter_right|left|right|back`;
 textured parts and are listed in the rig's image assets.
 
 *Visemes*: map keys are the `motion_lipsync::Viseme` names (`rest closed teeth_lip
-tongue_teeth tongue_up sibilant sh r a e i o u`); unmapped visemes, and actors with
-no viseme, keep the base mouth. `apply_speech` (already used by preview, SVG/PNG and
-video export with the same sample-clock viseme) swaps the part, so every path agrees.
-The viseme replaces any expression variant on the mouth part.
+tongue_teeth tongue_up sibilant sh r a e i o u`). `apply_speech` (already used by
+preview, SVG/PNG and video export with the same sample-clock viseme) swaps the part,
+so every path agrees. The viseme replaces any expression variant on the mouth part.
+Actors with no viseme, and an unmapped `rest`, keep the base mouth. See
+[lip sync for every puppet](lipsync-all-puppets.md) for unmapped visemes and rigs
+without a map or without a mouth part.
 
 *Expressions* use the five screenplay emotions; variants are chosen by the actor's
 current emotion at the sample time. Precedence per part: expression, then blink,

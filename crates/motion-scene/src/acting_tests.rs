@@ -99,20 +99,48 @@ fn legacy_custom_rig_has_no_acting_state_and_serializes_without_new_keys() {
 #[test]
 fn visemes_select_mouth_variants_at_exact_samples() {
     let script = acting();
-    // Base shape: no viseme, rest and unmapped visemes. Head joint sits at y = -40.
-    for viseme in [None, Some(Viseme::Rest), Some(Viseme::Sibilant)] {
+    // Base shape: no viseme and the unmapped rest. Head joint sits at y = -40.
+    for viseme in [None, Some(Viseme::Rest)] {
         let part = mouth_with(&script, 1.0, viseme);
         assert_eq!((part.points[0].x, part.points[0].y), (-10.0, -26.0));
     }
+    // Drawn variants; the unmapped Sibilant, Sh and R borrow `e`'s drawing,
+    // which shares their classic chart shape.
     for (viseme, expected) in [
         (Viseme::A, (-10.0, -30.0)),
         (Viseme::E, (-14.0, -28.0)),
         (Viseme::I, (-14.0, -28.0)),
         (Viseme::O, (-6.0, -30.0)),
         (Viseme::U, (-6.0, -30.0)),
+        (Viseme::Sibilant, (-14.0, -28.0)),
+        (Viseme::Sh, (-14.0, -28.0)),
+        (Viseme::R, (-14.0, -28.0)),
     ] {
         let part = mouth_with(&script, 1.0, Some(viseme));
-        assert_eq!((part.points[0].x, part.points[0].y), expected);
+        assert_eq!((part.points[0].x, part.points[0].y), expected, "{viseme:?}");
+    }
+    // Visemes without a drawing of their shape deform the base (20 x 3 around
+    // y = -24.5) to the shared mouth proportions.
+    for viseme in [
+        Viseme::Closed,
+        Viseme::TeethLip,
+        Viseme::TongueUp,
+        Viseme::TongueTeeth,
+    ] {
+        let part = mouth_with(&script, 1.0, Some(viseme));
+        let (w, h) = motion_lipsync::MouthPose::of(viseme).size(20.0);
+        let xs = part.points.iter().map(|p| p.x);
+        let ys = part.points.iter().map(|p| p.y);
+        let span = |v: Vec<f64>| {
+            let (lo, hi) = v
+                .iter()
+                .fold((f64::MAX, f64::MIN), |(a, b), x| (a.min(*x), b.max(*x)));
+            (hi - lo, (hi + lo) * 0.5)
+        };
+        let ((pw, cx), (ph, cy)) = (span(xs.collect()), span(ys.collect()));
+        assert!((pw - w).abs() < 1e-9 && (ph - h).abs() < 1e-9, "{viseme:?}");
+        assert!(cx.abs() < 1e-9 && (cy + 24.5).abs() < 1e-9, "{viseme:?}");
+        assert_eq!(part.color, [120, 40, 50, 255]);
     }
     // Only the mouth changes; a viseme does not touch the other parts.
     let mut scene = evaluate(&script, 0, 1.0).unwrap();
@@ -369,4 +397,83 @@ fn removing_a_gaze_target_actor_strips_only_keys_that_point_at_it() {
     let keys = &script.scenes[0].composition.gaze_tracks["PUPPET"];
     assert_eq!(keys.len(), 2);
     assert!(keys.iter().all(|k| k.target.is_none()));
+}
+
+/// A custom rig with a body, a head part and, optionally, a mouth part, none of
+/// them with variants or a `visemes` map.
+fn plain_rig(mouth: bool) -> Script {
+    let mouth = if mouth {
+        "        - {id: mouth_line, joint: head, points: [[-8, 10], [8, 10], [8, 12], [-8, 12]], color: [90, 20, 30, 255]}\n"
+    } else {
+        ""
+    };
+    let source = format!(
+        "characters:\n  P:\n    asset: custom\n    rig:\n      version: 1\n      id: plain\n      joints:\n        - {{id: root, parent: null}}\n        - {{id: head, parent: root, x: 0, y: -40}}\n      parts:\n        - {{id: body, joint: root, points: [[-10, 0], [10, 0], [0, -30]], color: [1, 2, 3, 255]}}\n        - {{id: head, joint: head, points: [[-20, -20], [20, -20], [20, 20], [-20, 20]], color: [240, 200, 160, 255]}}\n{mouth}scenes: [{{id: s, duration: 2, events: []}}]\n"
+    );
+    motion_script::parse(&source).unwrap()
+}
+
+#[test]
+fn a_named_mouth_part_without_a_map_speaks_every_viseme() {
+    let script = plain_rig(true);
+    let silent = evaluate(&script, 0, 1.0).unwrap();
+    let mouth = silent.actors[0].mouth.as_ref().expect("named mouth found");
+    assert_eq!(mouth.kind, motion_rig::SpeechMouthKind::Named);
+    assert_eq!((mouth.part, mouth.shapes.len()), (2, 0));
+    let base = silent.actors[0].rigid_parts.clone();
+    let mut seen = Vec::new();
+    for viseme in motion_lipsync::mouth_chart::ALL_VISEMES {
+        let mut scene = silent.clone();
+        apply_speech(&mut scene, &[("P", viseme)]);
+        let parts = &scene.actors[0].rigid_parts;
+        assert_eq!(parts.len(), base.len());
+        assert_eq!(parts[..2], base[..2], "{viseme:?} moved the body or head");
+        if viseme == Viseme::Rest {
+            assert_eq!(parts[2], base[2], "rest keeps the drawing");
+        }
+        // Purity: applying twice gives the same parts.
+        let mut again = scene.clone();
+        apply_speech(&mut again, &[("P", viseme)]);
+        assert_eq!(again.actors[0].rigid_parts, *parts);
+        assert!(
+            !seen.contains(&parts[2].points),
+            "{viseme:?} repeats a shape"
+        );
+        seen.push(parts[2].points.clone());
+    }
+    // Silence after speech restores the drawn mouth.
+    let mut scene = silent.clone();
+    apply_speech(&mut scene, &[("P", Viseme::A)]);
+    apply_speech(&mut scene, &[]);
+    assert_eq!(scene.actors[0].rigid_parts, base);
+}
+
+#[test]
+fn a_rig_without_a_mouth_part_speaks_on_its_head_part() {
+    let script = plain_rig(false);
+    let silent = evaluate(&script, 0, 1.0).unwrap();
+    let mouth = silent.actors[0].mouth.as_ref().expect("head found");
+    assert_eq!(mouth.kind, motion_rig::SpeechMouthKind::Head);
+    assert_eq!(mouth.part, 1);
+    let base = silent.actors[0].rigid_parts.clone();
+    // Not speaking: unchanged, so rigs that never talk render as before.
+    let mut scene = silent.clone();
+    apply_speech(&mut scene, &[]);
+    assert_eq!(scene.actors[0].rigid_parts, base);
+    let mut open = silent.clone();
+    apply_speech(&mut open, &[("P", Viseme::A)]);
+    let parts = &open.actors[0].rigid_parts;
+    assert_eq!(parts.len(), 3);
+    assert_eq!(parts[2].id, SPEECH_MOUTH_ID);
+    // Low on the head (head joint at y = -40, head from -60 to -20).
+    let y = parts[2].points.iter().map(|p| p.y).sum::<f64>() / parts[2].points.len() as f64;
+    assert!((y - (-60.0 + 40.0 * 0.72)).abs() < 1e-9, "{y}");
+    // Re-applying replaces the derived mouth instead of stacking another.
+    apply_speech(&mut open, &[("P", Viseme::O)]);
+    assert_eq!(open.actors[0].rigid_parts.len(), 3);
+    let mut o = silent.clone();
+    apply_speech(&mut o, &[("P", Viseme::O)]);
+    assert_eq!(open.actors[0].rigid_parts, o.actors[0].rigid_parts);
+    apply_speech(&mut open, &[]);
+    assert_eq!(open.actors[0].rigid_parts, base);
 }
