@@ -39,9 +39,9 @@ pub use event_log::{EventLog, EventLogError, EventSource, ExternalEvent, LoggedE
 pub use foot_lock::{set_foot_lock, FOOT_LOCK_GAITS, FOOT_LOCK_JOINTS};
 pub use holds::{held_rig, HeldProp, HoldsError};
 pub use ik_tracks::{
-    ik_chain, ik_support, move_ik_key, remove_ik_key, remove_ik_track, set_ik_flip_bend, set_ik_key,
-    set_ik_key_shape, IkKey, IkSample, IkSupport, IkTrack, IK_EFFECTORS, MAX_IK_COORDINATE,
-    MAX_IK_KEYS,
+    ik_chain, ik_support, move_ik_key, remove_ik_key, remove_ik_track, set_ik_flip_bend,
+    set_ik_key, set_ik_key_shape, IkKey, IkSample, IkSupport, IkTrack, IK_EFFECTORS,
+    MAX_IK_COORDINATE, MAX_IK_KEYS,
 };
 pub use motion_animation::{ClipWeights, HUMANOID_BONES};
 pub use motion_catalog::{

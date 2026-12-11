@@ -101,11 +101,7 @@ impl IkTrack {
         } else {
             1.0
         };
-        let eased = if stepped {
-            0.0
-        } else {
-            a.easing.apply(t)
-        };
+        let eased = if stepped { 0.0 } else { a.easing.apply(t) };
         let mix = |from: f64, to: f64| from + (to - from) * eased;
         Some(IkSample {
             x: mix(a.x, b.x),
@@ -198,13 +194,11 @@ impl Script {
                 };
                 match ik_support(character.rig.as_ref(), effector) {
                     IkSupport::Supported => {}
-                    IkSupport::UnknownEffector => {
-                        return Err(Error::Validation(format!(
-                            "{}: ik_tracks for {actor}: unknown hand or foot {effector}; use one of {}",
-                            scene.id,
-                            IK_EFFECTORS.join(", ")
-                        )))
-                    }
+                    IkSupport::UnknownEffector => return Err(Error::Validation(format!(
+                        "{}: ik_tracks for {actor}: unknown hand or foot {effector}; use one of {}",
+                        scene.id,
+                        IK_EFFECTORS.join(", ")
+                    ))),
                     IkSupport::NoRig => {
                         return Err(unsupported(
                             "the built-in figure has no two-bone limbs; give the character a rig"
@@ -244,8 +238,7 @@ impl Script {
                         return Err(fail("key times must be strictly increasing"));
                     }
                     previous = Some(key.at);
-                    let coordinate =
-                        |v: f64| v.is_finite() && v.abs() <= MAX_IK_COORDINATE;
+                    let coordinate = |v: f64| v.is_finite() && v.abs() <= MAX_IK_COORDINATE;
                     if !coordinate(key.x) || !coordinate(key.y) {
                         return Err(fail(&format!(
                             "key at {} needs finite x and y within ±{MAX_IK_COORDINATE}",
@@ -434,7 +427,9 @@ pub fn remove_ik_track(
     effector: &str,
 ) -> Result<String, Error> {
     edit_source(source, |script| {
-        track_mut(script, scene_index, actor, effector)?.keys.clear();
+        track_mut(script, scene_index, actor, effector)?
+            .keys
+            .clear();
         prune(script, scene_index);
         Ok(())
     })
@@ -475,7 +470,10 @@ scenes:
         assert!(script.scenes[0].composition.ik_tracks.is_empty());
         let encoded = crate::to_source(&script).unwrap();
         assert!(!encoded.contains("ik_tracks"));
-        assert_eq!(parse(&encoded).unwrap().scenes[0].composition, script.scenes[0].composition);
+        assert_eq!(
+            parse(&encoded).unwrap().scenes[0].composition,
+            script.scenes[0].composition
+        );
     }
 
     #[test]

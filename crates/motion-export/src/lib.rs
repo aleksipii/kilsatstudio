@@ -17,6 +17,8 @@ mod gpu_parity_tests;
 mod group_composition_tests;
 pub use frames::{ExportFrames, MAX_EXPORT_SECONDS};
 #[cfg(test)]
+mod ik_parity_tests;
+#[cfg(test)]
 mod lighting_tests;
 #[cfg(test)]
 mod lipsync_puppet_tests;
