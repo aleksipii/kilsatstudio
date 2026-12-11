@@ -68,6 +68,16 @@ raskas työ pois tapahtumasilmukasta.
       proxy-purku rajatulla taustajonolla, eteneminen, peruutus ja puuttuvan FFmpegin tila
       (`screen_video_worker.rs`; testit väärennetyillä työkaluilla, oikea FFmpeg `#[ignore]`).
       Graafista käsikokeilua ei ole tehty. Työpöydän Vie video ei vielä pura täysikokoista videota.
+- [x] Aikajanan zoomaus (Lähennä/Loitonna/Sovita, Cmd+vieritys ja nipistys osoittimen kohdalta,
+      Cmd+=/-/0 kohdistettuna, sivuttaisvieritys ja liukusäädin, toistopään seuraaminen),
+      monivalinta (Cmd- ja Shift-napsautus, Shift+↑/↓, Cmd+A, Esc), ryhmän siirto vetämällä tai
+      Alt+←/→ ja ryhmän poisto vahvistuksella yhtenä Kumoa-askeleena, sekä päällekkäisten
+      palkkien pinoaminen omille riveilleen (`timeline_view.rs`, `main.rs`; yksikkötestit ja
+      otsakkeeton egui-ajo). Graafista käsikokeilua oikeassa ikkunassa ei ole tehty.
+- [x] Tilarivin vakavuus (`status.rs`): virheet punaisina, huomautukset oranssina, ruudunlukijan
+      nimi ja vihje alkavat vakavuudella; vanhentunut viesti korvataan kohtauksen yhteenvedolla;
+      Tarkista/Kumoa eivät enää ilmoita "0 repliikkiä", ja äänen uudelleenvalmisteluohje näytetään
+      vain kohtauksille, joissa on repliikkejä.
 
 ## Hyväksymisehdot
 
@@ -110,6 +120,16 @@ Näyttömuutokset ja videon tuonti (haara `feat/desktop-screen-cues`, pohja PR #
 `ArtContext.screen_videos`). Tarkistukset ja niiden tulokset on kirjattu PR:n kuvaukseen.
 `real_ffmpeg_import_and_preview_decode` ajettiin paikallisesti Homebrew FFmpeg 9.0.2:lla (läpi).
 Käyttöliittymää ei kokeiltu käsin.
+
+Aikajana ja tilarivi (haara `feat/timeline-status`, pohja `origin/feat/studio-pro-pass`, PR #205):
+uudet `apps/studio-desktop/src/timeline_view.rs` (näkymä, zoomaus, tikit, rivien pinoaminen,
+monivalinta, ryhmän siirto) ja `status.rs` (vakavuus, luokittelu, vanhentumisen tunnistus,
+yhteenvedot); liitokset `main.rs`:ään. Ryhmän siirto ja poisto tehdään peräkkäisillä
+`motion_script::apply_event`/`remove_event`-kutsuilla yhdeksi historiamerkinnäksi (sama malli kuin
+`motion_blocks::insert`). Tilarivin vanhat `self.status = …`-sijoitukset luokitellaan tekstistä;
+selvät virhehaarat käyttävät `set_error`ia. Hahmo- ja huulisynkka-alueiden rivejä ei muutettu.
+Tarkistukset ja tulokset on kirjattu PR:n kuvaukseen. Oikeaa ikkunaa ei avattu eikä mitään
+napsautettu; testit ajavat egui-kontekstia ilman ikkunaa.
 
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
