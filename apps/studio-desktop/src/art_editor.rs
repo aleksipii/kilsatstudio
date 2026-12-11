@@ -1889,7 +1889,7 @@ mod tests {
             ("B".to_string(), vec![]),
         ];
         let ctx = egui::Context::default();
-        let mut pick = |layer: &mut Layer| {
+        let pick = |layer: &mut Layer| {
             let _ = ctx.run(Default::default(), |ctx| {
                 egui::CentralPanel::default()
                     .show(ctx, |ui| super::bone_picker(ui, layer, &actors));
