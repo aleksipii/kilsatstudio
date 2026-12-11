@@ -1745,6 +1745,7 @@ mod artwork_tests {
             plane: motion_art::Plane::Foreground,
             active: None,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,

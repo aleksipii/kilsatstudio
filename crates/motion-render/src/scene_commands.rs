@@ -869,12 +869,8 @@ fn append_art(
                 if depth + 1 >= MAX_COMPOSITION_DEPTH {
                     return Err(Error::Budget);
                 }
-                let (x, y) = match &layer.attachment {
-                    Some(id) => match scene.actors.iter().find(|a| &a.id == id) {
-                        Some(actor) => (actor.x, actor.y),
-                        None => continue,
-                    },
-                    None => (0.0, 0.0),
+                let Some(frame) = crate::art_layer_transform(scene, layer) else {
+                    continue;
                 };
                 // Multiplane parallax: the same per-layer camera as the SVG path.
                 let camera = match multiplane {
@@ -883,13 +879,36 @@ fn append_art(
                 };
                 let factor = scale * camera.zoom;
                 let (cx, cy) = camera.project(0.0, 0.0, scene.width, scene.height);
-                let inv = [(1.0 / factor) as f32, 0.0, 0.0, (1.0 / factor) as f32];
-                let origin = [
-                    (-(result.canvas[0] as f64 + scale * cx) / factor - x) as f32,
-                    (-(result.canvas[1] as f64 + scale * cy) / factor - y) as f32,
-                    (0.75 / factor) as f32,
-                    0.0,
-                ];
+                // Pixel -> scene point -> layer-local point through the layer's
+                // placement (a translation, or a bone's full transform).
+                let scene_x = -(result.canvas[0] as f64 + scale * cx) / factor - frame.tx;
+                let scene_y = -(result.canvas[1] as f64 + scale * cy) / factor - frame.ty;
+                let (inv, origin) = if layer.bone.is_none() {
+                    (
+                        [(1.0 / factor) as f32, 0.0, 0.0, (1.0 / factor) as f32],
+                        [scene_x as f32, scene_y as f32, (0.75 / factor) as f32, 0.0],
+                    )
+                } else {
+                    let det = frame.a * frame.d - frame.b * frame.c;
+                    if !det.is_finite() || det.abs() < 1e-12 {
+                        continue;
+                    }
+                    let m = [frame.d / det, -frame.b / det, -frame.c / det, frame.a / det];
+                    (
+                        [
+                            (m[0] / factor) as f32,
+                            (m[1] / factor) as f32,
+                            (m[2] / factor) as f32,
+                            (m[3] / factor) as f32,
+                        ],
+                        [
+                            (m[0] * scene_x + m[2] * scene_y) as f32,
+                            (m[1] * scene_x + m[3] * scene_y) as f32,
+                            (0.75 / (factor * det.abs().sqrt())) as f32,
+                            0.0,
+                        ],
+                    )
+                };
                 result.commands.push(Command([
                     inv,
                     origin,

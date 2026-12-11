@@ -5560,7 +5560,7 @@ impl Studio {
                                 .unwrap_or_default(),
                         },
                         &document.assets,
-                        &script.characters.keys().cloned().collect::<Vec<_>>(),
+                        &art_editor::actor_bones(&script.characters),
                         &self.art_resources.textures,
                     )
                 },
@@ -8427,7 +8427,9 @@ fn requires_composited_preview(art: &motion_art::Document, scene_id: &str, time:
         || art.layers.iter().any(|layer| {
             layer.scene_id == scene_id
                 && layer.is_active(time)
-                && (layer.clip_shape.is_some() || layer.blend != motion_art::BlendMode::Normal)
+                && (layer.clip_shape.is_some()
+                    || layer.blend != motion_art::BlendMode::Normal
+                    || layer.bone.is_some())
         })
 }
 
@@ -8675,6 +8677,7 @@ mod scene_preview_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
@@ -8735,6 +8738,7 @@ mod scene_preview_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
@@ -9775,6 +9779,7 @@ mod scene_preview_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
@@ -10248,6 +10253,7 @@ mod bone_and_compositor_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
@@ -11192,6 +11198,7 @@ mod native_integration_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: Some(motion_art::ClipShape::Ellipse {
                 rect: motion_art::Rect {
@@ -11642,6 +11649,7 @@ mod direct_manipulation_history_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
@@ -11714,6 +11722,7 @@ mod stick_studio_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,

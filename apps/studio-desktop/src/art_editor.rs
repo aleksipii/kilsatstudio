@@ -38,6 +38,69 @@ pub struct SceneContext<'a> {
     pub angle: motion_scene::CameraAngle,
 }
 
+/// Every character id with the joint ids of its custom rig (empty without
+/// one), for the layer inspector's actor and bone pickers.
+pub fn actor_bones(
+    characters: &BTreeMap<String, motion_script::Character>,
+) -> Vec<(String, Vec<String>)> {
+    characters
+        .iter()
+        .map(|(id, character)| {
+            let bones = character
+                .rig
+                .as_ref()
+                .map(|rig| rig.joints.iter().map(|j| j.id.clone()).collect())
+                .unwrap_or_default();
+            (id.clone(), bones)
+        })
+        .collect()
+}
+
+/// Label of a layer's bone choice.
+pub(crate) fn bone_label(bone: Option<&str>) -> String {
+    match bone {
+        None => "Ei luuta (vain siirto)".into(),
+        Some(bone) => format!("Luu: {bone}"),
+    }
+}
+
+/// "Seuraa luuta": pick a joint of the attached character's rig. The layer
+/// then turns and scales with that bone (and its dangle); its coordinates are
+/// the bone's own, with (0, 0) at the joint. Clearing the actor, or choosing
+/// one whose rig lacks the bone, clears it.
+pub(crate) fn bone_picker(ui: &mut egui::Ui, layer: &mut Layer, actors: &[(String, Vec<String>)]) {
+    let Some(actor) = layer.attachment.clone() else {
+        layer.bone = None;
+        return;
+    };
+    let bones = actors
+        .iter()
+        .find(|(id, _)| *id == actor)
+        .map_or(&[][..], |(_, bones)| bones.as_slice());
+    if layer
+        .bone
+        .as_ref()
+        .is_some_and(|bone| !bones.contains(bone))
+    {
+        layer.bone = None;
+    }
+    if bones.is_empty() {
+        ui.weak("Hahmolla ei ole omaa rigiä, joten taso seuraa vain sen siirtoa.");
+        return;
+    }
+    egui::ComboBox::from_label("Seuraa luuta")
+        .selected_text(bone_label(layer.bone.as_deref()))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(&mut layer.bone, None, bone_label(None));
+            for bone in bones {
+                ui.selectable_value(&mut layer.bone, Some(bone.clone()), bone_label(Some(bone)));
+            }
+        });
+    if layer.bone.is_some() {
+        ui.weak("Taso kääntyy ja skaalautuu luun mukana. Koordinaatit ovat luun omia: (0, 0) on nivelen kohta.");
+    }
+}
+
 /// The `angle` for a new layer while previewing from `angle`: front artwork
 /// stays shared by every angle, other angles get their own drawing.
 pub(crate) fn new_layer_angle(angle: motion_scene::CameraAngle) -> Option<String> {
@@ -766,7 +829,7 @@ impl Editor {
         document: &mut Document,
         scene: SceneContext<'_>,
         assets: &[motion_project::AssetReference],
-        actors: &[String],
+        actors: &[(String, Vec<String>)],
         textures: &BTreeMap<String, egui::TextureHandle>,
     ) {
         let scene_id = scene.id;
@@ -802,7 +865,8 @@ impl Editor {
 
     ui.add(egui::Slider::new(&mut layer.opacity,0.0..=1.0).text("Peittävyys"));
     if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
-    egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for actor in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
+    egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for (actor, _) in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
+    bone_picker(ui, layer, actors);
     let image_ids: Vec<&str> = assets.iter().filter(|a| a.kind == motion_project::AssetKind::Image).map(|a| a.id.as_str()).collect();
     compositing_controls(ui, layer, scene.duration, &image_ids);
     ui.horizontal(|ui| {if ui.add_enabled(index>0 && next.groups.is_empty() && next.order.is_empty(),egui::Button::new("Vie taakse")).clicked() { next.layers.swap(index,index-1); }
@@ -817,7 +881,7 @@ impl Editor {
       ui.push_id(&asset.id, |ui| {ui.horizontal(|ui| {
        asset_thumbnail(ui, textures.get(&asset.id));
        ui.vertical(|ui| {ui.add(egui::Label::new(&asset.id).truncate()).on_hover_text(&asset.path);
-        ui.vertical(|ui| {for (plane,label) in [(Plane::Foreground,"Lisää etualalle"),(Plane::Background,"Lisää taustalle")] {if ui.button(label).clicked(){let id=self.id(&next);self.selected=Some(id.clone());next.layers.push(Layer{id,name:asset.id.clone(),scene_id:scene_id.into(),visible:true,plane,active:None,opacity:1.0,attachment:None,clip_shape: None, blend: motion_art::BlendMode::Normal, clip:None,content:Content::Image{asset_id:asset.id.clone(),rect:if plane==Plane::Background {Rect{x:0.0,y:0.0,width:scene.width as f64,height:scene.height as f64}}else{Rect{x:50.0,y:50.0,width:250.0,height:250.0}}}, angle: new_layer_angle(scene.angle) });}}});
+        ui.vertical(|ui| {for (plane,label) in [(Plane::Foreground,"Lisää etualalle"),(Plane::Background,"Lisää taustalle")] {if ui.button(label).clicked(){let id=self.id(&next);self.selected=Some(id.clone());next.layers.push(Layer{id,name:asset.id.clone(),scene_id:scene_id.into(),visible:true,plane,active:None,opacity:1.0,attachment:None, bone: None,clip_shape: None, blend: motion_art::BlendMode::Normal, clip:None,content:Content::Image{asset_id:asset.id.clone(),rect:if plane==Plane::Background {Rect{x:0.0,y:0.0,width:scene.width as f64,height:scene.height as f64}}else{Rect{x:50.0,y:50.0,width:250.0,height:250.0}}}, angle: new_layer_angle(scene.angle) });}}});
        });
       });});
      }
@@ -1024,29 +1088,29 @@ impl Editor {
         }
         let origin =
             rect.center() - egui::vec2(scene.width as f32, scene.height as f32) * scale * 0.5;
-        let offset = match &layer.attachment {
-            Some(id) => match scene.actors.iter().find(|actor| &actor.id == id) {
-                Some(actor) => (actor.x, actor.y),
-                None => {
-                    self.mask_gesture = None;
-                    return;
-                }
-            },
-            None => (0.0, 0.0),
+        // Scene point -> layer-local point (actor translation or bone frame).
+        let Some(to_local) = motion_render::art_layer_transform(scene, layer)
+            .filter(|f| (f.a * f.d - f.b * f.c).abs() > 1e-12)
+            .map(motion_rig::Affine2::inverse)
+        else {
+            self.mask_gesture = None;
+            return;
         };
         if let Some(position) = position {
             if let Some(draft) = self.mask_gesture.as_mut().filter(|_| down || released) {
                 let x = (position.x - origin.x) as f64 / scale as f64;
                 let y = (position.y - origin.y) as f64 / scale as f64;
-                let point = Point {
-                    x: (x - scene.width as f64 / 2.0) / scene.camera.zoom
+                let local = to_local.point(motion_rig::Vec2::new(
+                    (x - scene.width as f64 / 2.0) / scene.camera.zoom
                         + scene.width as f64 / 2.0
-                        + scene.camera.x
-                        - offset.0,
-                    y: (y - scene.height as f64 / 2.0) / scene.camera.zoom
+                        + scene.camera.x,
+                    (y - scene.height as f64 / 2.0) / scene.camera.zoom
                         + scene.height as f64 / 2.0
-                        + scene.camera.y
-                        - offset.1,
+                        + scene.camera.y,
+                ));
+                let point = Point {
+                    x: local.x,
+                    y: local.y,
                 };
                 if draft.points.last() != Some(&point)
                     || draft.pressure.samples.last() != Some(&draft.pressure.value())
@@ -1085,13 +1149,13 @@ impl Editor {
                     egui::Stroke::new(1.5_f32, color),
                 );
                 if let Some(draft) = &self.mask_gesture {
+                    let to_scene = to_local.inverse();
                     for point in &draft.points {
-                        let (x, y) = scene.camera.project(
-                            point.x + offset.0,
-                            point.y + offset.1,
-                            scene.width,
-                            scene.height,
-                        );
+                        let world = to_scene.point(motion_rig::Vec2::new(point.x, point.y));
+                        let (x, y) =
+                            scene
+                                .camera
+                                .project(world.x, world.y, scene.width, scene.height);
                         painter.circle_filled(
                             origin + egui::vec2(x as f32, y as f32) * scale,
                             2.0,
@@ -1197,6 +1261,7 @@ impl Editor {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip_shape: None,
                 blend: motion_art::BlendMode::Normal,
                 clip: None,
@@ -1265,8 +1330,13 @@ pub fn paint(
     let scale = (canvas.width() / scene.width as f32).min(canvas.height() / scene.height as f32);
     let origin =
         canvas.center() - egui::vec2(scene.width as f32, scene.height as f32) * scale * 0.5;
+    // Bone-attached layers rotate with their bone; the shared compositor draws
+    // them (`requires_composited_preview`), this axis-aligned painter does not.
     for layer in document.layers.iter().filter(|l| {
-        l.shows(scene.time, scene.camera.angle.name()) && l.scene_id == scene_id && l.plane == plane
+        l.shows(scene.time, scene.camera.angle.name())
+            && l.scene_id == scene_id
+            && l.plane == plane
+            && l.bone.is_none()
     }) {
         let offset = if let Some(id) = &layer.attachment {
             let Some(actor) = scene.actors.iter().find(|a| &a.id == id) else {
@@ -1376,6 +1446,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 clip_shape: Some(ClipShape::Painted {
                     motion: Vec::new(),
@@ -1900,6 +1971,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 blend: BlendMode::Normal,
                 clip_shape: Some(ClipShape::SoftEllipse {
@@ -2089,6 +2161,7 @@ mod tests {
             }),
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
@@ -2146,6 +2219,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 clip_shape: None,
                 blend: BlendMode::Normal,
@@ -2214,6 +2288,7 @@ mod tests {
                 }),
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip_shape: None,
                 blend: motion_art::BlendMode::Normal,
                 clip: None,
@@ -2299,6 +2374,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip_shape: None,
                 blend: motion_art::BlendMode::Normal,
                 clip: None,

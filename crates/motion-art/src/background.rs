@@ -409,6 +409,7 @@ pub fn build(
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 clip_shape: None,
                 blend: Default::default(),

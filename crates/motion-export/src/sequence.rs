@@ -958,6 +958,7 @@ mod tests {
                     active: None,
                     opacity: 0.7,
                     attachment: None,
+                    bone: None,
                     clip: if index == 0 {
                         Some(Rect {
                             x: 0.0,
@@ -1108,6 +1109,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 clip_shape: None,
                 blend: motion_art::BlendMode::Normal,
@@ -1473,6 +1475,7 @@ mod tests {
             }),
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
@@ -1607,6 +1610,7 @@ mod tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: BlendMode::Normal,
@@ -1698,6 +1702,7 @@ mod tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: Some(ClipShape::Polygon {
                 motion: Vec::new(),
