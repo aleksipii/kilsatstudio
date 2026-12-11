@@ -12,5 +12,6 @@ motion-audio = { path = "../motion-audio" }
 thiserror.workspace = true
 serde.workspace = true
 [dev-dependencies]
+motion-library = { path = "../motion-library" }
 serde_json.workspace = true
 serde_yaml = "0.9"
