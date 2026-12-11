@@ -27,4 +27,5 @@ resvg = { version = "=0.45.1", default-features = false, features = ["raster-ima
 [dev-dependencies]
 serde_yaml = "0.9"
 motion-rig = { path = "../motion-rig" }
+motion-library = { path = "../motion-library" }
 sha2 = "0.10"

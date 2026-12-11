@@ -319,3 +319,37 @@ otherwise report `UnsupportedFeature`, as before. Tests cover exact-sample visem
 and emotion selection, gaze bounds, blink determinism and rate, and
 SVG/PNG/preview pixel agreement. They do not establish perceived lip-sync or acting
 quality, and no hand-run desktop review was done.
+
+## Idle layer, gesture contacts and built characters
+
+`idle: {breath: 1, sway: 1}` (each `0..=2`, both default `1`) gives a rig a
+deterministic idle layer: a 4.2 s breath (chest rise, shoulders lift) and a
+9.4 s weight shift (hips sway over planted feet, head drifts), phased per actor
+id so a cast does not breathe in unison. The breath pauses only for moves; the
+sway also pauses for gestures and pose changes and while the character is not
+standing. Both fade over 0.6 s around those actions, so nothing pops. A rig
+without `idle` has no idle layer and renders exactly as before; with `idle`
+the older `moving_hold` principle is not applied on top of it.
+
+Library gestures on rigs with the standard joint names now involve the body:
+hip shifts that keep the feet planted, knees that give, chest and head
+following the arms (`motion-animation/src/gesture_body.rs`). Facepalm, think,
+clap, arms crossed and laugh name a contact (face, chin, chest, the other arm,
+belly) that scene evaluation reaches with two-bone IK on the rig's own
+proportions (`motion-scene/src/reach.rs`), so wide shoulders, big heads and
+tall bodies all land. A uniformly scaled `root` joint scales the procedural
+root travel with it, so taller or shorter bodies jump, sit and lie down in
+proportion.
+
+The character builder (recipe version 2) adds height, head size, five eye
+styles, glasses, hats, scarf or tie and facial hair, and gives every new rig
+the idle layer. Height scales the `root` joint about the soles and head size
+the `head` joint about the chin; forearms and hands are drawn in front of the
+face so contacts read. The `mouth` part, its joint, geometry and variants are
+unchanged. Version 1 recipes still build byte-identical rigs (checked by a
+hash test). `crates/motion-scene/tests/built_gestures.rs` has one coverage test
+per library gesture on four body shapes, and checks every named library
+motion, floor contact in poses and the idle layer.
+
+Render contact sheets of built characters with
+`cargo run -p motion-export --example character_sheet -- NEW_DIRECTORY`.
