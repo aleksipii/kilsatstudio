@@ -51,9 +51,9 @@ Tarkka jako: [ORK-G2-01](00-orkestroija.md#ork-g2-01--g2n-tiedostoalueet-a05-a06
 - [x] Nivelrajat (min/max kulma) rig-määrittelyyn; validointi ja testit.
 - [x] Analyyttinen kahden luun IK (lakikosinilla), taivutussuunta, saavuttamaton kohde
       → venytetty suora raaja ilman NaN-arvoja; testit rajoilla.
-- [ ] IK-kohde aikajanaraidaksi tai tapahtumaksi A04:n sopimuksen mukaisesti.
-      → Ei A05:n alueella (ORK-G2-01): IK on puhdas funktio, kohde arvona; raita on A02:n
-      skeemapyyntö ja A04:n ratkaisu (KS-003d).
+- [x] IK-kohde aikajanaraidaksi tai tapahtumaksi A04:n sopimuksen mukaisesti.
+      → `composition.ik_tracks` (haara `feat/ik-drag`, 11.12.2026; ks. alla). Alun perin
+      A02/A04-alueella (ORK-G2-01); toteutettu orkestroijan erillisellä tehtävänannolla.
 - [x] Tartuntapistesopimus: esineen `grip`-nivel sidotaan käden päätenivelen maailmamuunnokseen.
       Päätä esineluettelon omistava crate (ehdokas `motion-rig` tai `motion-art`).
       → `motion-rig::props` (ORK-G1-05).
@@ -90,6 +90,22 @@ Alue: `motion-rig/src/{tap,props,screen,definition,lib}.rs`, `motion-script/src/
 - [x] `holds: {item, hand}` -lyhenne liittää stick-studio-luettelon esineen validoinnissa ja
       arvioinnissa (ei riippuvuussykliä: `motion-script` riippui jo `motion-rig`istä).
 - [x] Testit ja dokumentaatio (ks. Toteutunut lopputulema).
+
+### IK-veto ja IK-raidat (11.12.2026, haara `feat/ik-drag`)
+
+Alue: `motion-script/src/ik_tracks.rs` (+ `lib.rs`: kenttä, validointi, siivous),
+`motion-scene/src/ik_tracks.rs` (+ `lib.rs`: arviointi, `limb_ends`), `motion-scene/tests/ik_tracks.rs`,
+`motion-export/src/ik_parity_tests.rs`, `apps/studio-desktop/src/ik_drag.rs`; `main.rs` vain kytkennät
+(kenttä, kytkin, näyttämö, esikatselun välivaihe, aikajanan IK-raidat), `bone_editor.rs` yksi näkyvyys.
+
+- [x] Käden tai jalan veto näyttämöllä kahden luun IK:lla; vapautus tallentaa avaimen toistopäähän
+      (ruutuun pyöristettynä) hahmon omissa koordinaateissa.
+- [x] IK-raidat aikajanalla: lisäys, siirto vetämällä ja näppäimillä, poisto, siirtymä (easing),
+      vaikutus (weight), taivutuksen kääntö; jokainen muutos yksi kumottava lähdemuutos.
+- [x] Sama deterministinen arviointi esikatselulle ja viennille (testattu SVG- ja pikselivertailulla).
+- [x] Hahmonrakentajan hahmot ja omat rigit, joilla raajaketju on; selkeä suomenkielinen viesti muille.
+- [x] Projektiin tallennus taaksepäin yhteensopivasti (kenttä puuttuu, kun tyhjä).
+- [ ] Graafinen kokeilu oikeassa ikkunassa (ei tehty; ks. Toteutunut lopputulema).
 
 ## Hyväksymisehdot
 
@@ -133,6 +149,35 @@ KS-003a, haara `feat/a05-rig-ik-props` (27.10.2026). Sopimus: [rig-attachment-ik
   `motion-render`in käännöksen yhteisestä kansiosta; korjattu `cargo clean -p motion-render` ja uusi ajo.
 - Rajaukset: IK-aikajanaraita ja kohtausarviointi (KS-003d) puuttuvat; ei IK-editoria; kamera on testissä
   affiininen sijainen, ei renderöijän kuvaa; ei graafista tai Mac-laitetarkistusta.
+
+#### IK-veto ja IK-raidat (11.12.2026, haara `feat/ik-drag`)
+
+- **Malli** (`motion-script`): `Composition.ik_tracks: actor → hand_l|hand_r|foot_l|foot_r → IkTrack
+  {flip_bend, keys: [IkKey {at, x, y, weight=1, easing=linear}]}`, `skip_serializing_if` tyhjälle, joten
+  vanhat dokumentit jäsentyvät ja tallentuvat ennallaan (testattu). Validointi: tuntematon hahmo tai raaja
+  → `Validation`; rigitön sisäänrakennettu hahmo, puuttuvat nivelet tai väärä vanhempi → `Unsupported`
+  syineen; ajat kasvavat aidosti ja ovat kohtauksen sisällä, koordinaatit äärellisiä ±100000, weight 0..1,
+  enintään 1024 avainta. Muokkaukset: `set_ik_key`, `move_ik_key`, `remove_ik_key`, `set_ik_key_shape`,
+  `set_ik_flip_bend`, `remove_ik_track`; `remove_character` siivoaa raidat.
+- **Arviointi** (`motion-scene`): raidat ratkaistaan proseduraalisten kerrosten, kosketusten ja jalan
+  lukituksen jälkeen ja ennen napautuksia, kiinteässä järjestyksessä; tulos sekoitetaan painolla.
+  Taivutussuunta on raidan ajan kiinteä (lepoasennon taivutus, muuten polvet +x ja kyynärpäät −x
+  paikallisesti; `flip_bend` kääntää). `limb_ends` palauttaa kämmenten ja jalkojen paikat editorille.
+- **Työpöytä** (`ik_drag.rs`): kytkin "IK-veto: kädet ja jalat", kahvat valitun hahmon käsille ja jaloille,
+  elävä asento egui-näyttämöllä vedon aikana (natiivikompositorin näyttämöllä vain kohdemerkki),
+  raajan valinta, "Lisää IK-avain nykyisestä asennosta", siirtonapit ←↑↓→, taivutuksen kääntö, raidan
+  poisto; aikajanan IK-raidat aikaviivaimen alla (vetäminen, ←/→, ↑/↓, Alt+←/→, Enter, Delete, Esc) ja
+  valitun avaimen siirtymä, vaikutus ja poisto. Muokkaukset kulkevat `apply_artist_source`-polun kautta,
+  joten jokainen on yksi kumousaskel.
+- **Testit**: `motion-script` 5 (tallennus/takautuva yhteensopivuus, muokkaukset, tuki ja virheet,
+  rajat, näytteistys), `motion-scene/tests/ik_tracks.rs` 6 (rakennettu hahmo: avaimet ja interpolointi;
+  jalka kävelyssä ja weight 0; determinismi haku vs. toisto vs. jaettu skripti; taivutuksen kääntö;
+  tikku-ukkostudion oma rigi; tuen puute), `motion-export` 1 (vienti = suora arviointi = esikatselun
+  pikselit, ja IK muuttaa kuvaa), `studio-desktop` 3 (suomenkieliset tukiviestit, nykyasennon kiinnitys
+  ja koordinaattimuunnos, aikajanan näppäinkomennot).
+- **Rajaukset**: GUI-ikkunaa ei käynnistetty eikä mitään napsautettu oikeassa ikkunassa; vetäminen,
+  kahvojen osuma-alueet, fokus ja VoiceOver-nimet on todennettu vain koodina ja yksikkötesteinä.
+  Taivutuksen oletuspuoli on sopimus, ei taiteellisesti katselmoitu. Vain kaksiluiset kädet ja jalat.
 
 #### PR #130 -jatko — napautukset ja `holds:` (29.10.2026, haara `feat/screen-taps-finger`)
 
