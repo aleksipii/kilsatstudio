@@ -662,18 +662,26 @@ pub struct TriggerPress {
     pub at: f64,
 }
 
-/// Snap scene seconds to the nearest project frame, kept strictly inside the
-/// scene (the last frame starts before `duration`).
+/// Snap a press at scene seconds `at` to the start of the frame on screen at
+/// that moment, on the shared 24 kHz sample clock: the press's sample is
+/// `round(at * 24000)`, the frame showing it is the last `f` with
+/// `floor(f * 24000 / fps) <= sample`, and the result is that frame's first
+/// sample in seconds, which is exactly the time preview and export evaluate
+/// frame `f` at (`motion_audio::clock::frame_to_seconds`). The frame always
+/// starts before `duration` because the press does.
 pub fn snap_to_frame(at: f64, fps: u32, duration: f64) -> Result<f64, SwapError> {
-    if !at.is_finite() || at < 0.0 || at >= duration || fps == 0 {
+    const RATE: u128 = crate::event_log::EVENT_LOG_SAMPLE_RATE as u128;
+    if !at.is_finite() || at < 0.0 || at >= duration || fps == 0 || at > 86_400.0 {
         return Err(SwapError::OutsideScene { at, duration });
     }
-    let fps = f64::from(fps);
-    let mut frame = (at * fps).round();
-    while frame > 0.0 && frame / fps >= duration - crate::TIME_EPSILON {
-        frame -= 1.0;
+    let sample = (at * RATE as f64).round() as u128;
+    let fps = u128::from(fps);
+    let mut frame = ((sample + 1) * fps - 1) / RATE;
+    // Rounding to a sample may reach the scene end itself; stay inside.
+    while frame > 0 && (frame * RATE / fps) as f64 / RATE as f64 >= duration {
+        frame -= 1;
     }
-    Ok(frame / fps)
+    Ok((frame * RATE / fps) as f64 / RATE as f64)
 }
 
 /// The event a press of `key` by `actor` at scene seconds `at` records:

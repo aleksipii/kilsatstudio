@@ -65,18 +65,19 @@ fn screenplays_without_swaps_are_unchanged() {
 #[test]
 fn a_take_records_existing_event_types_and_swaps_at_frames() {
     let (script, source) = empty_demo();
-    // Presses land between frames; each snaps to the nearest 1/24 s.
+    // Presses land between frames; each records the start of the frame on
+    // screen when it was pressed.
     let presses = [
         press("h", 0.51),
         press("2", 1.0),
         press("w", 1.26),
         press("p", 2.49),
         press("c", 3.0),
-        press("o", 3.52),
+        press("o", 3.54),
     ];
     let events = take_events(&script, 0, &presses).unwrap();
     assert_eq!(events.len(), 6);
-    let frame = |at: f64| (at * 24.0).round() / 24.0;
+    let frame = |at: f64| (at * 24.0).floor() / 24.0;
     let times: Vec<f64> = events.iter().map(|e| e.actor_time().0).collect();
     assert_eq!(
         times,
@@ -117,6 +118,23 @@ fn same_set_on_one_frame_keeps_the_last_press_and_gestures_end_with_the_scene() 
     // A press at the very end snaps to the last frame inside the scene.
     let last = take_events(&script, 0, &[press("h", 4.999)]).unwrap();
     assert_eq!(last[0].actor_time().0, 119.0 / 24.0);
+    let last = take_events(&script, 0, &[press("h", 5.0 - 1e-7)]).unwrap();
+    assert_eq!(last[0].actor_time().0, 119.0 / 24.0);
+}
+
+#[test]
+fn presses_snap_to_the_sample_clock_frame_start_at_any_frame_rate() {
+    use motion_script::swaps::snap_to_frame;
+    for fps in [24u32, 25, 29, 30, 60, 7] {
+        for frame in [0u64, 1, 17, 59, 100] {
+            // The time preview and export evaluate this frame at.
+            let start = (frame * 24_000 / u64::from(fps)) as f64 / 24_000.0;
+            let next = ((frame + 1) * 24_000 / u64::from(fps)) as f64 / 24_000.0;
+            for at in [start, start + 0.3 * (next - start), next - 1.0 / 24_000.0] {
+                assert_eq!(snap_to_frame(at, fps, 100.0).unwrap(), start, "{fps} fps frame {frame} at {at}");
+            }
+        }
+    }
 }
 
 #[test]
