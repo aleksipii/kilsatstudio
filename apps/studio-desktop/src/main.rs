@@ -60,6 +60,7 @@ mod status;
 mod stick_studio;
 mod story_import;
 mod studio_help;
+mod swap_triggers;
 mod timeline_edit;
 mod timeline_view;
 mod ui_levels;
@@ -167,6 +168,8 @@ struct NativeCanvas {
     error: Option<String>,
     /// `ScreenVideos::revision` the request's decoded proxies came from.
     screen_video_revision: u64,
+    /// `swap_triggers::State::revision` of the take shown in the preview.
+    swap_take: u64,
 }
 fn same_optional_arc<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
     match (a, b) {
@@ -244,6 +247,7 @@ struct Studio {
     bone_draft: Option<(String, bone_editor::Draft)>,
     cue_draft: Option<(String, cue_rule_editor::CueDraft)>,
     rule_draft: Option<(String, cue_rule_editor::RuleDraft)>,
+    swap_triggers: swap_triggers::State,
     joint_draft: Option<(String, bone_editor::Draft)>,
     rig_clips: rig_clip_editor::State,
     hand_props: hand_props::State,
@@ -447,6 +451,7 @@ impl Default for Studio {
             bone_draft: None,
             cue_draft: None,
             rule_draft: None,
+            swap_triggers: Default::default(),
             joint_draft: None,
             rig_clips: rig_clip_editor::State::default(),
             hand_props: hand_props::State::default(),
@@ -709,7 +714,7 @@ impl Studio {
                     }
                 }
                 if ui.button("Lisää hahmo").clicked() {
-                    self.apply_structure(motion_script::add_character(&self.source, &id, motion_script::Character { asset: self.lifecycle_asset.trim().into(), default_pose: None, voice: None, rig: None, holds: None, timing: Default::default(), principles: None, acting: None }));
+                    self.apply_structure(motion_script::add_character(&self.source, &id, motion_script::Character { asset: self.lifecycle_asset.trim().into(), default_pose: None, voice: None, rig: None, holds: None, timing: Default::default(), principles: None, acting: None, swaps: None }));
                 }
                 if ui.button("Kopioi valittu hahmo").clicked() {
                     if let Some(character) = self.selected_actor.as_ref().and_then(|actor| self.script.as_ref()?.characters.get(actor)).cloned() {
@@ -3614,6 +3619,7 @@ impl Studio {
                     && (canvas.last_requested == canvas.shown || canvas.failed.is_some()))
                 || canvas.request.scene_index != self.scene_index
                 || canvas.request.captions != self.caption_mode
+                || canvas.swap_take != self.swap_triggers.revision
                 || !same_optional_arc(&canvas.request.manifest, &manifest)
                 || !same_optional_arc(&canvas.line_audio, &line_audio)
         });
@@ -3636,6 +3642,8 @@ impl Studio {
                     *tilt,
                 );
             }
+            self.swap_triggers
+                .preview_take(&mut preview_script, self.scene_index);
             self.native_canvas_generation = self.native_canvas_generation.wrapping_add(1);
             self.native_canvas = Some(NativeCanvas {
                 revision: self.sequence_revision,
@@ -3666,6 +3674,7 @@ impl Studio {
                 texture: previous_texture,
                 error: None,
                 screen_video_revision,
+                swap_take: self.swap_triggers.revision,
             });
         }
         let playing = self
@@ -3752,6 +3761,9 @@ impl Studio {
             ui.spinner();
             None
         };
+        if let Some(rect) = canvas_rect {
+            self.swap_triggers.legend(ui, rect, script, playing);
+        }
         for line in self.screen_videos.status(&screen_keys) {
             ui.colored_label(egui::Color32::from_rgb(220, 180, 90), line);
         }
@@ -5736,6 +5748,7 @@ impl Studio {
         if apply_rules {
             self.apply_rule_draft();
         }
+        self.swap_triggers_ui(ui);
     }
 
     fn apply_bone_draft(&mut self) {
@@ -7380,6 +7393,9 @@ impl Studio {
                     GESTURE,
                     0.0,
                 ),
+                motion_script::Event::Swap { set, variant, .. } => {
+                    (1, swap_triggers::timeline_label(set, variant), FACE, 0.0)
+                }
                 motion_script::Event::Emotion { value, .. } => (
                     1,
                     event_editor::expression_label(value).to_owned(),
@@ -8406,6 +8422,7 @@ impl eframe::App for Studio {
         }
         self.poll();
         self.sync_native_alignment();
+        self.swap_triggers_frame(ctx);
         if self.sequence_panel.busy() {
             self.busy = true;
         }

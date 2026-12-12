@@ -64,6 +64,7 @@ fn summary_event(index: usize, event: &Event) -> TimelineEvent {
         Event::Pose { value, .. } => ("pose", value.clone()),
         Event::Hold { item, .. } => ("hold", item.clone().unwrap_or_default()),
         Event::Speak { text, .. } => ("speak", text.clone()),
+        Event::Swap { set, variant, .. } => ("swap", format!("{set}: {variant}")),
     };
     TimelineEvent {
         index,
@@ -217,7 +218,8 @@ impl Document {
             Event::Gesture { value: v, .. }
             | Event::Emotion { value: v, .. }
             | Event::Face { value: v, .. }
-            | Event::Pose { value: v, .. } => *v = value,
+            | Event::Pose { value: v, .. }
+            | Event::Swap { variant: v, .. } => *v = value,
             Event::Move { gait, .. } => *gait = Some(value),
             Event::Hold { item, .. } => *item = (!value.is_empty()).then_some(value),
             Event::Speak { text, .. } => {

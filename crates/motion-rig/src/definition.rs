@@ -1675,6 +1675,39 @@ impl PreparedRig {
         offsets: &[(usize, Transform2)],
         input: ActingInput<'_>,
     ) -> Result<(Vec<EvaluatedPart>, Option<MouthShapes>), Error> {
+        self.evaluate_acting_swapped(offsets, input, &[])
+    }
+    /// Index of the part `part` and, for `Some(variant)`, of that variant among
+    /// the part's variants; `None` when either is unknown. Swap sets resolve
+    /// their part ids through this so indices follow the prepared (resolved) rig.
+    pub fn part_variant(
+        &self,
+        part: &str,
+        variant: Option<&str>,
+    ) -> Option<(usize, Option<usize>)> {
+        let index = self.parts.iter().position(|p| p.definition.id == part)?;
+        let variant = match variant {
+            None => None,
+            Some(v) => Some(
+                self.parts[index]
+                    .definition
+                    .variants
+                    .keys()
+                    .position(|k| k == v)?,
+            ),
+        };
+        Some((index, variant))
+    }
+    /// `evaluate_acting` with explicit part swaps (`(part, variant)`, `None` for
+    /// the base drawing) chosen by swap sets. Swaps replace the emotion and hand
+    /// shape picks of their part; a blink still closes the eyes. Out-of-range
+    /// indices fail with `InvalidDefinition`.
+    pub fn evaluate_acting_swapped(
+        &self,
+        offsets: &[(usize, Transform2)],
+        input: ActingInput<'_>,
+        swaps: &[(usize, Option<usize>)],
+    ) -> Result<(Vec<EvaluatedPart>, Option<MouthShapes>), Error> {
         let world = self.world(offsets)?;
         let mut picks: Vec<Option<usize>> = vec![None; self.parts.len()];
         if let Some(entries) = self.acting.expressions.get(input.emotion) {
@@ -1688,6 +1721,13 @@ impl PreparedRig {
                     picks[*part] = Some(variant);
                 }
             }
+        }
+        for (part, variant) in swaps {
+            let slot = picks.get_mut(*part).ok_or(Error::InvalidDefinition)?;
+            if variant.is_some_and(|v| v >= self.parts[*part].definition.variants.len()) {
+                return Err(Error::InvalidDefinition);
+            }
+            *slot = *variant;
         }
         if let (true, Some(blink)) = (input.blink, &self.acting.blink) {
             for (part, variant) in &blink.picks {

@@ -31,7 +31,8 @@ impl Draft {
             | Event::Gesture { at, actor, .. }
             | Event::Face { at, actor, .. }
             | Event::Hold { at, actor, .. }
-            | Event::Pose { at, actor, .. } => (at, actor),
+            | Event::Pose { at, actor, .. }
+            | Event::Swap { at, actor, .. } => (at, actor),
         };
         egui::ComboBox::from_id_salt("event_actor")
             .selected_text(actor.as_str())
@@ -128,6 +129,19 @@ impl Draft {
                             ui.selectable_value(item, Some(id.clone()), id);
                         }
                     });
+            }
+            Event::Swap { set, variant, .. } => {
+                // Names refer to the character's swap sets; Käytä validates them.
+                for (label, value) in [("Vaihtosarja", set), ("Vaihtoehto", variant)] {
+                    ui.horizontal(|ui| {
+                        ui.label(label);
+                        ui.add(
+                            crate::a11y::line(value)
+                                .char_limit(motion_script::swaps::MAX_SWAP_NAME * 4),
+                        )
+                        .named(label);
+                    });
+                }
             }
             Event::Gesture {
                 value, duration, ..

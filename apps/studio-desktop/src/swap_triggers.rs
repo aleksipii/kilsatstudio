@@ -1,0 +1,1114 @@
+//! Swap sets, trigger keys and "record triggers" (see `motion_script::swaps`).
+//!
+//! The panel edits one character's sets and triggers as a detached draft and
+//! applies it as one undoable source edit. While recording is armed and the
+//! stage plays, trigger key presses are collected on the playback clock; when
+//! playback stops the take is appended to the scene as ordinary, editable
+//! MotionScript events (one undo step). Nothing live reaches export: replay
+//! and export read the same events.
+use crate::a11y::Named;
+use crate::event_editor::{expression_label, gesture_label, pose_label};
+use eframe::egui;
+use motion_rig::HandSide;
+use motion_script::swaps::{
+    valid_trigger_key, SwapError, SwapSet, SwapSets, Trigger, TriggerAction, TriggerPress,
+    MAX_SWAP_NAME, MAX_TAKE_PRESSES, TRIGGER_KEYS,
+};
+use motion_script::Script;
+use std::collections::BTreeMap;
+
+/// Timeline label of a `swap` event.
+pub fn timeline_label(set: &str, variant: &str) -> String {
+    format!("{set}: {variant}")
+}
+
+/// Recording state and the panel's draft; one per studio window.
+#[derive(Default)]
+pub struct State {
+    /// "Tallenna laukaisimet" is on.
+    pub armed: bool,
+    take: Vec<TriggerPress>,
+    /// Scene index and source the take was recorded against.
+    take_context: Option<(usize, String)>,
+    /// Bumped when the take changes, so the stage preview is rebuilt.
+    pub revision: u64,
+    /// Last trigger fired, for the stage legend.
+    last: Option<String>,
+    draft: Option<Draft>,
+    new_set_name: String,
+    new_set_kind: usize,
+    new_variant: BTreeMap<String, String>,
+}
+
+struct Draft {
+    actor: String,
+    source: String,
+    swaps: SwapSets,
+}
+
+const KINDS: [(&str, &str); 5] = [
+    ("expression", "Ilme"),
+    ("parts", "Osat (hattu, asu, esine)"),
+    ("hand_shape", "Käden muoto"),
+    ("prop", "Kädessä oleva esine"),
+    ("pose", "Asento"),
+];
+
+fn kind_label(kind: &str) -> &'static str {
+    KINDS
+        .iter()
+        .find(|(k, _)| *k == kind)
+        .map(|(_, l)| *l)
+        .unwrap_or("Sarja")
+}
+
+fn hand_label(hand: HandSide) -> &'static str {
+    match hand {
+        HandSide::Left => "vasen",
+        HandSide::Right => "oikea",
+    }
+}
+
+/// Finnish text for a swap error, for the panel and the status bar.
+pub fn fi_error(error: &SwapError) -> String {
+    use SwapError as E;
+    match error {
+        E::UnsupportedVersion { actor, found } => format!(
+            "{actor}: vaihtosarjojen versiota {found} ei tueta (tuettu versio on {}).",
+            motion_script::SWAPS_VERSION
+        ),
+        E::BadName { actor, name, .. } => format!(
+            "{actor}: nimen \"{name}\" pitää olla 1–{MAX_SWAP_NAME} merkkiä ilman ohjausmerkkejä tai reunavälilyöntejä."
+        ),
+        E::Bound { actor, what, limit } => {
+            format!("{actor}: raja ylittyi ({what}, enintään {limit}).")
+        }
+        E::EmptySet { actor, set } => {
+            format!("{actor}: sarjassa {set} ei ole yhtään vaihtoehtoa.")
+        }
+        E::NeedsRig { actor, set, reason, .. } => format!(
+            "{actor}: sarja {set} tarvitsee oman hahmorakenteen (rig). Syy: {reason}."
+        ),
+        E::BadVariant {
+            actor,
+            set,
+            variant,
+            reason,
+        } => format!("{actor}: sarjan {set} vaihtoehto {variant} ei sovi hahmoon: {reason}."),
+        E::Conflict {
+            actor,
+            first,
+            second,
+            channel,
+        } => format!(
+            "{actor}: ristiriita – sarjat {first} ja {second} ohjaavat molemmat kohdetta {}. Yksi kohde kuuluu yhdelle sarjalle.",
+            channel_label(channel)
+        ),
+        E::BadKey { actor, key } => format!(
+            "{actor}: näppäin \"{key}\" ei kelpaa; käytä yhtä pientä kirjainta a–z tai numeroa 0–9."
+        ),
+        E::DuplicateKey { actor, key } => {
+            format!("{actor}: näppäin {key} on sidottu kahdesti.")
+        }
+        E::BadTrigger { actor, key } => format!(
+            "{actor}: laukaisin {key} tarvitsee joko sarjan ja vaihtoehdon tai eleen."
+        ),
+        E::UnknownSet { actor, key, set } => {
+            format!("{actor}: laukaisin {key} viittaa puuttuvaan sarjaan {set}.")
+        }
+        E::UnknownVariant {
+            actor,
+            key,
+            set,
+            variant,
+        } => format!("{actor}: laukaisin {key}: sarjassa {set} ei ole vaihtoehtoa {variant}."),
+        E::BadGesture { actor, key, reason } => {
+            format!("{actor}: laukaisimen {key} ele ei kelpaa: {reason}.")
+        }
+        E::UnboundKey { actor, key } => {
+            format!("{actor}: näppäimeen {key} ei ole sidottu laukaisinta.")
+        }
+        E::UnknownActor(actor) => format!("Hahmoa {actor} ei ole."),
+        E::UnknownScene(index) => format!("Kohtausta {} ei ole.", index + 1),
+        E::OutsideScene { at, duration } => format!(
+            "Painallus kohdassa {at:.3} s on kohtauksen ulkopuolella (0–{duration} s)."
+        ),
+        E::NoTimeLeft { at } => {
+            format!("Ele kohdassa {at:.3} s ei mahdu ennen kohtauksen loppua.")
+        }
+        E::TakeTooLong => format!("Yhdessä otossa voi olla enintään {MAX_TAKE_PRESSES} painallusta."),
+        E::EventUnknownSet { actor, set } => {
+            format!("{actor}: vaihtotapahtuma viittaa puuttuvaan sarjaan {set}.")
+        }
+        E::EventWrongKind { actor, set, event, .. } => format!(
+            "{actor}: sarja {set} tallennetaan {event}-tapahtumina, ei vaihtotapahtumina."
+        ),
+        E::EventUnknownVariant {
+            actor,
+            set,
+            variant,
+        } => format!("{actor}: sarjassa {set} ei ole vaihtoehtoa {variant}."),
+    }
+}
+
+fn channel_label(channel: &str) -> String {
+    match channel.split_once(':') {
+        Some(("part", part)) => format!("osa {part}"),
+        Some(("hold", joint)) => format!("käden {joint} esine"),
+        _ if channel == "expression" => "ilme".into(),
+        _ if channel == "pose" => "asento".into(),
+        _ => channel.into(),
+    }
+}
+
+/// Finnish label of what a trigger does.
+fn trigger_label(trigger: &Trigger) -> String {
+    match trigger.action() {
+        Some(TriggerAction::Variant { set, variant }) => timeline_label(set, variant),
+        Some(TriggerAction::Gesture { value, duration }) => {
+            format!("ele: {} {duration:.1} s", gesture_label(value))
+        }
+        None => "(keskeneräinen)".into(),
+    }
+}
+
+/// Every `(actor, trigger)` of the screenplay, in actor then key order.
+fn all_triggers(script: &Script) -> Vec<(&str, &Trigger)> {
+    let mut out: Vec<(&str, &Trigger)> = script
+        .characters
+        .iter()
+        .filter_map(|(id, c)| Some((id.as_str(), c.swaps.as_ref()?)))
+        .flat_map(|(id, s)| s.triggers.iter().map(move |t| (id, t)))
+        .collect();
+    out.sort_by(|a, b| a.0.cmp(b.0).then(a.1.key.cmp(&b.1.key)));
+    out
+}
+
+impl State {
+    /// Presses waiting to be written when playback stops.
+    pub fn pending(&self) -> usize {
+        self.take.len()
+    }
+
+    /// Collect trigger keys pressed this frame at scene time `time`. Only
+    /// called while recording is armed and the stage plays.
+    pub fn read_keys(
+        &mut self,
+        ctx: &egui::Context,
+        script: &Script,
+        scene_index: usize,
+        source: &str,
+        time: f64,
+    ) {
+        if ctx.wants_keyboard_input() {
+            return;
+        }
+        let triggers = all_triggers(script);
+        let mut keys: Vec<&str> = triggers.iter().map(|(_, t)| t.key.as_str()).collect();
+        keys.sort_unstable();
+        keys.dedup();
+        for key in keys {
+            let Some(egui_key) = egui::Key::from_name(key) else {
+                continue;
+            };
+            if !ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui_key)) {
+                continue;
+            }
+            if self.take.is_empty() {
+                self.take_context = Some((scene_index, source.to_owned()));
+            }
+            for (actor, trigger) in triggers.iter().filter(|(_, t)| t.key == key) {
+                if self.take.len() >= MAX_TAKE_PRESSES {
+                    break;
+                }
+                self.take.push(TriggerPress {
+                    actor: (*actor).to_owned(),
+                    key: key.to_owned(),
+                    at: time,
+                });
+                self.last = Some(format!("{actor} · {key} → {}", trigger_label(trigger)));
+            }
+            self.revision = self.revision.wrapping_add(1);
+        }
+    }
+
+    /// Take the recorded presses with the scene and source they belong to.
+    pub fn finish_take(&mut self) -> Option<(usize, String, Vec<TriggerPress>)> {
+        let (scene, source) = self.take_context.take()?;
+        let presses = std::mem::take(&mut self.take);
+        self.revision = self.revision.wrapping_add(1);
+        (!presses.is_empty()).then_some((scene, source, presses))
+    }
+
+    /// Add the take so far to a preview copy, so the stage shows the swaps
+    /// before they are written. Invalid presses are skipped here; writing
+    /// the take reports them.
+    pub fn preview_take(&self, script: &mut Script, scene_index: usize) {
+        if self
+            .take_context
+            .as_ref()
+            .is_none_or(|(scene, _)| *scene != scene_index)
+        {
+            return;
+        }
+        let events: Vec<_> = self
+            .take
+            .iter()
+            .filter_map(|p| {
+                motion_script::trigger_event(script, scene_index, &p.actor, &p.key, p.at).ok()
+            })
+            .collect();
+        if let Some(scene) = script.scenes.get_mut(scene_index) {
+            scene.events.extend(events);
+        }
+    }
+
+    /// Key legend over the stage image: every trigger, the recording state
+    /// and the last trigger fired.
+    pub fn legend(&self, ui: &egui::Ui, stage: egui::Rect, script: &Script, playing: bool) {
+        let triggers = all_triggers(script);
+        if triggers.is_empty() {
+            return;
+        }
+        let mut lines = vec![if self.armed && playing {
+            format!("● TALLENNETAAN · {} painallusta", self.take.len())
+        } else if self.armed {
+            "Tallennus valmiina: toista näyttämö ja paina näppäimiä".into()
+        } else {
+            "Laukaisimet (tallennus pois)".into()
+        }];
+        const SHOWN: usize = 12;
+        for (actor, trigger) in triggers.iter().take(SHOWN) {
+            lines.push(format!(
+                "{}  {actor}: {}",
+                trigger.key.to_uppercase(),
+                trigger_label(trigger)
+            ));
+        }
+        if triggers.len() > SHOWN {
+            lines.push(format!("… ja {} muuta", triggers.len() - SHOWN));
+        }
+        if let Some(last) = &self.last {
+            lines.push(format!("Viimeksi: {last}"));
+        }
+        let text = lines.join("\n");
+        let painter = ui.painter_at(stage);
+        let font = egui::FontId::monospace(11.0);
+        let galley = painter.layout_no_wrap(text, font, egui::Color32::from_gray(240));
+        let rect = egui::Rect::from_min_size(
+            stage.left_top() + egui::vec2(8.0, 8.0),
+            galley.size() + egui::vec2(12.0, 10.0),
+        );
+        painter.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(190));
+        if self.armed && playing {
+            painter.rect_stroke(
+                rect,
+                4.0,
+                egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(220, 70, 70)),
+                egui::StrokeKind::Outside,
+            );
+        }
+        painter.galley(
+            rect.min + egui::vec2(6.0, 5.0),
+            galley,
+            egui::Color32::WHITE,
+        );
+    }
+
+    /// The sets and triggers panel. Returns a source edit to apply.
+    pub fn panel(
+        &mut self,
+        ui: &mut egui::Ui,
+        script: &Script,
+        source: &str,
+        selected_actor: Option<&str>,
+    ) -> Option<Option<SwapSets>> {
+        ui.checkbox(&mut self.armed, "Tallenna laukaisimet (⇧⌘R)")
+            .on_hover_text(
+                "Kun näyttämö toistuu, laukaisinnäppäimet kirjoittavat tapahtumia ruudun tarkkuudella. Otto lisätään aikajanalle, kun toisto pysähtyy; Kumoa poistaa koko oton.",
+            );
+        if self.armed && !self.take.is_empty() {
+            ui.label(format!("Otossa {} painallusta.", self.take.len()));
+        }
+        ui.small("Laukaisimet toimivat vain, kun mikään tekstikenttä ei ole aktiivinen.");
+        let actors: Vec<&String> = script.characters.keys().collect();
+        let Some(first) = actors.first() else {
+            ui.weak("Lisää ensin hahmo.");
+            return None;
+        };
+        let stale = self
+            .draft
+            .as_ref()
+            .is_none_or(|d| d.source != source || !script.characters.contains_key(&d.actor));
+        if stale {
+            let actor = selected_actor
+                .filter(|a| script.characters.contains_key(*a))
+                .unwrap_or(first)
+                .to_owned();
+            self.reload(script, source, actor);
+        }
+        let mut switch_to = None;
+        {
+            let draft = self.draft.as_ref().expect("draft loaded");
+            egui::ComboBox::from_id_salt("swap_actor")
+                .selected_text(draft.actor.as_str())
+                .show_ui(ui, |ui| {
+                    for actor in &actors {
+                        if ui
+                            .selectable_label(**actor == draft.actor, actor.as_str())
+                            .clicked()
+                        {
+                            switch_to = Some((*actor).clone());
+                        }
+                    }
+                })
+                .response
+                .named("Hahmo");
+        }
+        if let Some(actor) = switch_to {
+            self.reload(script, source, actor);
+        }
+        let draft = self.draft.as_mut().expect("draft loaded");
+        let character = &script.characters[&draft.actor];
+        let rig = character.rig.as_ref();
+        // Sets.
+        ui.label(egui::RichText::new("Vaihtosarjat").strong());
+        let mut remove_set = None;
+        for (name, set) in draft.swaps.sets.iter_mut() {
+            egui::CollapsingHeader::new(format!("{name} · {}", kind_label(set.kind())))
+                .id_salt(("swap_set", name.as_str()))
+                .show(ui, |ui| {
+                    set_ui(ui, name, set, rig);
+                    let entry = self.new_variant.entry(name.clone()).or_default();
+                    ui.horizontal(|ui| {
+                        ui.add(
+                            crate::a11y::line(entry)
+                                .char_limit(MAX_SWAP_NAME)
+                                .desired_width(120.0),
+                        )
+                        .named("Uuden vaihtoehdon nimi");
+                        if ui.button("Lisää vaihtoehto").clicked() && !entry.trim().is_empty() {
+                            add_variant(set, entry.trim(), rig);
+                            entry.clear();
+                        }
+                    });
+                    if ui.button(format!("Poista sarja {name}")).clicked() {
+                        remove_set = Some(name.clone());
+                    }
+                });
+        }
+        if let Some(name) = remove_set {
+            draft.swaps.sets.remove(&name);
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                crate::a11y::line(&mut self.new_set_name)
+                    .char_limit(MAX_SWAP_NAME)
+                    .desired_width(110.0),
+            )
+            .named("Uuden sarjan nimi");
+            egui::ComboBox::from_id_salt("swap_new_kind")
+                .selected_text(KINDS[self.new_set_kind].1)
+                .show_ui(ui, |ui| {
+                    for (i, (_, label)) in KINDS.iter().enumerate() {
+                        ui.selectable_value(&mut self.new_set_kind, i, *label);
+                    }
+                })
+                .response
+                .named("Uuden sarjan laji");
+            let name = self.new_set_name.trim().to_owned();
+            if ui.button("Lisää sarja").clicked()
+                && !name.is_empty()
+                && !draft.swaps.sets.contains_key(&name)
+            {
+                draft
+                    .swaps
+                    .sets
+                    .insert(name, new_set(KINDS[self.new_set_kind].0));
+                self.new_set_name.clear();
+            }
+        });
+        // Triggers.
+        ui.label(egui::RichText::new("Laukaisimet").strong());
+        let targets = trigger_targets(&draft.swaps);
+        let mut remove_trigger = None;
+        for (index, trigger) in draft.swaps.triggers.iter_mut().enumerate() {
+            ui.horizontal_wrapped(|ui| {
+                egui::ComboBox::from_id_salt(("swap_key", index))
+                    .width(44.0)
+                    .selected_text(trigger.key.to_uppercase())
+                    .show_ui(ui, |ui| {
+                        for key in TRIGGER_KEYS.chars() {
+                            let key = key.to_string();
+                            ui.selectable_value(&mut trigger.key, key.clone(), key.to_uppercase());
+                        }
+                    })
+                    .response
+                    .named(format!("Laukaisimen {} näppäin", index + 1));
+                egui::ComboBox::from_id_salt(("swap_target", index))
+                    .selected_text(trigger_label(trigger))
+                    .show_ui(ui, |ui| {
+                        for target in &targets {
+                            if ui.selectable_label(false, target.label()).clicked() {
+                                target.write(trigger);
+                            }
+                        }
+                    })
+                    .response
+                    .named(format!("Laukaisimen {} kohde", index + 1));
+                if trigger.gesture.is_some() {
+                    let mut seconds = trigger.duration.unwrap_or(1.0);
+                    if ui
+                        .add(
+                            egui::DragValue::new(&mut seconds)
+                                .range(0.1..=30.0)
+                                .speed(0.05)
+                                .suffix(" s"),
+                        )
+                        .named(format!("Laukaisimen {} eleen kesto", index + 1))
+                        .changed()
+                    {
+                        trigger.duration = Some(seconds);
+                    }
+                }
+                if ui.button("Poista").clicked() {
+                    remove_trigger = Some(index);
+                }
+            });
+        }
+        if let Some(index) = remove_trigger {
+            draft.swaps.triggers.remove(index);
+        }
+        if ui.button("Lisää laukaisin").clicked() {
+            let used: Vec<&str> = draft
+                .swaps
+                .triggers
+                .iter()
+                .map(|t| t.key.as_str())
+                .collect();
+            let key = TRIGGER_KEYS
+                .chars()
+                .map(String::from)
+                .find(|k| !used.contains(&k.as_str()) && valid_trigger_key(k))
+                .unwrap_or_else(|| "a".into());
+            let mut trigger = Trigger {
+                key,
+                set: None,
+                variant: None,
+                gesture: Some("wave".into()),
+                duration: Some(1.0),
+            };
+            if let Some(first) = targets.first() {
+                first.write(&mut trigger);
+            }
+            draft.swaps.triggers.push(trigger);
+        }
+        // Validation and apply.
+        let check = draft.swaps.validate_for(&draft.actor, character);
+        if let Err(error) = &check {
+            ui.colored_label(egui::Color32::LIGHT_RED, fi_error(error));
+        }
+        let mut result = None;
+        let mut discard = false;
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(check.is_ok(), egui::Button::new("Käytä"))
+                .clicked()
+            {
+                let empty = draft.swaps.sets.is_empty() && draft.swaps.triggers.is_empty();
+                result = Some((!empty).then(|| draft.swaps.clone()));
+            }
+            discard = ui.button("Hylkää muutokset").clicked();
+        });
+        if discard {
+            self.draft = None;
+        }
+        result
+    }
+
+    fn reload(&mut self, script: &Script, source: &str, actor: String) {
+        let swaps = script
+            .characters
+            .get(&actor)
+            .and_then(|c| c.swaps.clone())
+            .unwrap_or_default();
+        self.draft = Some(Draft {
+            actor,
+            source: source.to_owned(),
+            swaps,
+        });
+    }
+
+    /// The actor whose draft the panel edits.
+    pub fn draft_actor(&self) -> Option<&str> {
+        self.draft.as_ref().map(|d| d.actor.as_str())
+    }
+}
+
+fn new_set(kind: &str) -> SwapSet {
+    match kind {
+        "parts" => SwapSet::Parts {
+            variants: BTreeMap::new(),
+        },
+        "hand_shape" => SwapSet::HandShape {
+            hand: HandSide::Right,
+            variants: BTreeMap::new(),
+        },
+        "prop" => SwapSet::Prop {
+            hand: HandSide::Right,
+            variants: BTreeMap::new(),
+        },
+        "pose" => SwapSet::Pose {
+            variants: BTreeMap::new(),
+        },
+        _ => SwapSet::Expression {
+            variants: BTreeMap::new(),
+        },
+    }
+}
+
+fn add_variant(set: &mut SwapSet, name: &str, rig: Option<&motion_rig::RigDefinition>) {
+    let name = name.to_owned();
+    match set {
+        SwapSet::Expression { variants } => {
+            variants.entry(name).or_insert_with(|| "neutral".into());
+        }
+        SwapSet::Pose { variants } => {
+            variants.entry(name).or_insert_with(|| "stand".into());
+        }
+        SwapSet::HandShape { variants, .. } => {
+            variants.entry(name).or_insert_with(|| "fist".into());
+        }
+        SwapSet::Prop { variants, .. } => {
+            variants.entry(name).or_insert(None);
+        }
+        SwapSet::Parts { variants } => {
+            let part = rig
+                .and_then(|r| r.parts.first())
+                .map(|p| p.id.clone())
+                .unwrap_or_default();
+            variants
+                .entry(name)
+                .or_insert_with(|| BTreeMap::from([(part, None)]));
+        }
+    }
+}
+
+fn combo(
+    ui: &mut egui::Ui,
+    salt: impl std::hash::Hash,
+    name: &str,
+    value: &mut String,
+    options: &[&str],
+    label: fn(&str) -> &str,
+) {
+    egui::ComboBox::from_id_salt(salt)
+        .selected_text(label(value))
+        .show_ui(ui, |ui| {
+            for option in options {
+                ui.selectable_value(value, (*option).to_owned(), label(option));
+            }
+        })
+        .response
+        .named(name);
+}
+
+fn hand_combo(ui: &mut egui::Ui, salt: &str, hand: &mut HandSide) {
+    egui::ComboBox::from_id_salt(("swap_hand", salt))
+        .selected_text(format!("Käsi: {}", hand_label(*hand)))
+        .show_ui(ui, |ui| {
+            ui.selectable_value(hand, HandSide::Left, "vasen");
+            ui.selectable_value(hand, HandSide::Right, "oikea");
+        })
+        .response
+        .named("Käsi");
+}
+
+fn set_ui(
+    ui: &mut egui::Ui,
+    set_name: &str,
+    set: &mut SwapSet,
+    rig: Option<&motion_rig::RigDefinition>,
+) {
+    const EMOTIONS: [&str; 5] = ["neutral", "happy", "sad", "surprised", "angry"];
+    let mut remove = None;
+    match set {
+        SwapSet::Expression { variants } => {
+            for (name, value) in variants.iter_mut() {
+                ui.horizontal(|ui| {
+                    ui.label(name.as_str());
+                    combo(
+                        ui,
+                        ("swap_v", set_name, name.as_str()),
+                        name,
+                        value,
+                        &EMOTIONS,
+                        expression_label,
+                    );
+                    if ui.small_button("Poista").clicked() {
+                        remove = Some(name.clone());
+                    }
+                });
+            }
+            if let Some(name) = remove {
+                variants.remove(&name);
+            }
+        }
+        SwapSet::Pose { variants } => {
+            for (name, value) in variants.iter_mut() {
+                ui.horizontal(|ui| {
+                    ui.label(name.as_str());
+                    combo(
+                        ui,
+                        ("swap_v", set_name, name.as_str()),
+                        name,
+                        value,
+                        &motion_script::POSES,
+                        pose_label,
+                    );
+                    if ui.small_button("Poista").clicked() {
+                        remove = Some(name.clone());
+                    }
+                });
+            }
+            if let Some(name) = remove {
+                variants.remove(&name);
+            }
+        }
+        SwapSet::HandShape { hand, variants } => {
+            hand_combo(ui, set_name, hand);
+            for (name, value) in variants.iter_mut() {
+                ui.horizontal(|ui| {
+                    ui.label(name.as_str());
+                    combo(
+                        ui,
+                        ("swap_v", set_name, name.as_str()),
+                        name,
+                        value,
+                        &motion_rig::HAND_SHAPE_NAMES,
+                        |s| s,
+                    );
+                    if ui.small_button("Poista").clicked() {
+                        remove = Some(name.clone());
+                    }
+                });
+            }
+            if let Some(name) = remove {
+                variants.remove(&name);
+            }
+        }
+        SwapSet::Prop { hand, variants } => {
+            hand_combo(ui, set_name, hand);
+            let items: Vec<String> = motion_rig::stick_studio_hand_props()
+                .map(|c| c.items.iter().map(|i| i.id.clone()).collect())
+                .unwrap_or_default();
+            for (name, item) in variants.iter_mut() {
+                ui.horizontal(|ui| {
+                    ui.label(name.as_str());
+                    egui::ComboBox::from_id_salt(("swap_v", set_name, name.as_str()))
+                        .selected_text(item.as_deref().unwrap_or("(tyhjä käsi)"))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(item, None, "(tyhjä käsi)");
+                            for id in &items {
+                                ui.selectable_value(item, Some(id.clone()), id);
+                            }
+                        })
+                        .response
+                        .named(name.as_str());
+                    if ui.small_button("Poista").clicked() {
+                        remove = Some(name.clone());
+                    }
+                });
+            }
+            if let Some(name) = remove {
+                variants.remove(&name);
+            }
+        }
+        SwapSet::Parts { variants } => {
+            let Some(rig) = rig else {
+                ui.colored_label(
+                    egui::Color32::LIGHT_RED,
+                    "Osien vaihto tarvitsee hahmolle oman rakenteen (rig).",
+                );
+                return;
+            };
+            let part_ids: Vec<&str> = rig.parts.iter().map(|p| p.id.as_str()).collect();
+            for (name, picks) in variants.iter_mut() {
+                ui.label(egui::RichText::new(name.as_str()).strong());
+                let mut drop_part = None;
+                let mut renames = Vec::new();
+                for (part, drawn) in picks.iter_mut() {
+                    ui.horizontal_wrapped(|ui| {
+                        let mut chosen = part.clone();
+                        egui::ComboBox::from_id_salt((
+                            "swap_part",
+                            set_name,
+                            name.as_str(),
+                            part.as_str(),
+                        ))
+                        .selected_text(format!("Osa: {chosen}"))
+                        .show_ui(ui, |ui| {
+                            for id in &part_ids {
+                                ui.selectable_value(&mut chosen, (*id).to_owned(), *id);
+                            }
+                        })
+                        .response
+                        .named("Osa");
+                        if chosen != *part {
+                            renames.push((part.clone(), chosen));
+                        }
+                        let variants_of: Vec<String> = rig
+                            .parts
+                            .iter()
+                            .find(|p| p.id == *part)
+                            .map(|p| p.variants.keys().cloned().collect())
+                            .unwrap_or_default();
+                        egui::ComboBox::from_id_salt((
+                            "swap_draw",
+                            set_name,
+                            name.as_str(),
+                            part.as_str(),
+                        ))
+                        .selected_text(drawn.as_deref().unwrap_or("(perusmuoto)"))
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(drawn, None, "(perusmuoto)");
+                            for v in &variants_of {
+                                ui.selectable_value(drawn, Some(v.clone()), v);
+                            }
+                        })
+                        .response
+                        .named("Osan piirros");
+                        if ui.small_button("Poista osa").clicked() {
+                            drop_part = Some(part.clone());
+                        }
+                    });
+                }
+                for (old, new) in renames {
+                    picks.remove(&old);
+                    picks.insert(new, None);
+                }
+                if let Some(part) = drop_part {
+                    picks.remove(&part);
+                }
+                ui.horizontal(|ui| {
+                    if ui
+                        .small_button(format!("Lisää osa vaihtoehtoon {name}"))
+                        .clicked()
+                    {
+                        if let Some(free) = part_ids.iter().find(|p| !picks.contains_key(**p)) {
+                            picks.insert((*free).to_owned(), None);
+                        }
+                    }
+                    if ui
+                        .small_button(format!("Poista vaihtoehto {name}"))
+                        .clicked()
+                    {
+                        remove = Some(name.clone());
+                    }
+                });
+            }
+            if let Some(name) = remove {
+                variants.remove(&name);
+            }
+        }
+    }
+}
+
+/// A choice in a trigger's target combo.
+enum Target {
+    Variant(String, String),
+    Gesture(&'static str),
+}
+impl Target {
+    fn label(&self) -> String {
+        match self {
+            Self::Variant(set, variant) => timeline_label(set, variant),
+            Self::Gesture(value) => format!("ele: {}", gesture_label(value)),
+        }
+    }
+    fn write(&self, trigger: &mut Trigger) {
+        match self {
+            Self::Variant(set, variant) => {
+                trigger.set = Some(set.clone());
+                trigger.variant = Some(variant.clone());
+                trigger.gesture = None;
+                trigger.duration = None;
+            }
+            Self::Gesture(value) => {
+                trigger.set = None;
+                trigger.variant = None;
+                trigger.gesture = Some((*value).to_owned());
+                trigger.duration.get_or_insert(1.0);
+            }
+        }
+    }
+}
+
+/// Set variants first, then the gestures: the named library's first.
+fn trigger_targets(swaps: &SwapSets) -> Vec<Target> {
+    let mut out: Vec<Target> = swaps
+        .sets
+        .iter()
+        .flat_map(|(set, s)| {
+            s.variant_names()
+                .into_iter()
+                .map(move |v| Target::Variant(set.clone(), v.to_owned()))
+        })
+        .collect();
+    let library = motion_script::NAMED_MOTIONS
+        .iter()
+        .filter_map(|m| match m.kind {
+            motion_script::MotionKind::Gesture(g) => Some(g),
+            _ => None,
+        });
+    let mut gestures: Vec<&'static str> = library.collect();
+    for g in motion_scene::GESTURES {
+        if !gestures.contains(&g) {
+            gestures.push(g);
+        }
+    }
+    out.extend(gestures.into_iter().map(Target::Gesture));
+    out
+}
+
+/// Studio wiring, kept here so `main.rs` only calls in.
+impl crate::Studio {
+    pub(crate) fn stage_playing(&self) -> bool {
+        self.scene_transport
+            .as_ref()
+            .is_some_and(|p| p.is_playing())
+            || self.playback.as_ref().is_some_and(|p| p.snapshot().playing)
+    }
+
+    /// Per frame: toggle shortcut, collect presses while recording, and write
+    /// the take once playback stops.
+    pub(crate) fn swap_triggers_frame(&mut self, ctx: &egui::Context) {
+        let toggle = egui::KeyboardShortcut::new(
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+            egui::Key::R,
+        );
+        if ctx.input_mut(|i| i.consume_shortcut(&toggle)) {
+            self.swap_triggers.armed = !self.swap_triggers.armed;
+            self.status = if self.swap_triggers.armed {
+                "Laukaisimien tallennus päällä: toista näyttämö ja paina laukaisinnäppäimiä.".into()
+            } else {
+                "Laukaisimien tallennus pois.".into()
+            };
+        }
+        let playing = self.stage_playing();
+        if self.swap_triggers.armed && playing && !self.busy && !self.export_busy {
+            if let Some(script) = &self.script {
+                self.swap_triggers.read_keys(
+                    ctx,
+                    script,
+                    self.scene_index,
+                    &self.source,
+                    self.playhead,
+                );
+            }
+        }
+        if (!playing || !self.swap_triggers.armed) && self.swap_triggers.pending() > 0 {
+            self.write_trigger_take();
+        }
+    }
+
+    fn write_trigger_take(&mut self) {
+        let Some((scene, source, presses)) = self.swap_triggers.finish_take() else {
+            return;
+        };
+        if source != self.source {
+            self.set_error("Käsikirjoitus muuttui oton aikana; laukaisinotto hylättiin.");
+            return;
+        }
+        let result = motion_script::swaps::record_take(&source, scene, &presses);
+        match result {
+            Ok((edited, added)) => {
+                self.apply_structure(Ok(edited));
+                self.status = format!(
+                    "Laukaisinotto lisäsi {added} tapahtumaa aikajanalle. Kumoa poistaa koko oton."
+                );
+            }
+            Err(error) => self.set_error(format!("Laukaisinotto hylättiin: {error}")),
+        }
+    }
+
+    /// Inspector section for swap sets and triggers.
+    pub(crate) fn swap_triggers_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(script) = self.script.clone() else {
+            return;
+        };
+        let editable = !self.busy && !self.diagnostics_busy && !self.export_busy;
+        let mut apply = None;
+        ui.add_enabled_ui(editable, |ui| {
+            egui::CollapsingHeader::new("Vaihtosarjat ja laukaisimet").show(ui, |ui| {
+                apply = self.swap_triggers.panel(
+                    ui,
+                    &script,
+                    &self.source,
+                    self.selected_actor.as_deref(),
+                );
+            });
+        });
+        if let Some(swaps) = apply {
+            let Some(actor) = self.swap_triggers.draft_actor().map(str::to_owned) else {
+                return;
+            };
+            let result = motion_script::apply_swaps(&self.source, &actor, swaps);
+            self.apply_structure(result);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Studio;
+
+    fn demo_studio() -> Studio {
+        let mut studio = Studio::default();
+        studio.source = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../examples/swap-triggers/swap-demo.yaml"
+        ))
+        .unwrap();
+        // Start from an empty take so the recorded events are easy to find.
+        let mut script = motion_script::parse(&studio.source).unwrap();
+        script.scenes[0].events.clear();
+        studio.source = motion_script::to_source(&script).unwrap();
+        studio.validate();
+        assert!(studio.script.is_some(), "{}", studio.status);
+        studio
+    }
+
+    fn frame(
+        ctx: &egui::Context,
+        studio: &mut Studio,
+        keys: &[egui::Key],
+        modifiers: egui::Modifiers,
+    ) {
+        let _ = ctx.run(
+            egui::RawInput {
+                modifiers,
+                events: keys
+                    .iter()
+                    .map(|key| egui::Event::Key {
+                        key: *key,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers,
+                    })
+                    .collect(),
+                ..Default::default()
+            },
+            |ctx| {
+                studio.swap_triggers_frame(ctx);
+                egui::CentralPanel::default().show(ctx, |ui| studio.swap_triggers_ui(ui));
+            },
+        );
+    }
+
+    #[test]
+    fn recorded_take_lands_on_the_timeline_as_one_undo_step() {
+        let ctx = egui::Context::default();
+        let mut studio = demo_studio();
+        let before = studio.source.clone();
+        // ⇧⌘R arms recording.
+        frame(
+            &ctx,
+            &mut studio,
+            &[egui::Key::R],
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+        );
+        assert!(studio.swap_triggers.armed);
+        // Keys while paused are ignored.
+        frame(&ctx, &mut studio, &[egui::Key::H], egui::Modifiers::NONE);
+        assert_eq!(studio.swap_triggers.pending(), 0);
+        studio.scene_transport.as_mut().unwrap().play();
+        studio.playhead = 0.51;
+        frame(&ctx, &mut studio, &[egui::Key::H], egui::Modifiers::NONE);
+        studio.playhead = 1.26;
+        frame(
+            &ctx,
+            &mut studio,
+            &[egui::Key::Num2, egui::Key::W],
+            egui::Modifiers::NONE,
+        );
+        // An unbound key is not consumed or recorded.
+        frame(&ctx, &mut studio, &[egui::Key::X], egui::Modifiers::NONE);
+        assert_eq!(studio.swap_triggers.pending(), 3);
+        assert_eq!(studio.source, before, "nothing is written while playing");
+        // The preview copy already shows the take.
+        let mut preview = studio.script.clone().unwrap();
+        studio.swap_triggers.preview_take(&mut preview, 0);
+        assert_eq!(preview.scenes[0].events.len(), 3);
+        // Stopping writes the take.
+        studio.scene_transport.as_mut().unwrap().pause();
+        frame(&ctx, &mut studio, &[], egui::Modifiers::NONE);
+        assert_eq!(studio.swap_triggers.pending(), 0);
+        let events = &studio.script.as_ref().unwrap().scenes[0].events;
+        assert_eq!(events.len(), 3, "{}", studio.status);
+        assert!(
+            matches!(&events[0], motion_script::Event::Swap { at, set, .. } if *at == 0.5 && set == "hattu")
+        );
+        assert!(matches!(&events[1], motion_script::Event::Emotion { at, .. } if *at == 1.25));
+        assert!(matches!(&events[2], motion_script::Event::Gesture { at, .. } if *at == 1.25));
+        studio.undo_edit(false);
+        assert_eq!(studio.source, before);
+    }
+
+    #[test]
+    fn panel_applies_sets_and_reports_conflicts_in_finnish() {
+        let ctx = egui::Context::default();
+        let mut studio = demo_studio();
+        let script = studio.script.clone().unwrap();
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let applied = studio
+                    .swap_triggers
+                    .panel(ui, &script, &studio.source, None);
+                assert!(applied.is_none());
+                // The legend draws over any stage rectangle.
+                studio
+                    .swap_triggers
+                    .legend(ui, ui.max_rect(), &script, false);
+            });
+        });
+        let draft = studio.swap_triggers.draft.as_mut().unwrap();
+        assert_eq!(draft.actor, "SANNA");
+        let hattu = draft.swaps.sets["hattu"].clone();
+        draft.swaps.sets.insert("hattu2".into(), hattu);
+        let check = draft.swaps.validate_for(
+            "SANNA",
+            &studio.script.as_ref().unwrap().characters["SANNA"],
+        );
+        let message = fi_error(&check.unwrap_err());
+        assert!(
+            message.contains("ristiriita") && message.contains("osa hat"),
+            "{message}"
+        );
+        // Removing the duplicate and applying records one edit.
+        let draft = studio.swap_triggers.draft.as_mut().unwrap();
+        draft.swaps.sets.remove("hattu2");
+        draft.swaps.triggers.retain(|t| t.key != "w");
+        let swaps = draft.swaps.clone();
+        let result = motion_script::apply_swaps(&studio.source, "SANNA", Some(swaps));
+        studio.apply_structure(result);
+        let triggers = &studio.script.as_ref().unwrap().characters["SANNA"]
+            .swaps
+            .as_ref()
+            .unwrap()
+            .triggers;
+        assert!(triggers.iter().all(|t| t.key != "w"));
+    }
+
+    #[test]
+    fn every_error_has_finnish_text() {
+        let error = SwapError::BadKey {
+            actor: "A".into(),
+            key: "Ä".into(),
+        };
+        assert!(fi_error(&error).contains("näppäin"));
+        assert_eq!(timeline_label("hattu", "lippis"), "hattu: lippis");
+    }
+}

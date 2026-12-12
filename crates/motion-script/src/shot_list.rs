@@ -144,6 +144,7 @@ pub fn shot_list(script: &Script) -> Result<Vec<ShotInfo>, crate::Error> {
                         ("move", gait.clone().unwrap_or_else(|| "walk".into()))
                     }
                     Event::Pose { value, .. } => ("pose", value.clone()),
+                    Event::Swap { set, variant, .. } => ("swap", format!("{set} {variant}")),
                     Event::Face { value, .. } => ("face", value.clone()),
                     Event::Hold { item, .. } => {
                         ("hold", item.clone().unwrap_or_else(|| "none".into()))

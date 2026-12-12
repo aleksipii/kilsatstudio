@@ -175,7 +175,8 @@ fn start(event: &mut Event) -> &mut f64 {
         | Event::Speak { at, .. }
         | Event::Face { at, .. }
         | Event::Hold { at, .. }
-        | Event::Pose { at, .. } => at,
+        | Event::Pose { at, .. }
+        | Event::Swap { at, .. } => at,
     }
 }
 
@@ -385,7 +386,9 @@ mod tests {
                 }
                 Event::Emotion { value, .. } => assert_eq!(value, "neutral"),
                 Event::Face { value, .. } => assert_eq!(value, "front"),
-                Event::Hold { .. } | Event::Pose { .. } => unreachable!("not created here"),
+                Event::Hold { .. } | Event::Pose { .. } | Event::Swap { .. } => {
+                    unreachable!("not created here")
+                }
                 Event::Speak { text, audio, .. } => {
                     assert_eq!(text, "New dialogue.");
                     assert!(audio.is_none());

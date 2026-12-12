@@ -22,6 +22,7 @@ mod mouth;
 pub use mouth::SPEECH_MOUTH_ID;
 mod props;
 mod reach;
+mod swaps;
 mod taps;
 pub mod tracks;
 pub use ik_tracks::LimbEnd;
@@ -1257,7 +1258,8 @@ pub(crate) fn evaluate_with(
                     Event::Speak { .. }
                     | Event::Face { .. }
                     | Event::Hold { .. }
-                    | Event::Pose { .. } => {}
+                    | Event::Pose { .. }
+                    | Event::Swap { .. } => {}
                 }
             }
             let (mut view, mut mirror) = facing_at(&events, id, time_seconds, timing.turn);
@@ -1522,7 +1524,9 @@ pub(crate) fn evaluate_with(
                     .zip(rig.world_transforms(&offsets).map_err(invalid)?)
                     .collect();
                 let mut drawn_mouths: Option<Vec<(Viseme, motion_rig::EvaluatedPart)>> = None;
-                if rig.has_acting() {
+                let swapped =
+                    swaps::picks(script.characters.get(id), rig, &events, id, time_seconds)?;
+                if rig.has_acting() || !swapped.is_empty() {
                     let mut holding = [false; 2];
                     if let Some(character) = script.characters.get(id) {
                         let state = hands_at(&events, id, time_seconds, &initial_hands(character));
@@ -1549,7 +1553,9 @@ pub(crate) fn evaluate_with(
                             holding,
                         ),
                     };
-                    let (parts, mouth) = rig.evaluate_acting(&offsets, input).map_err(invalid)?;
+                    let (parts, mouth) = rig
+                        .evaluate_acting_swapped(&offsets, input, &swapped)
+                        .map_err(invalid)?;
                     pose.rigid_parts = parts;
                     drawn_mouths = mouth.map(|m| {
                         m.shapes
