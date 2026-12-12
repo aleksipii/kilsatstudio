@@ -46,7 +46,10 @@ fn demo_parses_and_round_trips() {
     assert_eq!(swaps.sets.len(), 5);
     assert_eq!(swaps.triggers.len(), 14);
     let again = parse(&to_source(&script).unwrap()).unwrap();
-    assert_eq!(again.characters["SANNA"].swaps, script.characters["SANNA"].swaps);
+    assert_eq!(
+        again.characters["SANNA"].swaps,
+        script.characters["SANNA"].swaps
+    );
     assert_eq!(again.scenes[0].events, script.scenes[0].events);
 }
 
@@ -86,7 +89,9 @@ fn a_take_records_existing_event_types_and_swaps_at_frames() {
     for t in &times {
         assert_eq!((t * 24.0).fract(), 0.0, "{t} is on a frame");
     }
-    assert!(matches!(&events[0], Event::Swap { set, variant, .. } if set == "hattu" && variant == "lippis"));
+    assert!(
+        matches!(&events[0], Event::Swap { set, variant, .. } if set == "hattu" && variant == "lippis")
+    );
     assert!(matches!(&events[1], Event::Emotion { value, .. } if value == "happy"));
     assert!(
         matches!(&events[2], Event::Gesture { value, duration, .. } if value == "wave" && *duration == 1.2)
@@ -114,7 +119,10 @@ fn same_set_on_one_frame_keeps_the_last_press_and_gestures_end_with_the_scene() 
     let Event::Gesture { at, duration, .. } = &events[1] else {
         panic!("gesture expected");
     };
-    assert!((at + duration - 5.0).abs() < 1e-9, "gesture ends with the scene");
+    assert!(
+        (at + duration - 5.0).abs() < 1e-9,
+        "gesture ends with the scene"
+    );
     // A press at the very end snaps to the last frame inside the scene.
     let last = take_events(&script, 0, &[press("h", 4.999)]).unwrap();
     assert_eq!(last[0].actor_time().0, 119.0 / 24.0);
@@ -131,7 +139,11 @@ fn presses_snap_to_the_sample_clock_frame_start_at_any_frame_rate() {
             let start = (frame * 24_000 / u64::from(fps)) as f64 / 24_000.0;
             let next = ((frame + 1) * 24_000 / u64::from(fps)) as f64 / 24_000.0;
             for at in [start, start + 0.3 * (next - start), next - 1.0 / 24_000.0] {
-                assert_eq!(snap_to_frame(at, fps, 100.0).unwrap(), start, "{fps} fps frame {frame} at {at}");
+                assert_eq!(
+                    snap_to_frame(at, fps, 100.0).unwrap(),
+                    start,
+                    "{fps} fps frame {frame} at {at}"
+                );
             }
         }
     }
@@ -197,7 +209,9 @@ fn conflicting_sets_and_triggers_are_rejected() {
         matches!(&error, SwapError::Conflict { channel, .. } if channel == "part:hat"),
         "{error}"
     );
-    assert!(matches!(script.validate(), Err(Error::Validation(m)) if m.contains("both control part:hat")));
+    assert!(
+        matches!(script.validate(), Err(Error::Validation(m)) if m.contains("both control part:hat"))
+    );
 
     // A hand-shape set and a parts set on the same hand part.
     let script = with(&|s| {
@@ -206,7 +220,9 @@ fn conflicting_sets_and_triggers_are_rejected() {
             serde_yaml::from_str("{kind: parts, variants: {auki: {hand_r: open}}}").unwrap(),
         );
     });
-    assert!(matches!(swap_error(&script), SwapError::Conflict { channel, .. } if channel == "part:hand_r"));
+    assert!(
+        matches!(swap_error(&script), SwapError::Conflict { channel, .. } if channel == "part:hand_r")
+    );
 
     // Two expression sets.
     let script = with(&|s| {
@@ -226,14 +242,20 @@ fn conflicting_sets_and_triggers_are_rejected() {
     // Keys outside a–z / 0–9.
     for key in [" ", "A", "ä", "10", ""] {
         let script = with(&|s| s.triggers[0].key = key.into());
-        assert!(matches!(swap_error(&script), SwapError::BadKey { .. }), "{key:?}");
+        assert!(
+            matches!(swap_error(&script), SwapError::BadKey { .. }),
+            "{key:?}"
+        );
     }
 
     // Unknown references.
     let script = with(&|s| s.triggers[0].set = Some("puuttuu".into()));
     assert!(matches!(swap_error(&script), SwapError::UnknownSet { .. }));
     let script = with(&|s| s.triggers[0].variant = Some("puuttuu".into()));
-    assert!(matches!(swap_error(&script), SwapError::UnknownVariant { .. }));
+    assert!(matches!(
+        swap_error(&script),
+        SwapError::UnknownVariant { .. }
+    ));
     let script = with(&|s| {
         s.sets.insert(
             "rikki".into(),
@@ -277,7 +299,10 @@ fn conflicting_sets_and_triggers_are_rejected() {
     });
     assert!(matches!(swap_error(&script), SwapError::EmptySet { .. }));
     let script = with(&|s| s.version = 2);
-    assert!(matches!(swap_error(&script), SwapError::UnsupportedVersion { found: 2, .. }));
+    assert!(matches!(
+        swap_error(&script),
+        SwapError::UnsupportedVersion { found: 2, .. }
+    ));
     assert!(matches!(script.validate(), Err(Error::Unsupported(_))));
 }
 
@@ -295,7 +320,10 @@ characters:
 scenes: [{id: s, duration: 2, events: []}]
 "#;
     let error = parse(source).unwrap_err();
-    assert!(matches!(&error, Error::Unsupported(m) if m.contains("needs a custom rig")), "{error}");
+    assert!(
+        matches!(&error, Error::Unsupported(m) if m.contains("needs a custom rig")),
+        "{error}"
+    );
     // Expressions and gestures need no rig.
     let ok = source.replace(
         "hattu: {kind: parts, variants: {lippis: {hat: cap}}}",
@@ -347,6 +375,9 @@ fn swap_events_are_validated_against_the_sets() {
         matches!(bad.validate(), Err(Error::Validation(m)) if m.contains("recorded with emotion events"))
     );
     // Unknown fields in the swaps block are syntax errors.
-    let source = demo_source().replace("version: 1\n      sets:", "version: 1\n      extra: 1\n      sets:");
+    let source = demo_source().replace(
+        "version: 1\n      sets:",
+        "version: 1\n      extra: 1\n      sets:",
+    );
     assert!(matches!(parse(&source), Err(Error::Syntax(_))));
 }

@@ -1680,7 +1680,11 @@ impl PreparedRig {
     /// Index of the part `part` and, for `Some(variant)`, of that variant among
     /// the part's variants; `None` when either is unknown. Swap sets resolve
     /// their part ids through this so indices follow the prepared (resolved) rig.
-    pub fn part_variant(&self, part: &str, variant: Option<&str>) -> Option<(usize, Option<usize>)> {
+    pub fn part_variant(
+        &self,
+        part: &str,
+        variant: Option<&str>,
+    ) -> Option<(usize, Option<usize>)> {
         let index = self.parts.iter().position(|p| p.definition.id == part)?;
         let variant = match variant {
             None => None,

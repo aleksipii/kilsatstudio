@@ -20,9 +20,9 @@ mod shot_list;
 mod shots;
 mod staging;
 pub mod story;
-pub mod swaps;
 #[cfg(test)]
 mod story_tests;
+pub mod swaps;
 pub mod timing;
 pub use acting::{
     character_acting, validate_intensity, ActingProfile, ActingSpec, ACTING_PRESETS,
@@ -74,14 +74,14 @@ pub use shots::{
     MAX_LINE_SECONDS, MAX_SHOTS, MAX_SHOT_EVENTS, MAX_SHOT_SECONDS, MAX_TAIL,
     OVER_THE_SHOULDER_SHIFT,
 };
-pub use swaps::{
-    apply_swaps, record_take, take_events, trigger_event, SwapError, SwapSet, SwapSets, Trigger,
-    TriggerAction, TriggerPress, SWAPS_VERSION,
-};
 pub use staging::{
     check_staging, StagedAction, StagingCheck, StagingNote, GROUNDED_ARC_LIFT, STAGGER_HINT_FRAMES,
 };
 use std::collections::BTreeMap;
+pub use swaps::{
+    apply_swaps, record_take, take_events, trigger_event, SwapError, SwapSet, SwapSets, Trigger,
+    TriggerAction, TriggerPress, SWAPS_VERSION,
+};
 pub use timing::{ActorEasing, ResolvedTiming, Timing, EASINGS};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

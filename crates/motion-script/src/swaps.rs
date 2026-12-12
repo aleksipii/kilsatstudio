@@ -609,9 +609,7 @@ fn check_gesture(character: &Character, value: &str, duration: f64) -> Result<()
     if let Some(rig) = &character.rig {
         let joint = gesture_joint(gesture);
         if !rig.joints.iter().any(|j| j.id == joint) {
-            return Err(format!(
-                "gesture {value} needs a rig joint named {joint}"
-            ));
+            return Err(format!("gesture {value} needs a rig joint named {joint}"));
         }
     }
     Ok(())
