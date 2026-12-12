@@ -1005,14 +1005,20 @@ fn glasses(style: Glasses, eye_y: f64) -> Vec<RigidPartDefinition> {
             Glasses::Square => polygon(
                 &format!("glasses_{side}"),
                 "head",
+                // Slightly chamfered corners, not smoothed: rounding a
+                // four-point lens makes it read as round.
                 &[
-                    [cx - 12.0, cy - 10.0],
-                    [cx + 12.0, cy - 10.0],
-                    [cx + 11.0, cy + 10.0],
-                    [cx - 11.0, cy + 10.0],
+                    [cx - 9.5, cy - 10.0],
+                    [cx + 9.5, cy - 10.0],
+                    [cx + 12.0, cy - 7.5],
+                    [cx + 11.0, cy + 7.5],
+                    [cx + 8.5, cy + 10.0],
+                    [cx - 8.5, cy + 10.0],
+                    [cx - 11.0, cy + 7.5],
+                    [cx - 12.0, cy - 7.5],
                 ],
                 lens_fill,
-                3,
+                0,
                 0.0,
             ),
             _ => ellipse(
