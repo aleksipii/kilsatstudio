@@ -101,8 +101,14 @@ impl PreparedAnimation {
             return Ok(found);
         }
         let time = (index as f64 / DANGLE_RATE).min(duration);
-        let scene =
-            crate::evaluate_with(script, self, scene_index, time, crate::Pass::DangleSample)?;
+        let scene = crate::evaluate_with(
+            script,
+            self,
+            scene_index,
+            time,
+            crate::Pass::DangleSample,
+            None,
+        )?;
         let sample = Arc::new(sample_from(&scene, self));
         let mut cache = self.dangle_cache.lock().unwrap_or_else(|e| e.into_inner());
         if cache.len() >= MAX_CACHED_SAMPLES {

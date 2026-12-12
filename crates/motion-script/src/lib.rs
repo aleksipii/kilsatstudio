@@ -9,6 +9,7 @@ pub mod event_log;
 mod foot_lock;
 pub mod format;
 mod holds;
+mod ik_tracks;
 pub mod intent;
 mod motion_catalog;
 mod principles;
@@ -37,6 +38,11 @@ pub use continuity::{
 pub use event_log::{EventLog, EventLogError, EventSource, ExternalEvent, LoggedEvent};
 pub use foot_lock::{set_foot_lock, FOOT_LOCK_GAITS, FOOT_LOCK_JOINTS};
 pub use holds::{held_rig, HeldProp, HoldsError};
+pub use ik_tracks::{
+    ik_chain, ik_support, move_ik_key, remove_ik_key, remove_ik_track, set_ik_flip_bend,
+    set_ik_key, set_ik_key_shape, IkKey, IkSample, IkSupport, IkTrack, IK_EFFECTORS,
+    MAX_IK_COORDINATE, MAX_IK_KEYS,
+};
 pub use motion_animation::{ClipWeights, HUMANOID_BONES};
 pub use motion_catalog::{
     check_named_motion, named_motion, MotionKind, NamedMotion, NAMED_MOTIONS,
@@ -269,6 +275,10 @@ pub struct Composition {
     /// instead of sliding it (see `foot_lock`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub foot_lock: Vec<String>,
+    /// Keyed hand and foot targets by actor, then effector (`hand_l`, `hand_r`,
+    /// `foot_l`, `foot_r`), reached with two-bone IK (see `ik_tracks`).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub ik_tracks: BTreeMap<String, BTreeMap<String, IkTrack>>,
 }
 /// Maximum gaze keys per actor and scene.
 pub const MAX_GAZE_KEYS: usize = 256;
@@ -398,6 +408,7 @@ impl Default for Composition {
             anchors: BTreeMap::new(),
             props: Vec::new(),
             foot_lock: Vec::new(),
+            ik_tracks: BTreeMap::new(),
         }
     }
 }
@@ -1690,6 +1701,7 @@ pub fn remove_character(source: &str, id: &str) -> Result<String, Error> {
             scene.composition.screens.retain(|cue| cue.actor != id);
             scene.composition.props.retain(|cue| cue.actor != id);
             scene.composition.foot_lock.retain(|actor| actor != id);
+            scene.composition.ik_tracks.remove(id);
             scene
                 .composition
                 .clip_instances
@@ -2225,6 +2237,7 @@ impl Script {
             }
             self.validate_screens(s)?;
             self.validate_foot_lock(s)?;
+            self.validate_ik_tracks(s)?;
             self.resolve_prop_cues(s)?;
             if s.composition.audio_cues.len() > MAX_AUDIO_CUES {
                 return Err(fail(format!(

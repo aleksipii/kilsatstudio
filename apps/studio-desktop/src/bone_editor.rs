@@ -205,7 +205,7 @@ impl Draft {
     }
 }
 
-fn easing_label(easing: ActorEasing) -> &'static str {
+pub(crate) fn easing_label(easing: ActorEasing) -> &'static str {
     match easing {
         ActorEasing::Linear => "Lineaarinen",
         ActorEasing::Smoothstep => "Pehmeä",
