@@ -5,8 +5,13 @@ Visible background layers draw before procedural characters and foreground layer
 after them, in document order within each plane. Optional half-open intervals use
 `EvaluatedScene.time` from the same validated scene/sample clock. Layers are not
 interleaved between individual characters. Hidden actor attachments are
-hidden with their actor. Attachments inherit actor translation only; root rotation
-and scale apply to procedural character bodies/faces, not attached artwork.
+hidden with their actor. Actor attachments inherit actor translation only. A bone-attached
+layer (`bone`) follows the actor's root pose composed with that bone's
+evaluated frame (`ActorPose::bones`), so it turns, scales and dangles with the
+bone; `motion_render::art_layer_transform` is the one placement rule used by the
+SVG export path, the GPU command path, the composited desktop preview and the
+editor's mask brush. The direct egui painter does not draw bone layers; scenes
+with them use the composited preview.
 
 Images support PNG/JPEG local assets. `motion-art` checks encoded sizes and header
 dimensions, decodes off the UI thread, and canonicalizes to PNG. SVG contains only

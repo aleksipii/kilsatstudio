@@ -101,6 +101,7 @@ fn layer(id: &str, content: Content, clip_shape: Option<ClipShape>) -> Layer {
         active: None,
         opacity: 1.0,
         attachment: None,
+        bone: None,
         clip: None,
         clip_shape,
         blend: BlendMode::Normal,
@@ -614,6 +615,43 @@ fn fixtures() -> Vec<Fixture> {
         none(),
         TOL_ACTOR,
     );
+    // Artwork on a bone: turned and scaled with the bone and the actor root.
+    let mut boned = doc(vec![
+        layer(
+            "badge",
+            fill(rect(-6.0, 0.0, 12.0, 34.0), rgba(230, 40, 40, 255)),
+            None,
+        ),
+        layer(
+            "band",
+            Content::Stroke {
+                points: vec![pt(-12.0, 40.0), pt(12.0, 48.0)],
+                color: rgba(40, 200, 120, 255),
+                width: 3.0,
+            },
+            None,
+        ),
+    ]);
+    for l in &mut boned.layers {
+        l.attachment = Some("EMMA".into());
+        l.bone = Some("arm".into());
+    }
+    let mut turned = base_scene("#181f2c");
+    turned.actors[0].rotation = 0.25;
+    let arm = motion_rig::Transform2 {
+        translation: motion_scene::Vec2::new(8.0, -40.0),
+        rotation: 0.7,
+        scale: motion_scene::Vec2::new(1.3, 1.3),
+    }
+    .affine();
+    turned.actors[0].bones = vec![("arm".into(), arm)];
+    push(
+        "bone_attached_rotated_art",
+        turned,
+        boned,
+        none(),
+        TOL_ACTOR,
+    );
     v
 }
 
@@ -761,6 +799,7 @@ fn pressure_probe_document() -> Document {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             blend: motion_art::BlendMode::Normal,
             content: Content::Rectangle {

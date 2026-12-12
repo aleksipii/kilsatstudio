@@ -46,6 +46,7 @@ fn animated(id: &str, frames: &[(&str, f64)], playback: Playback, rect: Rect) ->
         active: None,
         opacity: 1.0,
         attachment: None,
+        bone: None,
         clip: None,
         clip_shape: None,
         blend: BlendMode::Normal,

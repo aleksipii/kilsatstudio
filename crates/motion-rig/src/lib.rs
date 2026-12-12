@@ -10,13 +10,15 @@ pub mod screen;
 pub mod tap;
 pub use attachment::{AttachmentError, LimbChain, LimbJoints, PELVIS, STICK_LIMBS, TORSO};
 pub use definition::{
-    round_corners, ActingInput, BlinkDefinition, EllipseDefinition, EvaluatedOutline,
-    EvaluatedPart, EvaluatedTexture, ExpressionVariant, EyesDefinition, FaceView, IdleDefinition,
-    JointLimitDefinition, MouthShapes, OutlineDefinition, OutlineMode, PartTextureDefinition,
-    PartVariantDefinition, PreparedRig, RigDefinition, RigJointDefinition, RigidPartDefinition,
-    SpeechMouth, SpeechMouthKind, TextureFit, TextureGlow, VertexWeight, VisemeMapDefinition,
-    ELLIPSE_SEGMENTS, EMOTION_NAMES, MAX_EVALUATED_POINTS, MAX_IDLE_AMOUNT, MAX_JOINT_LIMIT,
-    MAX_OUTLINE_WIDTH, MAX_SMOOTH, VIEW_NAMES, VISEME_NAMES,
+    round_corners, ActingInput, BlinkDefinition, DangleDefinition, EllipseDefinition,
+    EvaluatedOutline, EvaluatedPart, EvaluatedTexture, ExpressionVariant, EyesDefinition, FaceView,
+    IdleDefinition, JointLimitDefinition, MouthShapes, OutlineDefinition, OutlineMode,
+    PartTextureDefinition, PartVariantDefinition, PreparedDangle, PreparedRig, RigDefinition,
+    RigJointDefinition, RigidPartDefinition, SpeechMouth, SpeechMouthKind, TextureFit, TextureGlow,
+    VertexWeight, VisemeMapDefinition, ELLIPSE_SEGMENTS, EMOTION_NAMES, MAX_DANGLES,
+    MAX_DANGLE_MASS, MAX_DANGLE_STIFFNESS, MAX_DANGLE_TIP, MAX_EVALUATED_POINTS, MAX_IDLE_AMOUNT,
+    MAX_JOINT_LIMIT, MAX_OUTLINE_WIDTH, MAX_SMOOTH, MIN_DANGLE_COEFFICIENT, MIN_DANGLE_TIP,
+    VIEW_NAMES, VISEME_NAMES,
 };
 pub use hand_shapes::{HandShape, HandShapesDefinition, HandsDefinition, HAND_SHAPE_NAMES};
 pub use ik::{solve_two_bone, BendDirection, IkError, LimbIk, TwoBoneSolution};

@@ -56,6 +56,27 @@ Tarkka jako: [ORK-G2-01](00-orkestroija.md#ork-g2-01--g2n-tiedostoalueet-a05-a06
       → `dangle_joint`/`apply_dangle` `spring.rs`:ssä, sopimus `docs/physics-springs.md`:ssä
       A05:n kiinnityssopimuksen (PR #117) pohjalta; A05:n katselmus kirjattu alle.
 
+### Jatkotehtävä: dangle kohtausarviointiin ja luuhun kiinnitetty kuvitus (11.12.2026, review)
+
+Haara `feat/dangle-and-bone-layers`. Muutosalue sovittu tehtävänannossa: `motion-rig`
+(määrittely), `motion-animation/src/spring.rs`, `motion-scene` (uusi `dangle.rs`,
+pieni kytkentä `lib.rs`:ään), `motion-library` (rakentaja), `motion-art`/`motion-project`
+(kuvitustason `bone`), `motion-render` (sijoitus), työpöydän `dangle_editor.rs`,
+`art_editor.rs` ja pienet `main.rs`-kytkennät. IK-raahaus ja `timeline_view.rs` eivät kuulu tähän.
+
+- [x] Rigin `dangles:` (`DangleDefinition`), validointi rigissä ja `dangle_joint`-sääntö
+      kohtausarvioinnissa; vanhat rigit ilman kenttää ennallaan.
+- [x] Jälkiliike kohtausarvioinnissa ajan puhtaana funktiona (kiinteä 60 Hz hila,
+      rajattu ikkuna, `follow_path`); aikahyppy = toisto = vienti (testattu bitilleen).
+- [x] Hahmoreseptin versio 3: hiukset, huivin pää, solmio ja hame omilla jousillaan;
+      versiot 1–2 ennallaan.
+- [x] Jousien muokkaus käyttöliittymässä (profiili tai omat kertoimet, kärki, raja).
+- [x] `ActorPose::bones` ja kuvitustason `bone`: seuraa luun sijaintia, kiertoa ja
+      skaalaa SVG-, GPU- ja esikatselupolulla; projektimuoto 3 vain käytettäessä.
+- [x] Luuvalitsin kuvitustason tarkastimessa.
+- [ ] Liikkeen visuaalinen arvio (vain yksittäisiä ruutuja katsottu).
+- [ ] Kytketyt ketjut (monilenkkinen hius), raahauksen vapautuksen jousi kohtaukseen.
+
 ## Hyväksymisehdot
 
 - Kaikki tulokset äärellisiä koko parametrialueella; liike jatkuva ζ ≈ 1 ympärillä.
@@ -115,3 +136,28 @@ Dangle-sopimus (haara `feat/a06-dangle-contract`, 2026-10-27):
 > `docs/agents/A06-fysiikka-vedettavat.md`. Toteuta fysiikka puhtaana ajan funktiona
 > `motion-animation`-crateen. Tee tarkistuslistan tehtävät, aja työtilan tarkistukset
 > ja päivitä tarkistuslista sekä Toteutunut lopputulema.
+
+Dangle kohtausarviointiin ja luuhun kiinnitetty kuvitus (haara
+`feat/dangle-and-bone-layers`, 11.12.2026):
+
+- `motion-rig`: `DangleDefinition`, `PreparedDangle`, `RigDefinition::dangles`
+  (`#[serde(default)]`), validointi `build`issa.
+- `motion-animation/src/spring.rs`: `SpringParams::follow_window`, `follow_path`.
+- `motion-scene`: `dangle.rs` (hilanäytteet välimuistilla, `apply`), `Pass`-valinta
+  (`DangleSample` ohittaa jouset ja käänteiskulman peilauksen), `ActorPose::bones`,
+  dangle-nivelten tarkistus `PreparedAnimation::new`issä; testit `tests/dangles.rs` (4).
+- `motion-library`: reseptiversio 3 (`add_dangles`); testi päivitetty versioon 4
+  tulevaisuuden versiona.
+- `motion-art` `Layer::bone`, `motion-project` `BONE_LAYERS_FORMAT_VERSION = 3`,
+  `saved_format_version`, luun olemassaolon tarkistus; testit `tests/bone_layers.rs` (3).
+- `motion-render`: `art_layer_transform` (yksi sijoitussääntö SVG:lle, GPU-komennoille,
+  esikatselulle ja maskisiveltimelle).
+- Työpöytä: `dangle_editor.rs` (paneeli + 2 testiä), `art_editor.rs` luuvalitsin,
+  maskisiveltimen käänteismuunnos (2 testiä); `main.rs`: moduuli, paneelin kutsu,
+  `actor_bones`-kutsu ja luutasot komposiittiesikatseluun.
+- Vienti: `dangle_bone_tests.rs` (vienti = suora renderöinti, esikatselu takaperin
+  samat pikselit, merkki käden nivelessä ±1,5 px); GPU-pariteettifixture
+  `bone_attached_rotated_art` (Metal, tässä Macissa: max kanavavirhe 38, sisäalueen
+  rms 0,00, toleranssin sisällä).
+- Tarkistukset ja niiden tulokset: ks. PR:n kuvaus. Visuaalista liikearviota ei ole
+  tehty; käyttöliittymää ei ole ajettu ikkunassa.

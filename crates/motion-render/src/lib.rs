@@ -602,6 +602,46 @@ fn artwork_content_bounds(content: &motion_art::Content) -> motion_art::Rect {
     }
 }
 
+/// Scene-space placement of an artwork layer, shared by every renderer and
+/// the editor: the identity for a free layer; the attached actor's position
+/// for an actor attachment (translation only, as before); and for a
+/// bone-attached layer the actor's root pose composed with that bone's frame
+/// (position, rotation and scale, including dangles). `None` when the
+/// attached actor is not in the scene (the layer is hidden with it). A bone
+/// the actor does not have (no custom rig, or another rig) falls back to the
+/// actor's position.
+pub fn art_layer_transform(
+    scene: &EvaluatedScene,
+    layer: &motion_art::Layer,
+) -> Option<motion_rig::Affine2> {
+    let translation = |x: f64, y: f64| motion_rig::Affine2 {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        tx: x,
+        ty: y,
+    };
+    let Some(id) = &layer.attachment else {
+        return Some(translation(0.0, 0.0));
+    };
+    let actor = scene.actors.iter().find(|a| &a.id == id)?;
+    let bone = layer
+        .bone
+        .as_ref()
+        .and_then(|bone| actor.bones.iter().find(|(name, _)| name == bone));
+    Some(match bone {
+        Some((_, frame)) => motion_rig::Transform2 {
+            translation: motion_rig::Vec2::new(actor.x, actor.y),
+            rotation: actor.rotation,
+            scale: actor.scale,
+        }
+        .affine()
+        .compose(*frame),
+        None => translation(actor.x, actor.y),
+    })
+}
+
 fn append_art(
     svg: &mut String,
     scene: &EvaluatedScene,
@@ -642,12 +682,16 @@ fn append_art(
             .iter()
             .position(|l| l.id == layer.id)
             .unwrap();
-        let (x, y) = match &layer.attachment {
-            Some(id) => match scene.actors.iter().find(|a| &a.id == id) {
-                Some(a) => (a.x, a.y),
-                None => continue,
-            },
-            None => (0.0, 0.0),
+        let Some(frame) = art_layer_transform(scene, layer) else {
+            continue;
+        };
+        let place = if layer.bone.is_some() {
+            format!(
+                "matrix({:.6} {:.6} {:.6} {:.6} {:.6} {:.6})",
+                frame.a, frame.b, frame.c, frame.d, frame.tx, frame.ty
+            )
+        } else {
+            format!("translate({:.6} {:.6})", frame.tx, frame.ty)
         };
         // Multiplane parallax: re-base this layer onto its own camera.
         let parallax = parallax::svg_compensation(scene, layer, multiplane);
@@ -661,7 +705,7 @@ fn append_art(
         };
         write!(
             svg,
-            "<g transform=\"translate({x:.6} {y:.6})\" opacity=\"{:.6}\"{blend_style}>",
+            "<g transform=\"{place}\" opacity=\"{:.6}\"{blend_style}>",
             layer.opacity
         )
         .unwrap();
@@ -1156,6 +1200,7 @@ mod tests {
                 rigid_parts: Vec::new(),
                 mouth: None,
                 view: motion_scene::FaceView::Front,
+                bones: Vec::new(),
             }],
         }
     }
@@ -1477,6 +1522,7 @@ mod timed_art_tests {
                 end: 3.0,
             }),
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: Some(Rect {
