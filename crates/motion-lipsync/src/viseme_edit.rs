@@ -258,9 +258,7 @@ pub fn resize_bar(
     let mut out = bars.to_vec();
     match edge {
         Edge::Start => out[index].start = to.clamp(previous_end(bars, index), bar.end - min),
-        Edge::End => {
-            out[index].end = to.clamp(bar.start + min, next_start(bars, index, duration))
-        }
+        Edge::End => out[index].end = to.clamp(bar.start + min, next_start(bars, index, duration)),
     }
     Ok(out)
 }

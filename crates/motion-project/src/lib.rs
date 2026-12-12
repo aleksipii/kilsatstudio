@@ -98,7 +98,10 @@ pub struct ProjectDocument {
     /// 24 kHz dialogue clock). Never written while empty, so older projects stay
     /// byte-compatible. Edits that no longer match their line are kept but not
     /// applied; see `motion_voice::viseme_edits`.
-    #[serde(default, skip_serializing_if = "motion_lipsync::viseme_edit::VisemeEdits::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "motion_lipsync::viseme_edit::VisemeEdits::is_empty"
+    )]
     pub viseme_edits: motion_lipsync::viseme_edit::VisemeEdits,
 }
 

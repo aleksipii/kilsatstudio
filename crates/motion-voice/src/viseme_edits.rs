@@ -147,16 +147,14 @@ pub fn apply(
                 ));
             }
             if !edit.matches(&clip.actor, spoken.text, clip.duration_frames) {
-                return LineEditState::Stale(
-                    if edit.duration_samples != clip.duration_frames {
-                        format!(
-                            "edited for {} samples of audio, the line now has {}",
-                            edit.duration_samples, clip.duration_frames
-                        )
-                    } else {
-                        "the line's text changed after the edit".into()
-                    },
-                );
+                return LineEditState::Stale(if edit.duration_samples != clip.duration_frames {
+                    format!(
+                        "edited for {} samples of audio, the line now has {}",
+                        edit.duration_samples, clip.duration_frames
+                    )
+                } else {
+                    "the line's text changed after the edit".into()
+                });
             }
             if let Err(error) = edit.validate() {
                 return LineEditState::Stale(error.to_string());
@@ -323,7 +321,10 @@ scenes:
         edits.put(line_edit(&base, &script, 0, 1, vec![bar(100, 200, Viseme::U)], None).unwrap());
         let mut moved = base.clone();
         moved.dialogue[1].start_frame = 60_000;
-        assert_eq!(apply(&mut moved, &script, 0, &edits)[1], LineEditState::Applied);
+        assert_eq!(
+            apply(&mut moved, &script, 0, &edits)[1],
+            LineEditState::Applied
+        );
         assert_eq!(moved.dialogue[1].visemes[0].start_frame, 60_100);
     }
 

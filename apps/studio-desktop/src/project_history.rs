@@ -13,6 +13,7 @@ struct Metadata {
     assets: Vec<motion_project::AssetReference>,
     art: motion_art::Document,
     timing: motion_project::TimingDocument,
+    viseme_edits: motion_lipsync::viseme_edit::VisemeEdits,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Snapshot {
@@ -29,6 +30,7 @@ impl Snapshot {
             assets: d.assets.clone(),
             art: d.art.clone(),
             timing: d.timing.clone(),
+            viseme_edits: d.viseme_edits.clone(),
         });
         let mut result = Self {
             source: source.into(),
@@ -57,6 +59,7 @@ impl Snapshot {
                 event_log: None,
                 // Shot statuses are production tracking, kept outside undo history.
                 production: Default::default(),
+                viseme_edits: p.viseme_edits.clone(),
             })
     }
     fn validate(&self) -> Result<(), String> {
@@ -71,6 +74,7 @@ impl Snapshot {
             }
             p.art.validate().map_err(|e| e.to_string())?;
             p.timing.validate().map_err(|e| e.to_string())?;
+            p.viseme_edits.validate().map_err(|e| e.to_string())?;
             let mut ids = std::collections::BTreeSet::new();
             for asset in &p.assets {
                 if asset.id.trim().is_empty()
@@ -279,6 +283,38 @@ mod tests {
         assert!(history.navigate(exact, false).is_err());
         assert_eq!(history.bytes, bytes);
         assert!(history.can_undo() && !history.can_redo());
+    }
+    #[test]
+    fn viseme_edit_is_one_history_step() {
+        use motion_lipsync::viseme_edit::{text_fingerprint, LineVisemeEdit, VisemeBar};
+        let before = document();
+        let mut after = before.clone();
+        after.viseme_edits.put(LineVisemeEdit {
+            scene: "intro".into(),
+            line: 0,
+            actor: "EMMA".into(),
+            text_sha256: text_fingerprint("Hello"),
+            duration_samples: 2_400,
+            derived_from: None,
+            bars: vec![VisemeBar {
+                start: 0,
+                end: 240,
+                viseme: motion_lipsync::Viseme::O,
+            }],
+        });
+        let mut history = History::new(SOURCE);
+        history.record(
+            Snapshot::capture(SOURCE, Some(&before)),
+            Snapshot::capture(SOURCE, Some(&after)),
+        );
+        let undo = history
+            .navigate(Snapshot::capture(SOURCE, Some(&after)), false)
+            .unwrap()
+            .unwrap();
+        assert!(undo.document().unwrap().viseme_edits.is_empty());
+        assert!(!history.can_undo());
+        let redo = history.navigate(undo, true).unwrap().unwrap();
+        assert_eq!(redo.document().unwrap().viseme_edits, after.viseme_edits);
     }
     #[test]
     fn timing_apply_is_one_history_step_and_roundtrips_without_audio_buffers() {
