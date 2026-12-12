@@ -94,6 +94,12 @@ pub struct ProjectDocument {
     /// stay byte-compatible.
     #[serde(default, skip_serializing_if = "ProductionDocument::is_empty")]
     pub production: ProductionDocument,
+    /// Hand-edited viseme bars per dialogue line (manual mouth timing on the
+    /// 24 kHz dialogue clock). Never written while empty, so older projects stay
+    /// byte-compatible. Edits that no longer match their line are kept but not
+    /// applied; see `motion_voice::viseme_edits`.
+    #[serde(default, skip_serializing_if = "motion_lipsync::viseme_edit::VisemeEdits::is_empty")]
+    pub viseme_edits: motion_lipsync::viseme_edit::VisemeEdits,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -122,6 +128,7 @@ impl ProjectDocument {
             model_policy: ModelPolicy::default(),
             event_log: None,
             production: ProductionDocument::default(),
+            viseme_edits: Default::default(),
         };
         document.validate()?;
         Ok(document)
@@ -138,6 +145,9 @@ impl ProjectDocument {
         }
         self.timing.validate()?;
         self.production.validate()?;
+        self.viseme_edits
+            .validate()
+            .map_err(|e| Error::Validation(format!("viseme edits: {e}")))?;
         let script = motion_script::parse(&self.source)?;
         if let Some(log) = &self.event_log {
             log.validate_for(&script)
@@ -346,6 +356,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
             model_policy: ModelPolicy::default(),
             event_log: None,
             production: Default::default(),
+            viseme_edits: Default::default(),
         }
     } else if version == u64::from(FORMAT_VERSION) {
         serde_json::from_slice(bytes)?
@@ -465,6 +476,44 @@ mod tests {
             doc.timing.line = invalid;
             assert!(encode(&doc).is_err());
         }
+    }
+    #[test]
+    fn viseme_edits_are_optional_byte_compatible_strict_and_roundtrip() {
+        use motion_lipsync::viseme_edit::{text_fingerprint, LineVisemeEdit, VisemeBar};
+        let mut doc = ProjectDocument::new(SOURCE).unwrap();
+        let old = encode(&doc).unwrap();
+        assert!(!String::from_utf8(old.clone())
+            .unwrap()
+            .contains("viseme_edits"));
+        let loaded = decode(&old).unwrap();
+        assert!(loaded.viseme_edits.is_empty());
+        assert_eq!(encode(&loaded).unwrap(), old);
+        doc.viseme_edits.put(LineVisemeEdit {
+            scene: "intro".into(),
+            line: 0,
+            actor: "EMMA".into(),
+            text_sha256: text_fingerprint("Hi"),
+            duration_samples: 24_000,
+            derived_from: None,
+            bars: vec![VisemeBar {
+                start: 0,
+                end: 1_000,
+                viseme: motion_lipsync::Viseme::Closed,
+            }],
+        });
+        let bytes = encode(&doc).unwrap();
+        let decoded = decode(&bytes).unwrap();
+        assert_eq!(decoded.viseme_edits, doc.viseme_edits);
+        // Edits for lines that no longer exist are kept (reported stale), not refused.
+        doc.viseme_edits.lines[0].scene = "gone".into();
+        assert!(encode(&doc).is_ok());
+        // Structurally invalid bars are refused at the boundary.
+        doc.viseme_edits.lines[0].bars[0].end = 30_000;
+        assert!(encode(&doc).is_err());
+        let corrupt = String::from_utf8(bytes)
+            .unwrap()
+            .replace("\"end\": 1000", "\"end\": 0");
+        assert!(decode(corrupt.as_bytes()).is_err());
     }
     #[test]
     fn caption_mode_is_optional_byte_compatible_and_roundtrips() {
