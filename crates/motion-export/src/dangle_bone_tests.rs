@@ -112,7 +112,7 @@ fn silent(script: &Script) -> RenderedScene {
 /// Centroid of the pure red pixels.
 fn red_centroid(rgba: &[u8], width: u32) -> Option<(f64, f64)> {
     let (mut x, mut y, mut n) = (0.0, 0.0, 0.0);
-    for (i, p) in rgba.chunks_exact(4).enumerate() {
+    for (i, p) in rgba.as_chunks::<4>().0.iter().enumerate() {
         if p[0] > 230 && p[1] < 30 && p[2] < 30 {
             x += (i as u32 % width) as f64;
             y += (i as u32 / width) as f64;
