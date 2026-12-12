@@ -142,9 +142,53 @@ jousia, eikä mikään raajanivel irtoa (`attachment_gap` = 0).
 Katselmus: A05 hyväksyi sopimuksen ehdoin 27.10.2026; ehto (yllä mainittu yhteistesti)
 on täytetty.
 
-Avoinna: dangle-nivelten merkintätapa MotionScriptissä tai rig-määrittelyssä (A02/A05),
-jälkiliike vanhemman liikkeestä (A04, KS-003d), säätimet (A09) ja kytketyt ketjut
-(monilenkkinen hius).
+Avoinna: kytketyt ketjut (monilenkkinen hius); merkintätapa, jälkiliike ja säätimet
+on toteutettu alla.
+
+## Dangle kohtausarvioinnissa (11.12.2026)
+
+**Merkintä.** Rig-määrittelyn `dangles:`-lista (`motion_rig::DangleDefinition`):
+`joint`, `mass`, `stiffness`, `damping` (samat rajat kuin `SpringParams`), nivelen
+omissa koordinaateissa oleva `tip` (1–10000 yksikön päässä) ja `limit` (`(0, π]`,
+oletus 0,6 rad). Rigin validointi tarkistaa arvot, nivelen olemassaolon, ettei se ole
+juuri eikä toistu; `motion-scene` tarkistaa lisäksi `dangle_joint`-säännön (varatut
+nivelet ja niiden esivanhemmat hylätään nimetyllä virheellä).
+
+**Jälkiliike.** `crates/motion-scene/src/dangle.rs`: kärjen kohdepaikka (kohtauksen
+koordinaateissa ennen käänteiskuvakulman peilausta) näytteistetään kiinteällä
+60 Hz:n kohtausajan hilalla kohtauksen arvioinneista ilman jousia. Jousi
+(`motion_animation::follow_path`) lähtee hilapisteestä `SpringParams::follow_window`
+sekuntia ennen arvioitua aikaa (aika, jossa siirtymä vaimenee 1/1000:aan, rajattuna
+0,25–2 s; tai kohtauksen alusta) kohteen paikasta ja nopeudesta, ja etenee tarkalla
+propagaattorilla kohde pidettynä kunkin välin keskiarvossa. Viimeinen väli päättyy
+arvioituun aikaan (kohde interpoloidaan kahden hilapisteen välistä). Nivel kääntyy
+niin, että kärki osoittaa jousen paikkaan; kulma rajataan pehmeästi
+`limit · tanh(θ / limit)` ja peilatun vanhemman kohdalla etumerkki käännetään.
+
+Tulos riippuu vain ajasta: aikahyppy, toisto ja vienti antavat bitilleen saman
+asennon riippumatta kyselyjärjestyksestä (testi `crates/motion-scene/tests/dangles.rs`;
+vienti ja esikatselu `crates/motion-export/src/dangle_bone_tests.rs`). Hilanäytteet
+välimuistitetaan (`ValidatedScript`, enintään 8192 näytettä); välimuisti säästää vain
+työtä, koska näyte on puhdas funktio kohtauksesta ja hilaindeksistä. Lepotilassa
+(kohde ei liiku) kulma on täsmälleen nolla. Näytöksen ajoitus (`on: 2`) käyttää
+hahmon oman näytösajan arvoa.
+
+Rajat ja tunnetut lähentämiset: ikkunan katkaisu jättää enintään noin 1/1000
+suuruisen jäänteen vanhemmasta liikkeestä; ketjussa (dangle toisen alla) lapsi näkee
+vanhemman liikkeen ilman vanhemman omaa jousta; nivelrajat puristavat lopullisen
+kierron, jousi ei tiedä niistä. Ensimmäinen arvio aikahypyn jälkeen laskee enintään
+121 hilanäytettä (täysi kohtausarviointi kukin); toistossa uusia näytteitä on noin
+2,5 ruutua kohden. Visuaalista laatua on katsottu vain muutamasta renderöidystä
+ruudusta, ei liikkeenä.
+
+**Rakentaja.** Hahmoreseptin versio 3 lisää omat nivelet ja jouset takahiuksille
+(pitkä, polkka, nuttura), huivin päälle, solmiolle ja hameelle; versiot 1 ja 2
+rakentavat entisen rigin.
+
+**Säätimet.** Tarkastimen "Fysiikkaprofiilit ja jouset" -paneeli
+(`apps/studio-desktop/src/dangle_editor.rs`) muokkaa valitun hahmon jousia: nivel
+(vain sallitut), profiili tai omat kertoimet, kärki ja suurin heilahdus; "Käytä jouset"
+kirjoittaa ne käsikirjoitukseen yhtenä kumottavana muokkauksena.
 
 ## Rajoitukset
 

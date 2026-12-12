@@ -120,12 +120,12 @@ fn rejects_bad_ids_versions_and_unknown_fields() {
         ));
     }
     let recipe = Recipe {
-        version: 3,
+        version: 4,
         ..Recipe::default()
     };
     assert!(matches!(
         build_character("A", &recipe),
-        Err(BuildError::UnsupportedVersion(3))
+        Err(BuildError::UnsupportedVersion(4))
     ));
     let mut value = serde_json::to_value(Recipe::default()).unwrap();
     value["tail"] = true.into();

@@ -355,3 +355,36 @@ motion, floor contact in poses and the idle layer.
 
 Render contact sheets of built characters with
 `cargo run -p motion-export --example character_sheet -- NEW_DIRECTORY`.
+
+## Secondary motion (dangles)
+
+`dangles:` lists joints that swing behind the body's movement: hair, ears,
+scarf ends, ties, hems. Each entry names a `joint`, its spring (`mass`,
+`stiffness`, `damping`, the same ranges as `motion_animation::spring`), a
+joint-local `tip` (the end that lags, 1–10000 units from the joint) and a
+`limit` in radians (`(0, π]`, default 0.6):
+
+```yaml
+dangles:
+  - {joint: hair, mass: 1.5, stiffness: 100, damping: 15, tip: [0, 113], limit: 0.3}
+```
+
+A dangle joint must exist, must not be a root, and must not be (or be an
+ancestor of) a joint that IK, grips or ground contact own (`root`, `torso`
+and the twelve standard limb joints); validation names the offending joint.
+Scene evaluation follows the tip with a damped spring through the positions the
+animation gives it on a fixed 60 Hz scene-time grid, starting a bounded window
+(the spring's settling time, 0.25–2 s) before the evaluated time, and turns the
+joint toward the lagging spring, softly limited to `limit`. The result depends
+only on the scene time, so seeking, playback and export agree bit for bit; see
+`docs/physics-springs.md`. A rig without `dangles` renders exactly as before.
+
+Recipe version 3 of the character builder gives built characters their own
+dangle joints: long hair, a bob or a bun (`hair`, under `head`), the scarf tail
+(`scarf_tail`) and tie (`tie`) under `torso`, and a skirt (`skirt`, under
+`root`), each with a gentle or bouncy spring and a small limit. Parts moved to
+those joints draw where version 2 drew them. Version 1 and 2 recipes still
+build their old rigs, so saved projects render unchanged. The inspector's
+"Fysiikkaprofiilit ja jouset" panel (advanced UI level) edits a character's
+dangles: joint, profile or own coefficients, tip and limit, applied as one
+undoable screenplay edit.

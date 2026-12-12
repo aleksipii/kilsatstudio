@@ -453,6 +453,7 @@ mod tests {
             }),
             opacity: 0.65,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: Some(ClipShape::Ellipse { rect }),
             blend: BlendMode::Multiply,

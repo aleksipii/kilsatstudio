@@ -730,6 +730,7 @@ pub(crate) fn document_layer(id: String, scene_id: &str, plane: Plane, content: 
         active: None,
         opacity: 1.0,
         attachment: None,
+        bone: None,
         clip: None,
         clip_shape: None,
         blend: Default::default(),
