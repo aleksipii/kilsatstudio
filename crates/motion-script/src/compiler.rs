@@ -305,7 +305,8 @@ impl Compiler<'_> {
                     | Event::Emotion { at: time, .. }
                     | Event::Face { at: time, .. }
                     | Event::Hold { at: time, .. }
-                    | Event::Pose { at: time, .. } => *time = at,
+                    | Event::Pose { at: time, .. }
+                    | Event::Swap { at: time, .. } => *time = at,
                 }
                 self.script.scenes[self.scene].events.push(event);
                 self.origins.push(event_path.clone());

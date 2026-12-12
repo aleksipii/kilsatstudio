@@ -699,7 +699,7 @@ impl Studio {
                     }
                 }
                 if ui.button("Lisää hahmo").clicked() {
-                    self.apply_structure(motion_script::add_character(&self.source, &id, motion_script::Character { asset: self.lifecycle_asset.trim().into(), default_pose: None, voice: None, rig: None, holds: None, timing: Default::default(), principles: None, acting: None }));
+                    self.apply_structure(motion_script::add_character(&self.source, &id, motion_script::Character { asset: self.lifecycle_asset.trim().into(), default_pose: None, voice: None, rig: None, holds: None, timing: Default::default(), principles: None, acting: None, swaps: None }));
                 }
                 if ui.button("Kopioi valittu hahmo").clicked() {
                     if let Some(character) = self.selected_actor.as_ref().and_then(|actor| self.script.as_ref()?.characters.get(actor)).cloned() {
@@ -7347,6 +7347,9 @@ impl Studio {
                     GESTURE,
                     0.0,
                 ),
+                motion_script::Event::Swap { set, variant, .. } => {
+                    (1, swap_triggers::timeline_label(set, variant), FACE, 0.0)
+                }
                 motion_script::Event::Emotion { value, .. } => (
                     1,
                     event_editor::expression_label(value).to_owned(),

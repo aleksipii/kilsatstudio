@@ -20,6 +20,7 @@ mod mouth;
 pub use mouth::SPEECH_MOUTH_ID;
 mod props;
 mod reach;
+mod swaps;
 mod taps;
 pub mod tracks;
 pub use taps::{TapDiagnostic, TapSkip};
@@ -1187,7 +1188,8 @@ fn evaluate_validated(
                     Event::Speak { .. }
                     | Event::Face { .. }
                     | Event::Hold { .. }
-                    | Event::Pose { .. } => {}
+                    | Event::Pose { .. }
+                    | Event::Swap { .. } => {}
                 }
             }
             let (mut view, mut mirror) = facing_at(&events, id, time_seconds, timing.turn);
@@ -1422,7 +1424,9 @@ fn evaluate_validated(
                 }
                 let invalid = |error: motion_rig::Error| Error::InvalidAnimation(error.to_string());
                 let mut drawn_mouths: Option<Vec<(Viseme, motion_rig::EvaluatedPart)>> = None;
-                if rig.has_acting() {
+                let swapped =
+                    swaps::picks(script.characters.get(id), rig, &events, id, time_seconds)?;
+                if rig.has_acting() || !swapped.is_empty() {
                     let mut holding = [false; 2];
                     if let Some(character) = script.characters.get(id) {
                         let state = hands_at(&events, id, time_seconds, &initial_hands(character));
@@ -1449,7 +1453,9 @@ fn evaluate_validated(
                             holding,
                         ),
                     };
-                    let (parts, mouth) = rig.evaluate_acting(&offsets, input).map_err(invalid)?;
+                    let (parts, mouth) = rig
+                        .evaluate_acting_swapped(&offsets, input, &swapped)
+                        .map_err(invalid)?;
                     pose.rigid_parts = parts;
                     drawn_mouths = mouth.map(|m| {
                         m.shapes
