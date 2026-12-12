@@ -1269,7 +1269,7 @@ impl Studio {
         let count = self.timeline_selection.len();
         if count > 1 {
             self.set_status(
-                format!("{count} tapahtumaa valittu. Vedä tai Alt+←/→ siirtää kaikkia, Delete poistaa ne. Cmd-napsautus lisää tai poistaa, Shift-napsautus valitsee välin."),
+                format!("{count} tapahtumaa valittu. Vedä tai Alt+vasen/oikea nuoli siirtää kaikkia, Delete poistaa ne. Cmd-napsautus lisää tai poistaa, Shift-napsautus valitsee välin."),
                 status::Severity::Info,
             );
         }
@@ -1411,7 +1411,7 @@ impl Studio {
         }
         self.set_status(
             format!(
-                "Vahvista {} tapahtuman poisto aikajanan Poista valitut -painikkeella.",
+                "Vahvista {} tapahtuman poisto aikajanan Vahvista poisto -painikkeella.",
                 indices.len()
             ),
             status::Severity::Warning,
@@ -7084,7 +7084,7 @@ impl Studio {
             }
             TimelineKey::Nudge(frames) if editable => {
                 let Some(index) = self.selected_event else {
-                    self.status = "Valitse ensin tapahtuma nuolilla ↑/↓.".into();
+                    self.status = "Valitse ensin tapahtuma ylä- tai alanuolella.".into();
                     return;
                 };
                 let Some(event) = self
@@ -7585,11 +7585,14 @@ impl Studio {
             let painter = ui.painter_at(rect);
             if response.has_focus() {
                 // Arrow keys belong to the timeline while it has focus; Tab still leaves.
+                // With several events selected Esc belongs to the timeline (it keeps
+                // only the inspector's event); egui would otherwise drop the focus
+                // on Esc before the timeline sees the key.
                 ui.memory_mut(|memory| memory.set_focus_lock_filter(response.id, egui::EventFilter {
                     horizontal_arrows: true,
                     vertical_arrows: true,
                     tab: false,
-                    escape: false,
+                    escape: selected_set.len() > 1 || self.timeline_drag.is_some(),
                 }));
                 if selected_set.len() > 1
                     && self.timeline_drag.is_none()
@@ -12748,6 +12751,28 @@ mod accessibility_tests {
             },
             |ctx| studio.workspace_ui(ctx),
         )
+    }
+
+    #[test]
+    fn escape_on_the_focused_timeline_keeps_one_selected_event() {
+        // Through a real egui pass: egui drops widget focus on Esc unless the
+        // focus filter claims it, which would leave the group selected.
+        use egui::{Key, Modifiers};
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.validate();
+        let _ = frame(&ctx, &mut studio);
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("scene_timeline")));
+        let _ = frame(&ctx, &mut studio);
+        let _ = press(&ctx, &mut studio, Key::ArrowDown, Modifiers::NONE);
+        let _ = press(&ctx, &mut studio, Key::ArrowDown, Modifiers::SHIFT);
+        assert_eq!(studio.selected_events().len(), 2);
+        // The focus filter follows the selection from the next frame on.
+        let _ = frame(&ctx, &mut studio);
+        let _ = press(&ctx, &mut studio, Key::Escape, Modifiers::NONE);
+        assert_eq!(studio.selected_events().len(), 1);
+        assert!(ctx.memory(|memory| memory.has_focus(egui::Id::new("scene_timeline"))));
     }
 
     #[test]
