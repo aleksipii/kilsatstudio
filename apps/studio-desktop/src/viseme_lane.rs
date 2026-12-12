@@ -1111,6 +1111,107 @@ mod tests {
         );
     }
 
+    fn settle(studio: &mut Studio) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while studio.busy {
+            studio.poll();
+            assert!(std::time::Instant::now() < deadline, "{}", studio.status);
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+    }
+
+    /// Model-free sound check (imported WAVs, no synthesis, no download): an edit
+    /// changes the manifest preview reads, export writes the same manifest, and
+    /// undo/redo restore it in one step without re-preparing the audio.
+    #[test]
+    fn edit_reaches_preview_and_export_and_undoes_in_one_step() {
+        let mut studio = Studio::default();
+        studio.load_sound_check();
+        settle(&mut studio);
+        let preview = studio.scene_preview.as_ref().expect("prepared scene");
+        let base = Arc::clone(&preview.base_manifest);
+        assert!(!base.dialogue.is_empty());
+        let clip = &base.dialogue[0];
+        assert!(clip.duration_frames > 3_000);
+        let bars = vec![bar(0, 1_000, Viseme::Closed), bar(1_000, 3_000, Viseme::O)];
+        studio.apply_viseme_action(VisemeAction::Edit {
+            line: 0,
+            bars: bars.clone(),
+            select: Some(1),
+            message: "test".into(),
+        });
+        assert!(studio.history.can_undo());
+        let preview = studio.scene_preview.as_ref().expect("preview kept");
+        let edited = &preview.manifest.dialogue[0];
+        assert_eq!(edited.alignment_source, Some(AlignmentSource::Manual));
+        assert_eq!(apply_edits::clip_bars(edited), bars);
+        assert_eq!(
+            edited.visemes[0].start_frame, clip.start_frame,
+            "bars sit on the scene's 24 kHz clock at the clip start"
+        );
+        // The prepared manifest is unchanged; other lines keep their provenance.
+        assert_eq!(preview.base_manifest.dialogue[0].visemes, clip.visemes);
+        for (a, b) in preview.manifest.dialogue.iter().zip(&base.dialogue).skip(1) {
+            assert_eq!(a.visemes, b.visemes);
+            assert_eq!(a.alignment_source, b.alignment_source);
+        }
+        assert_eq!(studio.viseme_lane.states[0], LineEditState::Applied);
+        let document = studio.project_document.as_ref().unwrap();
+        let stored = &document.viseme_edits.lines[0];
+        assert_eq!(stored.bars, bars);
+        assert_eq!(stored.derived_from, clip.alignment_source);
+        // The project roundtrips the edit.
+        let mut saved = document.clone();
+        saved.source = studio.source.clone();
+        let reopened = motion_project::decode(&motion_project::encode(&saved).unwrap()).unwrap();
+        assert_eq!(reopened.viseme_edits, document.viseme_edits);
+
+        // Export writes exactly the manifest the preview draws from.
+        let root = studio.demo_assets.as_ref().unwrap().root.clone();
+        let out = root.join("viseme-lane-export");
+        studio.export_path = out.to_string_lossy().into_owned();
+        studio.start_export(false);
+        assert!(studio.export_busy, "{}", studio.status);
+        settle(&mut studio);
+        let written: SceneManifest =
+            serde_json::from_slice(&std::fs::read(out.join("scene.json")).unwrap()).unwrap();
+        let shown = &studio.scene_preview.as_ref().unwrap().manifest;
+        assert_eq!(
+            serde_json::to_value(&written).unwrap(),
+            serde_json::to_value(shown.as_ref()).unwrap()
+        );
+        assert_eq!(
+            written.dialogue[0].alignment_source,
+            Some(AlignmentSource::Manual)
+        );
+
+        // One undo step restores the prepared timing without dropping the audio.
+        studio.undo_edit(false);
+        let preview = studio.scene_preview.as_ref().expect("audio kept on undo");
+        assert_eq!(preview.manifest.dialogue[0].visemes, clip.visemes);
+        assert_eq!(
+            preview.manifest.dialogue[0].alignment_source,
+            clip.alignment_source
+        );
+        assert!(studio
+            .project_document
+            .as_ref()
+            .unwrap()
+            .viseme_edits
+            .is_empty());
+        studio.undo_edit(true);
+        let preview = studio.scene_preview.as_ref().unwrap();
+        assert_eq!(apply_edits::clip_bars(&preview.manifest.dialogue[0]), bars);
+
+        // Revert drops the edit as another single step.
+        studio.apply_viseme_action(VisemeAction::Revert { line: 0 });
+        let preview = studio.scene_preview.as_ref().unwrap();
+        assert_eq!(preview.manifest.dialogue[0].visemes, clip.visemes);
+        studio.undo_edit(false);
+        let preview = studio.scene_preview.as_ref().unwrap();
+        assert_eq!(apply_edits::clip_bars(&preview.manifest.dialogue[0]), bars);
+    }
+
     #[test]
     fn rows_read_the_edited_manifest() {
         let manifest = SceneManifest {
