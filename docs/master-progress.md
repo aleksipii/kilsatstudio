@@ -3149,3 +3149,28 @@ rakentajat, aikajanan näppäimet, tallennus ja avaus, tallentamattomien kysely 
 Yhä auki: kohtauksen vientiä ei ole kokeiltu oikeassa ikkunassa (vaatii valmistellun äänen);
 ikkunoiden sulkupainikkeilta puuttuu saavutettava nimi; hahmonrakentaja tuskin mahtuu
 774 pt:n ikkunaan; ääntä, puhetta, kameraa ja VoiceOveria ei ole testattu.
+
+## 2026-12-12 — studio-pro-aalto: PR #205–#212 yhdistetty
+
+- #205 (`9b60710`): aikaviivain, äänetön pelkän liikkeen vienti, kulmakarvat otsatukan päälle,
+  hahmot omille paikoilleen, vieritettävä hahmonrakentaja.
+- #206 (`935bc09`): aikajanan zoomaus, monivalinta, päällekkäisten eleiden pinoaminen, punaiset
+  virheet ja vanhentuneiden tilaviestien korvaus.
+- #207 (`5e31d5f`): hahmonrakentaja v2 (pituus, pään koko, silmätyylit, asusteet), hengitys ja
+  paikallaan-liike, koko kehoa käyttävät eleet; v1-reseptit rakentuvat tavu tavulta ennallaan.
+- #208 (`f24677c`): yhteinen suun muotojen taulukko ja `motion_scene::mouth` kaikille puppeteille.
+- #209 (`d185bb6`): oikean ikkunan testin löydökset (Esc, nuolimerkit, kulmikkaat lasit, virheviesti).
+- #210 (`14abdb4`): IK-veto näyttämöllä ja IK-raidat aikajanalla (`composition.ik_tracks`).
+- #211 (`3dde504`): jousifysiikka hiuksille, huiveille ja vaatteille; kerrokset seuraavat luuta
+  (projektiformaatti 3 vain, jos kerros käyttää luuta).
+- #212 (`4c61755`): suun asentojen palkit aikajanalla (`viseme_edits`), ajoitus aina `manual`.
+
+Tarkistettu: PR:ien CI vihreä (macOS-töitä ajettiin uudelleen, kun ajokonetta ei saatu);
+paikalliset ajot 1541–1582 testiä läpi, 0 virhettä. Oikean ikkunan läpikäynti tehtiin vain
+#206–#208:lle (testihaara, korjaukset #209:ssä). #210–#212 on testattu vain testein.
+
+Yhä auki: #210–#212 oikeassa ikkunassa; vaihtosarjat ja laukaisimmat (työn alla,
+`feat/swap-triggers`); suun liike toiston aikana vaatii valmistellun äänen eikä ole nähty
+ikkunassa; ajoitusta ei ole mitattu oikeaa puhetta vastaan; monisegmenttiset hiukset ja
+raahauksen vapautusjousi; hahmovalintoja ei tallenneta projektiin; perushahmon ja rakennetun
+hahmon muokkausjärjestelmät on yhdistetty vain osittain.
