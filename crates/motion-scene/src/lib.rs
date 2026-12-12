@@ -13,9 +13,11 @@ mod sequence;
 pub use sequence::{SceneContribution, SceneSpan, SequenceTimeline};
 pub mod time;
 pub use time::SEQUENCE_SAMPLE_RATE;
+mod dangle;
 mod foot_lock;
 mod hands;
 mod idle;
+mod ik_tracks;
 mod mouth;
 pub use mouth::SPEECH_MOUTH_ID;
 mod props;
@@ -23,6 +25,7 @@ mod reach;
 mod swaps;
 mod taps;
 pub mod tracks;
+pub use ik_tracks::LimbEnd;
 pub use taps::{TapDiagnostic, TapSkip};
 
 /// Head dip, in local skeleton units, at a fully open mouth.
@@ -161,6 +164,10 @@ pub struct ActorPose {
     /// Which side faces the viewer. A left profile is the side view mirrored
     /// through a negative `scale.x`.
     pub view: FaceView,
+    /// Actor-local frame of every custom-rig joint (`(joint id, transform)`)
+    /// after all animation layers and dangles, in rig order; empty for actors
+    /// without a custom rig. Bone-attached artwork follows these.
+    pub bones: Vec<(String, motion_rig::Affine2)>,
 }
 impl ActorPose {
     /// Transform any local skeleton, facial, or artwork point through the root pose.
@@ -368,6 +375,8 @@ struct PreparedAnimation {
     held: std::collections::BTreeMap<String, Vec<HeldVariant>>,
     /// Per scene: resolved `composition.props` cues by actor.
     props: Vec<props::SceneProps>,
+    /// Dangle grid samples by scene and grid index; see `dangle.rs`.
+    dangle_cache: dangle::Cache,
 }
 /// What the left and right hands hold.
 type HandState = [Option<String>; 2];
@@ -532,6 +541,10 @@ impl PreparedAnimation {
             if let Some(rig) = &character.rig {
                 let invalid = |error: motion_rig::Error| Error::InvalidAnimation(error.to_string());
                 let prepared = rig.prepare().map_err(invalid)?;
+                for dangle in &rig.dangles {
+                    motion_animation::dangle_joint(&prepared, &dangle.joint)
+                        .map_err(|error| Error::InvalidAnimation(format!("{id}: {error}")))?;
+                }
                 rigid_parts.insert(id.clone(), prepared.evaluate_parts(&[]).map_err(invalid)?);
                 rigs.insert(id.clone(), prepared);
             }
@@ -645,6 +658,7 @@ impl PreparedAnimation {
             tap_diagnostics,
             held,
             props: props::prepare(script)?,
+            dangle_cache: Default::default(),
         })
     }
     /// The rig and rest parts for `actor` at `time`: a timed hand state when
@@ -858,7 +872,26 @@ impl ValidatedScript {
     /// `[0, duration]`. A pure function of its arguments: no playback history,
     /// so a direct seek equals frame-by-frame playback to the same time.
     pub fn evaluate(&self, scene_index: usize, time_seconds: f64) -> Result<EvaluatedScene, Error> {
-        evaluate_validated(&self.script, &self.prepared, scene_index, time_seconds)
+        evaluate_validated(
+            &self.script,
+            &self.prepared,
+            scene_index,
+            time_seconds,
+            None,
+        )
+    }
+    /// Where each rigged actor's hands and feet are at `time_seconds`, in
+    /// actor-local coordinates, after every layer including IK tracks.
+    pub fn limb_ends(&self, scene_index: usize, time_seconds: f64) -> Result<LimbEnds, Error> {
+        let mut ends = LimbEnds::new();
+        evaluate_validated(
+            &self.script,
+            &self.prepared,
+            scene_index,
+            time_seconds,
+            Some(&mut ends),
+        )?;
+        Ok(ends)
     }
     /// Evaluate at a scene-local sample on the shared 24 kHz clock.
     pub fn evaluate_sample(
@@ -889,7 +922,18 @@ pub fn evaluate(
         &expanded
     };
     let prepared = PreparedAnimation::new(script)?;
-    evaluate_validated(script, &prepared, scene_index, time_seconds)
+    evaluate_validated(script, &prepared, scene_index, time_seconds, None)
+}
+/// Hands and feet of rigged actors with two-bone limb chains, by actor id.
+pub type LimbEnds = std::collections::BTreeMap<String, Vec<LimbEnd>>;
+/// [`ValidatedScript::limb_ends`] for a script validated on each call, like
+/// [`evaluate`]. Editors use it to place IK drag handles.
+pub fn limb_ends(
+    script: &Script,
+    scene_index: usize,
+    time_seconds: f64,
+) -> Result<LimbEnds, Error> {
+    ValidatedScript::new(std::sync::Arc::new(script.clone()))?.limb_ends(scene_index, time_seconds)
 }
 /// Distance, in actor units, at which a gaze target pulls the pupils to full travel.
 const GAZE_FULL_DISTANCE: f64 = 100.0;
@@ -1068,11 +1112,36 @@ fn add_rig_motion(
         }
     }
 }
+/// Which evaluation: the final scene, or a dangle grid sample (no dangles and
+/// no reverse-angle mirror).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pass {
+    Final,
+    DangleSample,
+}
 fn evaluate_validated(
     script: &Script,
     prepared: &PreparedAnimation,
     scene_index: usize,
     time_seconds: f64,
+    limb_ends: Option<&mut LimbEnds>,
+) -> Result<EvaluatedScene, Error> {
+    evaluate_with(
+        script,
+        prepared,
+        scene_index,
+        time_seconds,
+        Pass::Final,
+        limb_ends,
+    )
+}
+pub(crate) fn evaluate_with(
+    script: &Script,
+    prepared: &PreparedAnimation,
+    scene_index: usize,
+    time_seconds: f64,
+    pass: Pass,
+    mut limb_ends: Option<&mut LimbEnds>,
 ) -> Result<EvaluatedScene, Error> {
     let scene = script
         .scenes
@@ -1124,6 +1193,7 @@ fn evaluate_validated(
                     .unwrap_or_default(),
                 mouth: None,
                 view: FaceView::Front,
+                bones: Vec::new(),
             };
             let mut walk_seconds = None;
             let mut move_progress = None;
@@ -1416,13 +1486,43 @@ fn evaluate_validated(
                         Error::InvalidAnimation(format!("foot_lock for {id}: {reason}"))
                     })?;
                 }
+                // Keyed hand and foot targets override the limb layers above.
+                if let Some(tracks) = scene.composition.ik_tracks.get(id) {
+                    let stepped = interpolation == Interpolation::Stepped;
+                    ik_tracks::apply(rig, tracks, time_seconds, stepped, &mut offsets).map_err(
+                        |reason| Error::InvalidAnimation(format!("ik_tracks for {id}: {reason}")),
+                    )?;
+                }
                 // Screen taps: the free hand presses the glass, last so it
                 // reaches the screen wherever the pose above put it.
                 if let Some(presses) = prepared.taps[scene_index].get(id) {
                     taps::apply(rig, presses, time_seconds, &mut offsets)
                         .map_err(|error| Error::InvalidAnimation(error.to_string()))?;
                 }
+                // Secondary motion follows everything above (dangle.rs).
+                if pass == Pass::Final {
+                    dangle::apply(
+                        script,
+                        prepared,
+                        scene_index,
+                        id,
+                        rig,
+                        time_seconds,
+                        scene.duration,
+                        &mut offsets,
+                    )?;
+                }
+                if let Some(ends) = limb_ends.as_deref_mut() {
+                    ends.insert(id.clone(), ik_tracks::ends(rig, &offsets));
+                }
                 let invalid = |error: motion_rig::Error| Error::InvalidAnimation(error.to_string());
+                pose.bones = rig
+                    .rig()
+                    .joints()
+                    .iter()
+                    .map(|joint| joint.name.clone())
+                    .zip(rig.world_transforms(&offsets).map_err(invalid)?)
+                    .collect();
                 let mut drawn_mouths: Option<Vec<(Viseme, motion_rig::EvaluatedPart)>> = None;
                 let swapped =
                     swaps::picks(script.characters.get(id), rig, &events, id, time_seconds)?;
@@ -1541,7 +1641,7 @@ fn evaluate_validated(
     } else {
         1.0
     };
-    if reversed {
+    if reversed && pass == Pass::Final {
         reverse_actors(&mut actors, script.project.width);
         camera.x = -camera.x;
     }

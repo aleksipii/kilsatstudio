@@ -693,3 +693,71 @@ pub fn apply_dangle(
         ..offset
     })
 }
+
+/// Longest history a dangle follower looks back over, in seconds.
+pub const MAX_FOLLOW_WINDOW: f64 = 2.0;
+/// Shortest history a dangle follower looks back over, in seconds.
+pub const MIN_FOLLOW_WINDOW: f64 = 0.25;
+/// Most target samples [`follow_path`] accepts.
+pub const MAX_FOLLOW_SAMPLES: usize = 4096;
+
+impl SpringParams {
+    /// Seconds until a released spring's displacement has decayed below
+    /// `1/1000` of its start (slowest exponential rate), clamped to
+    /// `[MIN_FOLLOW_WINDOW, MAX_FOLLOW_WINDOW]`. Dangles look back this far.
+    pub fn follow_window(&self) -> f64 {
+        let a = self.decay();
+        let s = self.discriminant();
+        let rate = if s >= 0.0 {
+            a
+        } else {
+            self.omega_sq() / (a + (-s).sqrt())
+        };
+        (1000f64.ln() / rate).clamp(MIN_FOLLOW_WINDOW, MAX_FOLLOW_WINDOW)
+    }
+}
+
+/// A 2D point mass pulled by the spring toward a moving target, as a pure
+/// function of the sampled target path `(time, [x, y])` (strictly increasing
+/// times). It starts on the first target, moving with the first segment's
+/// velocity; each segment applies the exact propagator with the target held at
+/// the segment's midpoint value. Returns the follower position at the last
+/// sample time. A target that never moves returns exactly that target.
+pub fn follow_path(
+    params: &SpringParams,
+    path: &[(f64, [f64; 2])],
+) -> Result<[f64; 2], SpringError> {
+    let Some(&(start, first)) = path.first() else {
+        return Err(SpringError::InvalidTime);
+    };
+    if path.len() > MAX_FOLLOW_SAMPLES
+        || path.iter().any(|(t, p)| {
+            !t.is_finite() || p.iter().any(|v| !v.is_finite() || v.abs() > MAX_POSITION)
+        })
+        || path.windows(2).any(|w| w[1].0 <= w[0].0)
+    {
+        return Err(SpringError::InvalidTime);
+    }
+    let mut position = first;
+    let mut velocity = match path.get(1) {
+        Some(&(t1, p1)) => {
+            let dt = t1 - start;
+            [(p1[0] - first[0]) / dt, (p1[1] - first[1]) / dt]
+        }
+        None => [0.0, 0.0],
+    };
+    for w in path.windows(2) {
+        let (t0, a) = w[0];
+        let (t1, b) = w[1];
+        for axis in 0..2 {
+            let mid = (a[axis] + b[axis]) / 2.0;
+            let (x, v) = propagate(params, position[axis] - mid, velocity[axis], t1 - t0);
+            position[axis] = mid + x;
+            velocity[axis] = v;
+        }
+    }
+    if position.iter().chain(&velocity).any(|v| !v.is_finite()) {
+        return Err(SpringError::InvalidPosition);
+    }
+    Ok(position)
+}

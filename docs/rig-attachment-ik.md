@@ -66,8 +66,63 @@ limits apply; `LimbIk::limited` says whether they changed the solution and
 turn nearest the limit centre (or the rest rotation) so they never pile up whole
 turns. The parent and upper joints must have uniform, unsheared scale.
 
-The IK target is a value. Its written timeline form is an A02 schema request and its
-resolution is A04's `motion-scene` work (ORK-G1-02, KS-003d).
+The solver takes the IK target as a value. Its keyed timeline form is
+`composition.ik_tracks`, below.
+
+## IK tracks (`composition.ik_tracks`)
+
+A scene can key where a rigged actor's hand or foot goes:
+
+```yaml
+composition:
+  ik_tracks:
+    SANNA:
+      hand_r:
+        flip_bend: true          # optional: elbow to the other side
+        keys:
+          - {at: 0.5, x: 42, y: -150}
+          - {at: 1.25, x: 10, y: -210, easing: ease_in_out}
+          - {at: 2.0, x: 10, y: -210, weight: 0}   # back to the animated arm
+```
+
+- Effectors are `hand_l`, `hand_r`, `foot_l` and `foot_r`, the ends of the
+  `STICK_LIMBS` chains. A track is accepted only when the actor's rig has that chain
+  with the right parent links. The built-in figure without a rig and rigs without
+  the chain are `Error::Unsupported`, with the missing joints or the wrong parent
+  named; an unknown actor or effector is a validation error.
+- `x` and `y` are actor-local rig units: the space the rig's joints and parts are
+  defined in, before the actor's position, rotation, scale and facing mirror. The
+  target therefore moves and turns with the actor.
+- Keys need strictly increasing times inside the scene, finite coordinates within
+  ±100000, a `weight` in 0..1 (default 1) and a valid `easing` (default `linear`,
+  shaping the interval to the next key). At most 1024 keys per track. Before the
+  first key and after the last the nearest key holds. `timing.interpolation:
+  stepped` holds every key, and `timing.on` exposure applies, as for other tracks.
+- `motion-scene` solves each track after the procedural layers, gesture contacts
+  and foot lock, and before screen taps, in the fixed order `hand_l`, `hand_r`,
+  `foot_l`, `foot_r`. The solved rotations blend over the animated limb by the
+  sampled weight. The elbow or knee keeps one side for the whole track: the rest
+  pose's bend when the rest limb is visibly bent, otherwise knees toward local +x
+  and elbows toward local −x; `flip_bend` swaps it. Out-of-reach targets give a
+  straight limb pointing at the target, never NaN.
+- Evaluation is a pure function of the script and the time, and preview and export
+  run the same evaluator: `motion-export`'s `ik_parity_tests` compare the exported
+  SVG with a direct evaluation and the desktop preview's pixels frame by frame.
+- `motion_scene::limb_ends` (and `ValidatedScript::limb_ends`) report where each
+  hand and foot ends up after every layer, in actor-local coordinates.
+- Documents without `ik_tracks` parse and save unchanged; the key is omitted when
+  empty. Edits go through `set_ik_key`, `move_ik_key`, `remove_ik_key`,
+  `set_ik_key_shape`, `set_ik_flip_bend` and `remove_ik_track`, each one validated
+  source transaction.
+
+In the desktop app, **IK-veto: kädet ja jalat** on the stage puts handles on the
+selected actor's hands and feet. Dragging one shows the pose live (in the egui
+stage; the native compositor stage shows only the target marker during the drag)
+and keys the target at the playhead, snapped to the frame, on release. The IK lanes
+under the timeline ruler show every track's keys. Keys can be dragged in time,
+selected and changed with the keyboard (arrows, Alt+arrows, Enter, Delete), and
+given an easing, a weight and a bend side. Each change is one undo step. Characters
+that cannot be posed get a Finnish explanation instead of handles.
 
 ## Grip contract and hand-prop catalog (`props.rs`)
 
@@ -135,7 +190,8 @@ that every catalog item renders. PNG output is not included.
 
 ## Not included
 
-- No IK editor in the desktop UI, no IK timeline track (KS-003d) and no
-  scene-level IK evaluation.
+- IK posing covers two-bone hands and feet only: no spine, neck or multi-bone
+  chains, no IK on the built-in figure without a rig, and no automatic foot
+  contact from IK keys (foot lock stays the walk feature).
 - No mesh deformation, SkelForm/PSD import or `rusty_skelform`.
 - No rendering or graphical check; the style stays the existing stick figures.

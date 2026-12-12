@@ -110,6 +110,7 @@ fn layer(scene: &str, id: &str, plane: Plane, content: Content) -> Layer {
         active: None,
         opacity: 1.0,
         attachment: None,
+        bone: None,
         clip: None,
         clip_shape: None,
         blend: BlendMode::Normal,

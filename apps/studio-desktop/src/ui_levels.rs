@@ -294,7 +294,7 @@ pub fn drag_joint(script: &motion_script::Script, actor: &str) -> Option<String>
     }
 }
 
-/// One row of the read-only spring profile table (A06 `SpringProfile`).
+/// One row of the spring profile table (A06 `SpringProfile`).
 pub fn spring_profile_row(profile: motion_animation::spring::SpringProfile) -> String {
     use motion_animation::spring::DampingRegime;
     let params = profile.params();
@@ -311,7 +311,7 @@ pub fn spring_profile_row(profile: motion_animation::spring::SpringProfile) -> S
     )
 }
 
-/// Read-only list of A06 spring profiles. `coefficients` adds m, k and c (level 3).
+/// List of A06 spring profiles (the starting points of the character springs). `coefficients` adds m, k and c (level 3).
 pub fn spring_profiles_ui(ui: &mut egui::Ui, coefficients: bool) {
     use motion_animation::spring::SpringProfile;
     for profile in SpringProfile::ALL {
@@ -323,8 +323,8 @@ pub fn spring_profiles_ui(ui: &mut egui::Ui, coefficients: bool) {
         }
     }
     ui.weak(
-        "Vain luettava. Profiilin valinta ja vapautuksen jousi kytketään, kun A04 ratkaisee \
-         vapautuksen kohtausarvioinnissa (KS-003d). Raahaukset kirjataan jo tapahtumalokiin.",
+        "Profiilit ovat valmiita lähtökohtia hahmon jousille alla. Raahauksen vapautuksen \
+         jousta ei vielä kytketä kohtausarviointiin; raahaukset kirjataan tapahtumalokiin.",
     );
 }
 

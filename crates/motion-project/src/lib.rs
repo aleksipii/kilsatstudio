@@ -14,7 +14,13 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
+/// In-memory document schema. Files without bone-attached artwork are saved
+/// as this version, byte for byte as before.
 pub const FORMAT_VERSION: u32 = 2;
+/// Saved format of a project whose artwork follows individual bones
+/// (`motion_art::Layer::bone`). Older builds reject it by version instead of
+/// misreading it; this build loads it into the [`FORMAT_VERSION`] model.
+pub const BONE_LAYERS_FORMAT_VERSION: u32 = 3;
 pub const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 pub const MAX_ASSETS: usize = 4096;
@@ -106,7 +112,7 @@ pub enum Error {
     Script(#[from] motion_script::Error),
     #[error("Project validation: {0}")]
     Validation(String),
-    #[error("Unsupported project format version {0}; supported version is 2")]
+    #[error("Unsupported project format version {0}; supported versions are 1, 2 and 3")]
     UnsupportedVersion(u32),
 }
 
@@ -125,6 +131,15 @@ impl ProjectDocument {
         };
         document.validate()?;
         Ok(document)
+    }
+    /// The format version this document is saved as: [`BONE_LAYERS_FORMAT_VERSION`]
+    /// when any artwork layer follows a bone, otherwise [`FORMAT_VERSION`].
+    pub fn saved_format_version(&self) -> u32 {
+        if self.art.layers.iter().any(|layer| layer.bone.is_some()) {
+            BONE_LAYERS_FORMAT_VERSION
+        } else {
+            FORMAT_VERSION
+        }
     }
     pub fn validate(&self) -> Result<(), Error> {
         if self.format_version != FORMAT_VERSION {
@@ -206,6 +221,15 @@ impl ProjectDocument {
                 .is_some_and(|actor| !script.characters.contains_key(actor))
             {
                 return invalid("artwork attachment references a character that does not exist");
+            }
+            if let (Some(actor), Some(bone)) = (&layer.attachment, &layer.bone) {
+                let rig = script.characters.get(actor).and_then(|c| c.rig.as_ref());
+                if !rig.is_some_and(|rig| rig.joints.iter().any(|j| &j.id == bone)) {
+                    return Err(Error::Validation(format!(
+                        "artwork layer {} follows bone {bone}, but character {actor} has no such rig joint; pick another bone or clear it",
+                        layer.id
+                    )));
+                }
             }
             for asset_id in layer.image_assets() {
                 if !self
@@ -309,7 +333,14 @@ fn validate_path(path: &str) -> Result<(), Error> {
 
 pub fn encode(document: &ProjectDocument) -> Result<Vec<u8>, Error> {
     document.validate()?;
-    let bytes = serde_json::to_vec_pretty(document)?;
+    let version = document.saved_format_version();
+    let bytes = if version == document.format_version {
+        serde_json::to_vec_pretty(document)?
+    } else {
+        let mut saved = document.clone();
+        saved.format_version = version;
+        serde_json::to_vec_pretty(&saved)?
+    };
     if bytes.len() > MAX_DOCUMENT_BYTES {
         return invalid("project exceeds four MiB");
     }
@@ -347,13 +378,23 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
             event_log: None,
             production: Default::default(),
         }
-    } else if version == u64::from(FORMAT_VERSION) {
-        serde_json::from_slice(bytes)?
+    } else if version == u64::from(FORMAT_VERSION)
+        || version == u64::from(BONE_LAYERS_FORMAT_VERSION)
+    {
+        let mut document: ProjectDocument = serde_json::from_slice(bytes)?;
+        if version == u64::from(FORMAT_VERSION) && document.saved_format_version() != FORMAT_VERSION
+        {
+            return invalid(
+                "bone-attached artwork needs project format version 3; this version 2 file is inconsistent",
+            );
+        }
+        document.format_version = FORMAT_VERSION;
+        document
     } else {
         return Err(match u32::try_from(version) {
             Ok(v) => Error::UnsupportedVersion(v),
             Err(_) => Error::Validation(format!(
-                "unsupported project format version {version}; supported version is 2"
+                "unsupported project format version {version}; supported versions are 1, 2 and 3"
             )),
         });
     };
@@ -563,10 +604,10 @@ mod tests {
         let decoded = decode(&encode(&doc).unwrap()).unwrap();
         assert_eq!(decoded.source, SOURCE);
         assert_eq!(decoded.assets, doc.assets);
-        assert!(decode(br#"{"format_version":3,"future_field":true}"#)
+        assert!(decode(br#"{"format_version":4,"future_field":true}"#)
             .unwrap_err()
             .to_string()
-            .contains("version 3"));
+            .contains("version 4"));
         assert!(decode(&vec![b' '; MAX_DOCUMENT_BYTES + 1]).is_err());
         assert!(ProjectDocument::new("invalid yaml: [").is_err());
     }
@@ -637,6 +678,7 @@ mod tests {
             active: None,
             opacity: 0.75,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,

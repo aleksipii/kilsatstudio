@@ -18,6 +18,7 @@ mod composition_editor;
 mod cue_rule_editor;
 mod curve_editor;
 mod custom_rig_editor;
+mod dangle_editor;
 mod demo;
 mod direct_manipulation;
 mod direction_worker;
@@ -28,6 +29,7 @@ mod file_dialog;
 mod gpu_check_panel;
 mod gpu_check_worker;
 mod hand_props;
+mod ik_drag;
 mod input_latency;
 mod keyframe_editor;
 mod kokoro_setup;
@@ -201,6 +203,7 @@ struct Studio {
     inspector_tab: InspectorTab,
     character_mode: bool,
     character_drag: Option<direct_manipulation::Drag>,
+    ik: ik_drag::IkTool,
     head_draft: Option<(String, direct_manipulation::HeadDraft)>,
     webcam_pose: webcam_pose::Panel,
     confirm_new_episode: bool,
@@ -490,6 +493,7 @@ impl Default for Studio {
             inspector_tab: InspectorTab::default(),
             character_mode: true,
             character_drag: None,
+            ik: ik_drag::IkTool::default(),
             head_draft: None,
             webcam_pose: webcam_pose::Panel::default(),
             confirm_new_episode: false,
@@ -3011,6 +3015,11 @@ impl Studio {
         scene: &motion_scene::EvaluatedScene,
         enabled: bool,
     ) {
+        if self.ik.enabled {
+            self.character_drag = None;
+            self.ik_canvas_ui(ui, rect, scene, enabled);
+            return;
+        }
         if !enabled
             || ui.input(|i| i.key_pressed(egui::Key::Escape))
             || self
@@ -3834,6 +3843,9 @@ impl Studio {
         if self.character_mode && self.onion_skin.ui(ui) {
             ui.ctx().request_repaint();
         }
+        if self.character_mode {
+            self.ik_panel_ui(ui);
+        }
         ui.weak(if self.character_mode {
             "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
         } else {
@@ -3846,6 +3858,7 @@ impl Studio {
         }
         if let Some(mut script) = self.script.clone() {
             self.stage_live_head(&mut script);
+            self.stage_ik_drag(&mut script, ui.ctx());
             match motion_scene::evaluate(&script, self.scene_index, self.playhead) {
                 Ok(mut scene) => {
                     let frame = (self.playhead * 24000.0).round() as u64;
@@ -5560,7 +5573,7 @@ impl Studio {
                                 .unwrap_or_default(),
                         },
                         &document.assets,
-                        &script.characters.keys().cloned().collect::<Vec<_>>(),
+                        &art_editor::actor_bones(&script.characters),
                         &self.art_resources.textures,
                     )
                 },
@@ -6404,8 +6417,10 @@ impl Studio {
                     }
                     if level.shows(Tool::PhysicsProfile) {
                         ui.separator();
-                        egui::CollapsingHeader::new("Fysiikkaprofiilit").show(ui, |ui| {
-                            ui_levels::spring_profiles_ui(ui, level.shows(Tool::SpringParameters))
+                        egui::CollapsingHeader::new("Fysiikkaprofiilit ja jouset").show(ui, |ui| {
+                            ui_levels::spring_profiles_ui(ui, level.shows(Tool::SpringParameters));
+                            ui.separator();
+                            self.dangle_ui(ui);
                         });
                     }
                     if level.shows(Tool::RuleList) {
@@ -7564,6 +7579,16 @@ impl Studio {
                 timeline_zoom_gesture(ui, &mut view, duration, track_left, track_width);
             }
         }
+        let ik_editable = editable && !self.scene_playing();
+        let ik_action = ik_drag::lanes_ui(
+            ui,
+            &mut self.ik,
+            scene,
+            &view,
+            script.project.fps,
+            self.playhead,
+            ik_editable,
+        );
         egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
             let label_width = 112.0;
@@ -7823,6 +7848,9 @@ impl Studio {
         }
         if let Some((block, actor, time)) = drop {
             self.apply_block_drop(&block, &actor, time);
+        }
+        if let Some(action) = ik_action {
+            self.apply_ik_action(action);
         }
     }
 }
@@ -8433,7 +8461,9 @@ fn requires_composited_preview(art: &motion_art::Document, scene_id: &str, time:
         || art.layers.iter().any(|layer| {
             layer.scene_id == scene_id
                 && layer.is_active(time)
-                && (layer.clip_shape.is_some() || layer.blend != motion_art::BlendMode::Normal)
+                && (layer.clip_shape.is_some()
+                    || layer.blend != motion_art::BlendMode::Normal
+                    || layer.bone.is_some())
         })
 }
 
@@ -8681,6 +8711,7 @@ mod scene_preview_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
@@ -8741,6 +8772,7 @@ mod scene_preview_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
@@ -9781,6 +9813,7 @@ mod scene_preview_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
@@ -10254,6 +10287,7 @@ mod bone_and_compositor_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
@@ -11198,6 +11232,7 @@ mod native_integration_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: Some(motion_art::ClipShape::Ellipse {
                 rect: motion_art::Rect {
@@ -11648,6 +11683,7 @@ mod direct_manipulation_history_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
@@ -11720,6 +11756,7 @@ mod stick_studio_tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,

@@ -701,6 +701,12 @@ pub struct Layer {
     pub opacity: f64,
     /// Actor translation only; coordinates and clipping remain actor-local.
     pub attachment: Option<String>,
+    /// A joint of the attached actor's custom rig. When set, the layer follows
+    /// that bone's full transform (position, rotation, scale) composed with
+    /// the actor's root pose, and its coordinates and clip are bone-local.
+    /// Requires `attachment`. Projects using it are saved as format version 3.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bone: Option<String>,
     pub clip: Option<Rect>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clip_shape: Option<ClipShape>,
@@ -1065,8 +1071,12 @@ impl Document {
                 || !ids.insert(&layer.id)
                 || !identifier(&layer.scene_id)
                 || layer.attachment.as_ref().is_some_and(|id| !identifier(id))
+                || layer.bone.as_ref().is_some_and(|id| !identifier(id))
             {
                 return invalid("layer identifiers must be valid and globally unique");
+            }
+            if layer.bone.is_some() && layer.attachment.is_none() {
+                return invalid("a bone-attached layer must also name the actor it follows");
             }
             if layer.name.len() > 512
                 || layer.name.chars().any(char::is_control)
@@ -1726,6 +1736,7 @@ mod tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: BlendMode::Normal,
             clip: Some(Rect {

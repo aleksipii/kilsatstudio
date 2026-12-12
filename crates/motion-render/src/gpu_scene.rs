@@ -754,6 +754,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 blend: BlendMode::Normal,
                 content: Content::Rectangle {
@@ -831,6 +832,7 @@ mod tests {
             active: None,
             opacity: 1.0,
             attachment: None,
+            bone: None,
             clip: None,
             blend: BlendMode::Normal,
             content: Content::Rectangle {
@@ -916,6 +918,7 @@ mod tests {
                 active: None,
                 opacity: 1.0,
                 attachment: None,
+                bone: None,
                 clip: None,
                 blend: BlendMode::Normal,
                 content: Content::Rectangle {
@@ -1017,6 +1020,7 @@ mod tests {
                     active: None,
                     opacity: 1.0,
                     attachment: None,
+                    bone: None,
                     clip: None,
                     blend: BlendMode::Normal,
                     content: Content::Rectangle {

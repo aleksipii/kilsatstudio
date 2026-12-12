@@ -9,6 +9,8 @@ mod captions;
 mod clip_library_tests;
 mod color;
 #[cfg(test)]
+mod dangle_bone_tests;
+#[cfg(test)]
 mod export_preview_parity_tests;
 mod frames;
 #[cfg(all(test, feature = "gpu"))]
@@ -16,6 +18,8 @@ mod gpu_parity_tests;
 #[cfg(test)]
 mod group_composition_tests;
 pub use frames::{ExportFrames, MAX_EXPORT_SECONDS};
+#[cfg(test)]
+mod ik_parity_tests;
 #[cfg(test)]
 mod lighting_tests;
 #[cfg(test)]
@@ -1745,6 +1749,7 @@ mod artwork_tests {
             plane: motion_art::Plane::Foreground,
             active: None,
             attachment: None,
+            bone: None,
             clip_shape: None,
             blend: motion_art::BlendMode::Normal,
             clip: None,
