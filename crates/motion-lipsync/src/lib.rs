@@ -12,6 +12,7 @@ pub mod mouth_chart;
 pub mod mouth_pose;
 pub mod rhubarb;
 pub mod timing_eval;
+pub mod viseme_edit;
 pub mod xsheet;
 pub use import::{arpabet_to_ipa, import_alignment_json, AlignmentAudio};
 pub use mouth_pose::MouthPose;

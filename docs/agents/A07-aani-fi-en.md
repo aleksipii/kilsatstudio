@@ -145,6 +145,34 @@ viseemikuvaus ja esimerkit.
 - Tekemättä: suun ajoitusta ei ole mitattu oikeaa puhetta vasten; nukke ilman pää- ja
   suuosaa saa vain pään nyökkäyksen; GUI:ta ei ajettu.
 
+### A07 / viseemiraita — 12.12.2026
+- Tila: review (PR `feat/viseme-lane` → `main`; pohja `origin/feat/ik-drag`, PR #210)
+- Omistaja: A07
+- Tehty:
+  - `motion_lipsync::viseme_edit`: versioitu `VisemeEdits` (v1) rivikohtaisine
+    tunnisteineen (kohtaus, repliikin indeksi, puhuja, tekstin SHA-256, kuultava kesto
+    näytteinä, `derived_from`) ja puhtaat muokkaukset (siirto, koon muutos, muodon vaihto,
+    lisäys, poisto, jako) 24 kHz:n näytekellolla, puoliavoimin välein.
+  - `motion_voice::viseme_edits::apply`: muokkaus korvaa valmistellun manifestin
+    suuraidan ja merkitsee alkuperäksi `manual`; vanhentunut muokkaus raportoidaan
+    eikä sitä käytetä.
+  - `motion_project::ProjectDocument.viseme_edits` (puuttuu vanhoista projekteista,
+    ei kirjoiteta tyhjänä); historia-snapshot sisältää kentän.
+  - Työpöytä: uusi `viseme_lane.rs` (raita, hiiri, näppäimistö, tarkastin);
+    `main.rs`:ään pienet lisäykset (moduuli, kenttä, `base_manifest`, kutsu
+    aikajanalla, kevyt kumoaminen); `sequence_worker` käyttää samoja muokkauksia.
+  - Dokumentti [viseme-lane.md](../viseme-lane.md).
+- Tarkistettu (macOS, paikallisesti): `cargo fmt --all --check` ok; `cargo check
+  --workspace` ok; `cargo clippy --workspace --all-targets` ei varoituksia;
+  `cargo test --workspace` ks. PR:n kuvaus. Päästä päähän -testi mallivapaalla
+  äänitarkistuksella: muokkaus näkyy esikatselun manifestissa, vienti kirjoittaa saman
+  `scene.json`in, kumoa/tee uudelleen yhdellä askeleella ilman uudelleenvalmistelua.
+- Tekemättä: raitaa ei ole kokeiltu oikeassa ikkunassa (GUI:ta ei käynnistetty);
+  valinnan kuuntelu puuttuu; suun ajoitusta ei ole mitattu oikeaa puhetta vasten.
+- Estot ja riskit: jaettu `target` toisen työpuun kanssa aiheutti hetkellisiä
+  vanhentuneita käännösvirheitä (ratkesi koskemalla lähteisiin).
+- Seuraavaksi: käyttäjän katselmus oikeassa ikkunassa ja yhdistämislupa.
+
 ## Tarkistukset
 
 ```sh

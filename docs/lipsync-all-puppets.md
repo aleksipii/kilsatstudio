@@ -5,7 +5,9 @@ scene's dialogue manifest on the 24 kHz sample clock (manual, imported-audio,
 estimated or forced alignment, each with its recorded provenance). Preview and
 export read the same viseme at the same sample (`mouths_at`) and pass it to
 `motion_scene::apply_speech` and the renderer, so they draw the same mouth.
-Nothing here synthesizes, plays or downloads audio or models.
+Nothing here synthesizes, plays or downloads audio or models. Hand edits made on
+the timeline's [viseme lane](viseme-lane.md) are applied to that manifest with
+provenance `manual`, so preview and export still read one mouth track.
 
 ## Shared mouth proportions
 

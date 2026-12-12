@@ -65,6 +65,7 @@ mod timeline_view;
 mod ui_levels;
 mod ui_metrics;
 mod unsaved_guard;
+mod viseme_lane;
 mod voice_editor;
 mod webcam_pose;
 mod xsheet_panel;
@@ -138,7 +139,10 @@ struct ScenePreview {
     diagnostics: Vec<String>,
     clips: Vec<DialogueClip>,
     audio: Arc<motion_audio::AudioBuffer>,
+    /// What preview and export read: `base_manifest` plus the viseme edits.
     manifest: Arc<motion_voice::export::SceneManifest>,
+    /// As prepared, before the project's viseme edits (see `viseme_lane`).
+    base_manifest: Arc<motion_voice::export::SceneManifest>,
     peaks: Vec<WaveformPeak>,
 }
 struct Prepare {
@@ -204,6 +208,7 @@ struct Studio {
     character_mode: bool,
     character_drag: Option<direct_manipulation::Drag>,
     ik: ik_drag::IkTool,
+    viseme_lane: viseme_lane::VisemeLane,
     head_draft: Option<(String, direct_manipulation::HeadDraft)>,
     webcam_pose: webcam_pose::Panel,
     confirm_new_episode: bool,
@@ -494,6 +499,7 @@ impl Default for Studio {
             character_mode: true,
             character_drag: None,
             ik: ik_drag::IkTool::default(),
+            viseme_lane: viseme_lane::VisemeLane::default(),
             head_draft: None,
             webcam_pose: webcam_pose::Panel::default(),
             confirm_new_episode: false,
@@ -1604,6 +1610,10 @@ impl Studio {
         self.flush_text_edit();
         let current = self.snapshot();
         match self.history.navigate(current, redo) {
+            Ok(Some(snapshot)) if self.restore_viseme_only(&snapshot) => {
+                let action = if redo { "Tehty uudelleen" } else { "Kumottu" };
+                self.set_status(format!("{action}: suun muodot."), status::Severity::Info);
+            }
             Ok(Some(snapshot)) => {
                 let restored_document = snapshot.document();
                 let inventory_changed = self.project_document.as_ref().map(|d| &d.assets)
@@ -4407,6 +4417,8 @@ impl Studio {
                             let diagnostics: Vec<String> =
                                 prepared.diagnostics.iter().map(|d| d.message()).collect();
                             let audio = prepared.rendered.audio;
+                            let base_manifest = Arc::new(prepared.rendered.manifest);
+                            let manifest = Arc::new(self.edited_manifest(&base_manifest));
                             self.status = format!(
                                 "Kohtaus valmis: {} repliikkiä · {:.3} s",
                                 prepared.clips.len(),
@@ -4418,7 +4430,8 @@ impl Studio {
                                 diagnostics,
                                 clips: prepared.clips,
                                 audio: Arc::new(audio),
-                                manifest: Arc::new(prepared.rendered.manifest),
+                                manifest,
+                                base_manifest,
                                 peaks: ready.peaks,
                             });
                             self.playhead = 0.0;
@@ -6338,6 +6351,11 @@ impl Studio {
                     },
                     cancel: CancellationToken::new(),
                     policy: self.model_policy,
+                    viseme_edits: self
+                        .project_document
+                        .as_ref()
+                        .map(|d| d.viseme_edits.clone())
+                        .unwrap_or_default(),
                 });
             if let Some(request) = request {
                 if self.sequence_panel.start_prepare(request) {
@@ -7586,6 +7604,24 @@ impl Studio {
             self.playhead,
             ik_editable,
         );
+        let viseme_editable = ik_editable && self.editing_idle();
+        let viseme_action = viseme_lane::lane_ui(
+            ui,
+            &mut self.viseme_lane,
+            self.scene_preview
+                .as_ref()
+                .filter(|p| p.scene == scene.id)
+                .map(|p| p.manifest.as_ref()),
+            scene
+                .events
+                .iter()
+                .any(|e| matches!(e, motion_script::Event::Speak { .. })),
+            &view,
+            duration,
+            script.project.fps,
+            self.playhead,
+            viseme_editable,
+        );
         egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
             let label_width = 112.0;
@@ -7848,6 +7884,9 @@ impl Studio {
         }
         if let Some(action) = ik_action {
             self.apply_ik_action(action);
+        }
+        if let Some(action) = viseme_action {
+            self.apply_viseme_action(action);
         }
     }
 }

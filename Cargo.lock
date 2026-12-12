@@ -2162,6 +2162,7 @@ name = "motion-project"
 version = "1.0.0"
 dependencies = [
  "motion-art",
+ "motion-lipsync",
  "motion-script",
  "serde",
  "serde_json",

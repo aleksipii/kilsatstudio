@@ -196,3 +196,6 @@ pub mod model_free;
 
 /// AudioTimeline v1 built from a prepared scene.
 pub mod audio_timeline;
+
+/// Hand-edited viseme bars applied to a prepared scene manifest.
+pub mod viseme_edits;

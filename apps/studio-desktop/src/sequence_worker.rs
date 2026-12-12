@@ -35,6 +35,8 @@ pub struct PrepareRequest {
     pub cancel: CancellationToken,
     /// Project model policy; see `scene_worker::speech_provider`.
     pub policy: motion_project::ModelPolicy,
+    /// Hand-edited viseme bars, applied to each prepared scene manifest.
+    pub viseme_edits: motion_lipsync::viseme_edit::VisemeEdits,
 }
 /// Longest side of a storyboard panel image.
 const STORYBOARD_PANEL_SIDE: u32 = 640;
@@ -555,7 +557,7 @@ fn run_stages(
     let mut stages = stages.into_iter();
     let mut rendered = Vec::new();
     let mut alignment_statuses = BTreeMap::new();
-    for _ in 0..request.script.scenes.len() {
+    for scene_index in 0..request.script.scenes.len() {
         let Some(stage) = stages.next() else {
             return Err("Project preparation lost a scene result".into());
         };
@@ -563,7 +565,15 @@ fn run_stages(
             return Err("Projektin valmistelun kohtaustulos on yhä jaettu".into());
         };
         alignment_statuses.extend(scene.alignment_statuses);
-        rendered.push(scene.prepared.rendered);
+        let mut scene_render = scene.prepared.rendered;
+        // The same hand-edited mouth timing single-scene preview and export use.
+        motion_voice::viseme_edits::apply(
+            &mut scene_render.manifest,
+            &request.script,
+            scene_index,
+            &request.viseme_edits,
+        );
+        rendered.push(scene_render);
     }
     let (Some(mix), Some(peaks)) = (stages.next(), stages.next()) else {
         return Err("Project preparation lost its mix result".into());
@@ -622,6 +632,7 @@ mod tests {
             },
             piper_config: None, alignments: String::new(), art: ArtContext::default(), cancel: CancellationToken::default(),
             policy: Default::default(),
+            viseme_edits: Default::default(),
         }
     }
     fn finish(worker: &Worker) -> Update {
