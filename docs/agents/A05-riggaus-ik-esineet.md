@@ -175,6 +175,11 @@ KS-003a, haara `feat/a05-rig-ik-props` (27.10.2026). Sopimus: [rig-attachment-ik
   tikku-ukkostudion oma rigi; tuen puute), `motion-export` 1 (vienti = suora arviointi = esikatselun
   pikselit, ja IK muuttaa kuvaa), `studio-desktop` 3 (suomenkieliset tukiviestit, nykyasennon kiinnitys
   ja koordinaattimuunnos, aikajanan näppäinkomennot).
+- **Tarkistettu** (12.12.2026, `origin/main` `d185bb6` yhdistettynä, yhteinen `CARGO_TARGET_DIR`): `cargo fmt
+  --all --check` ok, `cargo check --workspace` ok, `cargo clippy --workspace --all-targets` 0 varoitusta,
+  `cargo test --workspace --no-fail-fast` exit 0: 77 testisarjaa, 1557 läpi, 0 epäonnistui, 14 ohitettu.
+  Kaksi aiempaa ajoa kaatui `motion-scene`-käännökseen, koska toisen työpuun vanha `motion-script`-käännös
+  oli yhteisessä kansiossa; lähteiden koskettaminen ja uusi ajo korjasivat sen.
 - **Rajaukset**: GUI-ikkunaa ei käynnistetty eikä mitään napsautettu oikeassa ikkunassa; vetäminen,
   kahvojen osuma-alueet, fokus ja VoiceOver-nimet on todennettu vain koodina ja yksikkötesteinä.
   Taivutuksen oletuspuoli on sopimus, ei taiteellisesti katselmoitu. Vain kaksiluiset kädet ja jalat.
