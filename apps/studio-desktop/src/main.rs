@@ -28,6 +28,7 @@ mod file_dialog;
 mod gpu_check_panel;
 mod gpu_check_worker;
 mod hand_props;
+mod ik_drag;
 mod input_latency;
 mod keyframe_editor;
 mod kokoro_setup;
@@ -201,6 +202,7 @@ struct Studio {
     inspector_tab: InspectorTab,
     character_mode: bool,
     character_drag: Option<direct_manipulation::Drag>,
+    ik: ik_drag::IkTool,
     head_draft: Option<(String, direct_manipulation::HeadDraft)>,
     webcam_pose: webcam_pose::Panel,
     confirm_new_episode: bool,
@@ -490,6 +492,7 @@ impl Default for Studio {
             inspector_tab: InspectorTab::default(),
             character_mode: true,
             character_drag: None,
+            ik: ik_drag::IkTool::default(),
             head_draft: None,
             webcam_pose: webcam_pose::Panel::default(),
             confirm_new_episode: false,
@@ -3011,6 +3014,11 @@ impl Studio {
         scene: &motion_scene::EvaluatedScene,
         enabled: bool,
     ) {
+        if self.ik.enabled {
+            self.character_drag = None;
+            self.ik_canvas_ui(ui, rect, scene, enabled);
+            return;
+        }
         if !enabled
             || ui.input(|i| i.key_pressed(egui::Key::Escape))
             || self
@@ -3834,6 +3842,9 @@ impl Studio {
         if self.character_mode && self.onion_skin.ui(ui) {
             ui.ctx().request_repaint();
         }
+        if self.character_mode {
+            self.ik_panel_ui(ui);
+        }
         ui.weak(if self.character_mode {
             "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
         } else {
@@ -3846,6 +3857,7 @@ impl Studio {
         }
         if let Some(mut script) = self.script.clone() {
             self.stage_live_head(&mut script);
+            self.stage_ik_drag(&mut script, ui.ctx());
             match motion_scene::evaluate(&script, self.scene_index, self.playhead) {
                 Ok(mut scene) => {
                     let frame = (self.playhead * 24000.0).round() as u64;
@@ -7561,6 +7573,16 @@ impl Studio {
                 timeline_zoom_gesture(ui, &mut view, duration, track_left, track_width);
             }
         }
+        let ik_editable = editable && !self.scene_playing();
+        let ik_action = ik_drag::lanes_ui(
+            ui,
+            &mut self.ik,
+            scene,
+            &view,
+            script.project.fps,
+            self.playhead,
+            ik_editable,
+        );
         egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
             let label_width = 112.0;
@@ -7820,6 +7842,9 @@ impl Studio {
         }
         if let Some((block, actor, time)) = drop {
             self.apply_block_drop(&block, &actor, time);
+        }
+        if let Some(action) = ik_action {
+            self.apply_ik_action(action);
         }
     }
 }
