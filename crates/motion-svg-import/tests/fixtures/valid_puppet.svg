@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" viewBox="0 0 200 400">
+  <g id="layer1" inkscape:label="Layer 1">
+    <g id="leg_l"><rect x="75" y="250" width="20" height="100" fill="#334"/></g>
+    <g id="jalka_oikea"><rect x="105" y="250" width="20" height="100" fill="#334"/></g>
+    <g id="body"><path d="M70 120 L130 120 L125 255 L75 255 Z" fill="#c33"/></g>
+    <g id="arm_l">
+      <g id="upper"><rect x="50" y="125" width="18" height="60" fill="#fc9"/></g>
+      <g id="lower"><rect x="50" y="185" width="18" height="55" fill="#fc9"/></g>
+      <g id="hand"><circle cx="59" cy="248" r="9" fill="#fc9"/></g>
+    </g>
+    <g id="käsi_oikea"><rect x="132" y="125" width="18" height="110" fill="#fc9"/></g>
+    <g id="Pää">
+      <path d="M100 30 C130 30 140 60 130 90 C120 115 80 115 70 90 C60 60 70 30 100 30 Z" fill="#fdb"/>
+      <g id="hair"><path d="M68 55 C70 20 130 20 132 55 L120 45 L80 45 Z" fill="#521"/></g>
+      <g id="silmä_vasen"><ellipse cx="88" cy="70" rx="7" ry="5" fill="#fff"/>
+        <g id="closed"><rect x="81" y="69" width="14" height="2" fill="#000"/></g></g>
+      <g id="eye_r"><ellipse cx="112" cy="70" rx="7" ry="5" fill="#fff"/></g>
+      <g id="pupil_l"><circle cx="88" cy="70" r="2.5" fill="#000"/></g>
+      <g id="pupil_r"><circle cx="112" cy="70" r="2.5" fill="#000"/></g>
+      <g id="mouth">
+        <path d="M90 95 L110 95 L110 98 L90 98 Z" fill="#a33"/>
+        <g id="a"><ellipse cx="100" cy="96" rx="8" ry="6" fill="#600"/></g>
+        <g id="kiinni"><rect x="92" y="95" width="16" height="2" fill="#600"/></g>
+      </g>
+      <g id="mouth_o"><circle cx="100" cy="96" r="5" fill="#600"/></g>
+    </g>
+  </g>
+</svg>
