@@ -161,6 +161,8 @@ struct NativeCanvas {
     request: native_compositor::Request,
     line_audio: Option<Arc<motion_audio::AudioBuffer>>,
     head_preview: Option<(String, f64)>,
+    /// Uncommitted stage IK key shown in the request.
+    ik_preview: Option<ik_drag::LiveIkKey>,
     last_requested: Option<u64>,
     shown: Option<u64>,
     failed: Option<u64>,
@@ -3583,6 +3585,7 @@ impl Studio {
         }
         self.sync_sequence_resources();
         let head_preview = self.live_head_preview();
+        let ik_preview = self.live_ik_key(ui.ctx());
         let Some(script) = self.script.as_ref() else {
             return;
         };
@@ -3617,6 +3620,8 @@ impl Studio {
                 || canvas.screen_video_revision != screen_video_revision
                 || (canvas.head_preview != head_preview
                     && (canvas.last_requested == canvas.shown || canvas.failed.is_some()))
+                || (canvas.ik_preview != ik_preview
+                    && (canvas.last_requested == canvas.shown || canvas.failed.is_some()))
                 || canvas.request.scene_index != self.scene_index
                 || canvas.request.captions != self.caption_mode
                 || canvas.swap_take != self.swap_triggers.revision
@@ -3641,6 +3646,9 @@ impl Studio {
                     self.playhead,
                     *tilt,
                 );
+            }
+            if let Some(key) = &ik_preview {
+                key.stage(&mut preview_script);
             }
             self.swap_triggers
                 .preview_take(&mut preview_script, self.scene_index);
@@ -3668,6 +3676,7 @@ impl Studio {
                 },
                 line_audio,
                 head_preview,
+                ik_preview,
                 last_requested: None,
                 shown: None,
                 failed: None,
@@ -3790,7 +3799,9 @@ impl Studio {
                             && !self.diagnostics_busy
                             && !self.export_busy
                             && !playing
-                            && canvas.shown == Some(sample),
+                            // A live IK drag re-requests the same frame with
+                            // the dragged pose; keep the drag until release.
+                            && (canvas.shown == Some(sample) || self.ik.dragging()),
                     )
                 })
         });
@@ -6481,7 +6492,7 @@ impl Studio {
                             });
                             self.model_sheet.ui(ui, character);
                         });
-                        ui.weak("Kahden luun IK-ratkaisija on olemassa, mutta IK-kohteita ei vielä voi animoida aikajanalla.");
+                        ui.weak("Kädet ja jalat: kytke näyttämöltä IK-veto ja vedä raajaa. Avaimet näkyvät aikajanan IK-raidoilla.");
                     }
                     ui.separator();
                     ui.label(format!(
@@ -7989,9 +8000,14 @@ fn read_timeline_key(input: &mut egui::InputState) -> Option<TimelineKey> {
     .find(|(key, _)| take(Modifiers::NONE, *key))
     .map(|(_, command)| command)
 }
+/// Document undo/redo yields only to text fields, which keep their own undo.
+/// Focused lanes, buttons and other widgets leave Cmd+Z to the document.
 fn document_shortcuts_enabled(ctx: &egui::Context) -> bool {
-    !ctx.wants_keyboard_input()
-        || ctx.memory(|memory| memory.focused() == Some(egui::Id::new("screenplay_editor")))
+    let Some(focused) = ctx.memory(|memory| memory.focused()) else {
+        return true;
+    };
+    focused == egui::Id::new("screenplay_editor")
+        || egui::text_edit::TextEditState::load(ctx, focused).is_none()
 }
 const MOVE: egui::Color32 = egui::Color32::from_rgb(91, 158, 226);
 const EMOTION: egui::Color32 = egui::Color32::from_rgb(208, 151, 93);
@@ -9511,6 +9527,21 @@ mod scene_preview_tests {
                 });
             });
         }
+    }
+    #[test]
+    fn document_shortcuts_work_while_a_lane_or_button_has_focus() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let lane =
+                    ui.allocate_response(egui::vec2(200.0, 20.0), egui::Sense::click_and_drag());
+                lane.request_focus();
+                assert!(ctx.wants_keyboard_input());
+                assert!(document_shortcuts_enabled(ctx));
+                ui.button("Kumoa").request_focus();
+                assert!(document_shortcuts_enabled(ctx));
+            });
+        });
     }
     #[test]
     fn timeline_retime_commits_once_and_undo_restores_source() {

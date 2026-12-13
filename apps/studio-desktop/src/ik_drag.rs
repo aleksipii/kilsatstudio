@@ -15,6 +15,14 @@ use motion_script::{ActorEasing, IkKey, IkSupport, IkTrack, Script, IK_EFFECTORS
 const HANDLE_RADIUS: f32 = 12.0;
 /// Local units one nudge button press moves the target.
 const NUDGE: f64 = 5.0;
+/// Target nudge buttons. The arrows come from egui's bundled icon font:
+/// the text font has no U+2190 arrows and would draw empty boxes.
+const NUDGE_BUTTONS: [(&str, &str, f64, f64); 4] = [
+    ("⬅", "Siirrä IK-kohdetta vasemmalle", -NUDGE, 0.0),
+    ("⬆", "Siirrä IK-kohdetta ylös", 0.0, -NUDGE),
+    ("⬇", "Siirrä IK-kohdetta alas", 0.0, NUDGE),
+    ("➡", "Siirrä IK-kohdetta oikealle", NUDGE, 0.0),
+];
 /// Height of one IK lane on the timeline.
 const LANE: f32 = 18.0;
 /// Label column of the timeline, shared with the event tracks.
@@ -259,53 +267,90 @@ fn key_of(scene: &motion_script::Scene, key: &KeyRef) -> Option<IkKey> {
         .copied()
 }
 
-fn easing_label(easing: ActorEasing) -> &'static str {
-    crate::bone_editor::easing_label(easing)
+/// A stage IK drag's uncommitted key, compared between frames so the
+/// native canvas re-renders while the pointer moves.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct LiveIkKey {
+    scene_index: usize,
+    actor: String,
+    effector: &'static str,
+    at: f64,
+    x: f64,
+    y: f64,
 }
 
-impl Studio {
-    /// Put the key being dragged into `script` so the stage shows the pose live.
-    pub(crate) fn stage_ik_drag(&self, script: &mut Script, ctx: &egui::Context) {
-        let Some(drag) = &self.ik.stage else {
-            return;
-        };
-        if drag.source != self.source
-            || drag.scene_index != self.scene_index
-            || drag.playhead != self.playhead
-        {
-            return;
-        }
-        let Some(target) = ctx
-            .input(|i| i.pointer.interact_pos())
-            .and_then(|p| drag.target(p))
-        else {
-            return;
-        };
-        let Some(scene) = script.scenes.get_mut(drag.scene_index) else {
+impl LiveIkKey {
+    /// Write the key into `script`, replacing a key at the same time.
+    pub(crate) fn stage(&self, script: &mut Script) {
+        let Some(scene) = script.scenes.get_mut(self.scene_index) else {
             return;
         };
         let track = scene
             .composition
             .ik_tracks
-            .entry(drag.actor.clone())
+            .entry(self.actor.clone())
             .or_default()
-            .entry(drag.effector.to_owned())
+            .entry(self.effector.to_owned())
             .or_default();
-        let key = IkKey::new(drag.at, target.x, target.y);
         match track
             .keys
             .iter_mut()
-            .find(|k| (k.at - drag.at).abs() < SAME_TIME)
+            .find(|k| (k.at - self.at).abs() < SAME_TIME)
         {
             Some(existing) => {
-                existing.x = target.x;
-                existing.y = target.y;
+                existing.x = self.x;
+                existing.y = self.y;
                 existing.weight = 1.0;
             }
             None => {
-                let index = track.keys.partition_point(|k| k.at < drag.at);
-                track.keys.insert(index, key);
+                let index = track.keys.partition_point(|k| k.at < self.at);
+                track
+                    .keys
+                    .insert(index, IkKey::new(self.at, self.x, self.y));
             }
+        }
+    }
+}
+
+fn easing_label(easing: ActorEasing) -> &'static str {
+    crate::bone_editor::easing_label(easing)
+}
+
+impl IkTool {
+    /// Whether a hand or foot is being dragged on the stage.
+    pub(crate) fn dragging(&self) -> bool {
+        self.stage.is_some()
+    }
+}
+
+impl Studio {
+    /// The key the current stage drag would write, if a drag is in progress
+    /// on the shown scene and playhead.
+    pub(crate) fn live_ik_key(&self, ctx: &egui::Context) -> Option<LiveIkKey> {
+        let drag = self.ik.stage.as_ref()?;
+        if drag.source != self.source
+            || drag.scene_index != self.scene_index
+            || drag.playhead != self.playhead
+        {
+            return None;
+        }
+        let target = ctx
+            .input(|i| i.pointer.interact_pos())
+            .and_then(|p| drag.target(p))?;
+        Some(LiveIkKey {
+            scene_index: drag.scene_index,
+            actor: drag.actor.clone(),
+            effector: drag.effector,
+            at: drag.at,
+            x: target.x,
+            y: target.y,
+        })
+    }
+
+    /// Put the key being dragged into `script` so the stage shows the pose live.
+    pub(crate) fn stage_ik_drag(&self, script: &mut Script, ctx: &egui::Context) {
+        if let Some(key) = self.live_ik_key(ctx) {
+            key.stage(script);
         }
     }
 
@@ -616,12 +661,7 @@ impl Studio {
                     });
                 }
                 ui.label("Siirrä kohdetta:");
-                for (label, name, dx, dy) in [
-                    ("←", "Siirrä IK-kohdetta vasemmalle", -NUDGE, 0.0),
-                    ("↑", "Siirrä IK-kohdetta ylös", 0.0, -NUDGE),
-                    ("↓", "Siirrä IK-kohdetta alas", 0.0, NUDGE),
-                    ("→", "Siirrä IK-kohdetta oikealle", NUDGE, 0.0),
-                ] {
+                for (label, name, dx, dy) in NUDGE_BUTTONS {
                     if ui.button(label).named(name).on_hover_text(name).clicked() {
                         action = Some(IkAction::Nudge {
                             actor: actor.clone(),
@@ -1276,6 +1316,20 @@ fn key_inspector(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn nudge_button_arrows_have_glyphs_in_the_default_fonts() {
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let font = egui::FontId::proportional(14.0);
+        for (label, name, _, _) in NUDGE_BUTTONS {
+            assert!(
+                ctx.fonts(|fonts| fonts.has_glyphs(&font, label)),
+                "{name}: {label:?} has no glyph"
+            );
+        }
+        // The arrows the buttons used before render as missing-glyph boxes.
+        assert!(!ctx.fonts(|fonts| fonts.has_glyphs(&font, "←")));
+    }
     use super::*;
 
     const RIGGED: &str = "characters:
