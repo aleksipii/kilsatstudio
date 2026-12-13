@@ -3,8 +3,10 @@
 A character can define **swap sets** (named groups of mutually exclusive
 variants) and **triggers** (keys bound to one variant or to a gesture).
 With *Tallenna laukaisimet* on, pressing trigger keys while the stage plays
-records ordinary MotionScript events. They appear on the timeline when
-playback stops and can be edited, moved or deleted like any other event.
+records ordinary MotionScript events. While recording, the take shows on the
+timeline as red, outlined "●" bars (a pending preview: not selectable, not
+yet in the screenplay); when playback stops they become ordinary events that
+can be edited, moved or deleted like any other event.
 Example: [`examples/swap-triggers/swap-demo.yaml`](../examples/swap-triggers/swap-demo.yaml).
 
 ## Schema (`characters.<id>.swaps`, version 1)
@@ -62,7 +64,25 @@ destination; `sit` belongs to a pose set.
 - Export and replay read the same events; nothing from the keyboard reaches
   evaluation. Tests compare a recorded take with the same events written by
   hand frame by frame, and the exported SVG with the desktop preview pixels.
-- If two characters bind the same key, one press records for both.
+- **Re-recording replaces.** A new take replaces earlier *recorded* events of
+  the same character and channel inside its time span, in the same single
+  source edit (one undo restores them). The channel is the event type a trigger
+  records (`emotion`, `pose`, `hold` per hand, `swap` per set, or `gesture`);
+  the span is the first to last new event of that channel in this take, ends
+  included, so channels the take does not touch are left alone. Events carry no
+  "recorded" flag, so an existing event counts as recorded only if a trigger of
+  its character would record exactly that event (same value, frame-start time,
+  and for gestures the same length). Hand-authored events with other values or
+  times off the frame grid are kept; a hand-authored event identical to a
+  trigger recording is indistinguishable and is replaced. The stage preview
+  while recording already applies the replacement, and the status line reports
+  how many events were replaced.
+- **A key bound on several characters** records only for the character
+  selected in the editor if it binds that key. With no selection (or a
+  selection that does not bind the key) every binding records, so group
+  triggers stay possible. The panel shows a Finnish warning for each such key
+  (`SwapError::SharedKey`, from `shared_keys`); it does not block validation
+  because the screenplay stays valid.
 
 ## Editor
 
@@ -71,11 +91,12 @@ by kind, add variants, pick parts, part drawings, hands, items and poses from
 lists, bind keys and targets, then *Käytä* (validated, undoable). *Tallenna
 laukaisimet* (⇧⌘R) arms recording; the stage shows a key legend, the take
 count while recording and the last trigger fired. While recording, the stage
-preview already shows the take; the timeline shows it after playback stops.
+preview and the timeline already show the take.
 
 ## Limits
 
 Only headless egui tests exercised the panel, the shortcut and the recording
-path; no real window was clicked. Re-recording does not replace earlier events
-in the recorded range; delete them on the timeline. Set and variant renames
+path; no real window was clicked, so the pending timeline bars were not seen
+on a real screen. Replaced events are still drawn on the timeline until the
+take lands. Set and variant renames
 are done by removing and re-adding.

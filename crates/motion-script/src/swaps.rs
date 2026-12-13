@@ -222,6 +222,8 @@ pub enum SwapError {
     BadKey { actor: String, key: String },
     #[error("{actor}: trigger key {key} is bound twice")]
     DuplicateKey { actor: String, key: String },
+    #[error("trigger key {key} is bound on several characters ({}); with one selected only that character records it, otherwise all of them do", .actors.join(", "))]
+    SharedKey { key: String, actors: Vec<String> },
     #[error("{actor}: trigger {key} must name either set and variant, or gesture (with an optional duration)")]
     BadTrigger { actor: String, key: String },
     #[error("{actor}: trigger {key} names unknown swap set {set}")]
@@ -803,25 +805,159 @@ pub fn take_events(
     Ok(events.into_iter().map(|(_, e)| e).collect())
 }
 
+/// What recording a take changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TakeReport {
+    /// Events the take added.
+    pub added: usize,
+    /// Earlier recorded events the take replaced; see [`superseded_events`].
+    pub replaced: usize,
+}
+
+/// The actor and channel an event controls, for take replacement: the event
+/// types a trigger can record. Two expression sets (or two prop sets for one
+/// hand, or two pose sets) cannot coexist, so the event type names the channel.
+fn event_channel(event: &Event) -> Option<(&str, String)> {
+    Some(match event {
+        Event::Emotion { actor, .. } => (actor, "expression".into()),
+        Event::Pose { actor, .. } => (actor, "pose".into()),
+        Event::Hold { actor, hand, .. } => (actor, format!("hold:{hand:?}")),
+        Event::Swap { actor, set, .. } => (actor, format!("swap:{set}")),
+        Event::Gesture { actor, .. } => (actor, "gesture".into()),
+        _ => return None,
+    })
+}
+
+/// True when some trigger of the event's actor records exactly this event
+/// (same type, value and frame-start time; a gesture also the same length).
+fn is_trigger_recording(script: &Script, scene_index: usize, event: &Event) -> bool {
+    let (at, actor) = event.actor_time();
+    let Some(swaps) = script.characters.get(actor).and_then(|c| c.swaps.as_ref()) else {
+        return false;
+    };
+    swaps
+        .triggers
+        .iter()
+        .any(|t| trigger_event(script, scene_index, actor, &t.key, at).as_ref() == Ok(event))
+}
+
+/// Indices into `script.scenes[scene_index].events` that a take recording
+/// `new_events` replaces. For every (actor, channel) the take touches, the
+/// span is first to last new event time of that channel, ends included. An
+/// existing event in a span goes only if a trigger of its actor would record
+/// exactly that event, so events authored by hand (other values, times off the
+/// frame grid, other event types) stay. Hand-authored events that are
+/// identical to a trigger's recording cannot be told apart and are replaced.
+pub fn superseded_events(script: &Script, scene_index: usize, new_events: &[Event]) -> Vec<usize> {
+    let Some(scene) = script.scenes.get(scene_index) else {
+        return Vec::new();
+    };
+    let mut spans: BTreeMap<(String, String), (f64, f64)> = BTreeMap::new();
+    for event in new_events {
+        if let Some((actor, channel)) = event_channel(event) {
+            let at = event.actor_time().0;
+            let span = spans.entry((actor.to_owned(), channel)).or_insert((at, at));
+            span.0 = span.0.min(at);
+            span.1 = span.1.max(at);
+        }
+    }
+    scene
+        .events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| {
+            let Some((actor, channel)) = event_channel(event) else {
+                return false;
+            };
+            let at = event.actor_time().0;
+            spans
+                .get(&(actor.to_owned(), channel))
+                .is_some_and(|(lo, hi)| at >= *lo && at <= *hi)
+                && is_trigger_recording(script, scene_index, event)
+        })
+        .map(|(index, _)| index)
+        .collect()
+}
+
 /// Append a recorded take to scene `scene_index` of `source` as one edit.
 /// Returns the validated, normalized YAML and the number of events added.
+/// Like [`record_take_report`], the take replaces earlier recorded events it
+/// covers.
 pub fn record_take(
     source: &str,
     scene_index: usize,
     presses: &[TriggerPress],
 ) -> Result<(String, usize), crate::Error> {
+    let (source, report) = record_take_report(source, scene_index, presses)?;
+    Ok((source, report.added))
+}
+
+/// Record a take as one edit: the take's events replace the earlier recorded
+/// events of the same actor and channel inside the take's time span (see
+/// [`superseded_events`]) and are appended to the scene. Replacement and
+/// addition are one source edit, so one undo restores both.
+pub fn record_take_report(
+    source: &str,
+    scene_index: usize,
+    presses: &[TriggerPress],
+) -> Result<(String, TakeReport), crate::Error> {
     let script = crate::parse(source)?;
     let events = take_events(&script, scene_index, presses)?;
-    let added = events.len();
+    let old = superseded_events(&script, scene_index, &events);
+    let report = TakeReport {
+        added: events.len(),
+        replaced: old.len(),
+    };
     let source = crate::edit_source(source, |candidate| {
         let scene = candidate
             .scenes
             .get_mut(scene_index)
             .ok_or(crate::Error::from(SwapError::UnknownScene(scene_index)))?;
+        let mut index = 0;
+        scene.events.retain(|_| {
+            index += 1;
+            !old.contains(&(index - 1))
+        });
         scene.events.extend(events);
         Ok(())
     })?;
-    Ok((source, added))
+    Ok((source, report))
+}
+
+/// Characters a press of `key` records for. A key bound on several characters
+/// records only for `selected` when that character binds it; with no selection
+/// (or a selection that does not bind the key) every binding records.
+pub fn press_actors<'a>(script: &'a Script, key: &str, selected: Option<&str>) -> Vec<&'a str> {
+    let bound: Vec<&str> = script
+        .characters
+        .iter()
+        .filter(|(_, c)| c.swaps.as_ref().is_some_and(|s| s.trigger(key).is_some()))
+        .map(|(id, _)| id.as_str())
+        .collect();
+    match selected.and_then(|sel| bound.iter().find(|a| **a == sel)) {
+        Some(only) if bound.len() > 1 => vec![*only],
+        _ => bound,
+    }
+}
+
+/// One non-blocking [`SwapError::SharedKey`] for every key bound on more than
+/// one character, in key order. Shared keys stay valid (a group gesture is a
+/// legitimate use); editors show these as warnings.
+pub fn shared_keys(script: &Script) -> Vec<SwapError> {
+    let mut by_key: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for (id, character) in &script.characters {
+        for trigger in character.swaps.iter().flat_map(|s| &s.triggers) {
+            by_key.entry(&trigger.key).or_default().push(id.clone());
+        }
+    }
+    by_key
+        .into_iter()
+        .filter(|(_, actors)| actors.len() > 1)
+        .map(|(key, actors)| SwapError::SharedKey {
+            key: key.to_owned(),
+            actors,
+        })
+        .collect()
 }
 
 /// Replace character `actor`'s swap sets and triggers (`None` removes them)

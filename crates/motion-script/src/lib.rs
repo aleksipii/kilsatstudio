@@ -79,8 +79,9 @@ pub use staging::{
 };
 use std::collections::BTreeMap;
 pub use swaps::{
-    apply_swaps, record_take, take_events, trigger_event, SwapError, SwapSet, SwapSets, Trigger,
-    TriggerAction, TriggerPress, SWAPS_VERSION,
+    apply_swaps, press_actors, record_take, record_take_report, shared_keys, superseded_events,
+    take_events, trigger_event, SwapError, SwapSet, SwapSets, TakeReport, Trigger, TriggerAction,
+    TriggerPress, SWAPS_VERSION,
 };
 pub use timing::{ActorEasing, ResolvedTiming, Timing, EASINGS};
 #[derive(Debug, Clone, Serialize, Deserialize)]

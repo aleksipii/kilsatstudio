@@ -2,10 +2,13 @@
 //!
 //! The panel edits one character's sets and triggers as a detached draft and
 //! applies it as one undoable source edit. While recording is armed and the
-//! stage plays, trigger key presses are collected on the playback clock; when
-//! playback stops the take is appended to the scene as ordinary, editable
-//! MotionScript events (one undo step). Nothing live reaches export: replay
-//! and export read the same events.
+//! stage plays, trigger key presses are collected on the playback clock; the
+//! stage and the timeline show the take as a pending preview while it is
+//! recorded, and when playback stops it is written to the scene as ordinary,
+//! editable MotionScript events (one undo step). The take replaces earlier
+//! recorded events of the same character and channel inside its time span.
+//! A key bound on several characters records only for the selected one.
+//! Nothing live reaches export: replay and export read the same events.
 use crate::a11y::Named;
 use crate::event_editor::{expression_label, gesture_label, pose_label};
 use eframe::egui;
@@ -110,6 +113,10 @@ pub fn fi_error(error: &SwapError) -> String {
         E::DuplicateKey { actor, key } => {
             format!("{actor}: näppäin {key} on sidottu kahdesti.")
         }
+        E::SharedKey { key, actors } => format!(
+            "Näppäin {key} on sidottu usealle hahmolle ({}). Kun hahmo on valittu, vain se tallentaa näppäimen; muuten kaikki.",
+            actors.join(", ")
+        ),
         E::BadTrigger { actor, key } => format!(
             "{actor}: laukaisin {key} tarvitsee joko sarjan ja vaihtoehdon tai eleen."
         ),
@@ -233,6 +240,7 @@ impl State {
         scene_index: usize,
         source: &str,
         time: f64,
+        selected_actor: Option<&str>,
     ) {
         if ctx.wants_keyboard_input() {
             return;
@@ -251,7 +259,11 @@ impl State {
             if self.take.is_empty() {
                 self.take_context = Some((scene_index, source.to_owned()));
             }
-            for (actor, trigger) in triggers.iter().filter(|(_, t)| t.key == key) {
+            let targets = motion_script::press_actors(script, key, selected_actor);
+            for (actor, trigger) in triggers
+                .iter()
+                .filter(|(a, t)| t.key == key && targets.contains(a))
+            {
                 if self.take.len() >= MAX_TAKE_PRESSES {
                     break;
                 }
@@ -274,25 +286,40 @@ impl State {
         (!presses.is_empty()).then_some((scene, source, presses))
     }
 
-    /// Add the take so far to a preview copy, so the stage shows the swaps
-    /// before they are written. Invalid presses are skipped here; writing
-    /// the take reports them.
-    pub fn preview_take(&self, script: &mut Script, scene_index: usize) {
+    /// The events the take so far would record in scene `scene_index`, frame
+    /// snapped on the 24 kHz clock exactly as writing the take does. Invalid
+    /// presses are skipped here; writing the take reports them.
+    pub fn pending_events(&self, script: &Script, scene_index: usize) -> Vec<motion_script::Event> {
         if self
             .take_context
             .as_ref()
             .is_none_or(|(scene, _)| *scene != scene_index)
         {
-            return;
+            return Vec::new();
         }
-        let events: Vec<_> = self
-            .take
+        self.take
             .iter()
             .filter_map(|p| {
                 motion_script::trigger_event(script, scene_index, &p.actor, &p.key, p.at).ok()
             })
-            .collect();
+            .collect()
+    }
+
+    /// Add the take so far to a preview copy, so the stage shows the swaps
+    /// before they are written, including the replacement of earlier recorded
+    /// events the take will make.
+    pub fn preview_take(&self, script: &mut Script, scene_index: usize) {
+        let events = self.pending_events(script, scene_index);
+        if events.is_empty() {
+            return;
+        }
+        let old = motion_script::superseded_events(script, scene_index, &events);
         if let Some(scene) = script.scenes.get_mut(scene_index) {
+            let mut index = 0;
+            scene.events.retain(|_| {
+                index += 1;
+                !old.contains(&(index - 1))
+            });
             scene.events.extend(events);
         }
     }
@@ -424,10 +451,14 @@ impl State {
     ) -> Option<Option<SwapSets>> {
         ui.checkbox(&mut self.armed, "Tallenna laukaisimet (⇧⌘R)")
             .on_hover_text(
-                "Kun näyttämö toistuu, laukaisinnäppäimet kirjoittavat tapahtumia ruudun tarkkuudella. Otto lisätään aikajanalle, kun toisto pysähtyy; Kumoa poistaa koko oton.",
+                "Kun näyttämö toistuu, laukaisinnäppäimet kirjoittavat tapahtumia ruudun tarkkuudella. Otto näkyy aikajanalla merkittynä esikatseluna heti ja kirjoitetaan tapahtumiksi, kun toisto pysähtyy; Kumoa poistaa koko oton ja palauttaa korvatut tapahtumat.",
             );
         if self.armed && !self.take.is_empty() {
             ui.label(format!("Otossa {} painallusta.", self.take.len()));
+        }
+        ui.small("Uusi otto korvaa saman hahmon ja kohteen aiemmat tallennetut tapahtumat otoksen aikaväliltä; käsin lisätyt tapahtumat säilyvät.");
+        for warning in motion_script::shared_keys(script) {
+            ui.colored_label(egui::Color32::YELLOW, fi_error(&warning));
         }
         ui.small("Laukaisimet toimivat vain, kun mikään tekstikenttä ei ole aktiivinen.");
         let actors: Vec<&String> = script.characters.keys().collect();
@@ -1003,6 +1034,7 @@ impl crate::Studio {
                     self.scene_index,
                     &self.source,
                     self.playhead,
+                    self.selected_actor.as_deref(),
                 );
             }
         }
@@ -1019,12 +1051,21 @@ impl crate::Studio {
             self.set_error("Käsikirjoitus muuttui oton aikana; laukaisinotto hylättiin.");
             return;
         }
-        let result = motion_script::swaps::record_take(&source, scene, &presses);
+        let result = motion_script::record_take_report(&source, scene, &presses);
         match result {
-            Ok((edited, added)) => {
+            Ok((edited, report)) => {
                 self.apply_structure(Ok(edited));
+                let replaced = if report.replaced > 0 {
+                    format!(
+                        " ja korvasi {} aiempaa tallennettua tapahtumaa",
+                        report.replaced
+                    )
+                } else {
+                    String::new()
+                };
                 self.status = format!(
-                    "Laukaisinotto lisäsi {added} tapahtumaa aikajanalle. Kumoa poistaa koko oton."
+                    "Laukaisinotto lisäsi {} tapahtumaa aikajanalle{replaced}. Kumoa poistaa koko oton.",
+                    report.added
                 );
             }
             Err(error) => self.set_error(format!("Laukaisinotto hylättiin: {error}")),
@@ -1161,6 +1202,152 @@ mod tests {
         assert!(matches!(&events[2], motion_script::Event::Gesture { at, .. } if *at == 1.25));
         studio.undo_edit(false);
         assert_eq!(studio.source, before);
+    }
+
+    /// Arm recording, play, press `keys` at `time`, stop: writes one take.
+    fn record(ctx: &egui::Context, studio: &mut Studio, takes: &[(f64, &[egui::Key])]) {
+        let shortcut = egui::Modifiers::COMMAND | egui::Modifiers::SHIFT;
+        if !studio.swap_triggers.armed {
+            frame(ctx, studio, &[egui::Key::R], shortcut);
+        }
+        studio.scene_transport.as_mut().unwrap().play();
+        for (time, keys) in takes {
+            studio.playhead = *time;
+            frame(ctx, studio, keys, egui::Modifiers::NONE);
+        }
+        studio.scene_transport.as_mut().unwrap().pause();
+        frame(ctx, studio, &[], egui::Modifiers::NONE);
+    }
+
+    #[test]
+    fn pending_take_is_visible_for_the_timeline_before_it_is_written() {
+        let ctx = egui::Context::default();
+        let mut studio = demo_studio();
+        let before = studio.source.clone();
+        frame(
+            &ctx,
+            &mut studio,
+            &[egui::Key::R],
+            egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
+        );
+        studio.scene_transport.as_mut().unwrap().play();
+        studio.playhead = 0.51;
+        frame(&ctx, &mut studio, &[egui::Key::H], egui::Modifiers::NONE);
+        let script = studio.script.clone().unwrap();
+        // While playing: pending events on the 24 kHz frame grid, nothing in the source.
+        let pending = studio.swap_triggers.pending_events(&script, 0);
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].actor_time().0, 0.5);
+        assert_eq!(studio.source, before);
+        assert!(script.scenes[0].events.is_empty());
+        // Other scenes show nothing, and after landing nothing is pending.
+        assert!(studio.swap_triggers.pending_events(&script, 1).is_empty());
+        studio.scene_transport.as_mut().unwrap().pause();
+        frame(&ctx, &mut studio, &[], egui::Modifiers::NONE);
+        let script = studio.script.clone().unwrap();
+        assert!(studio.swap_triggers.pending_events(&script, 0).is_empty());
+        assert_eq!(script.scenes[0].events.len(), 1);
+    }
+
+    #[test]
+    fn re_recording_replaces_the_earlier_take_as_one_undo_step() {
+        use egui::Key::{Num2, H, K};
+        let ctx = egui::Context::default();
+        let mut studio = demo_studio();
+        record(&ctx, &mut studio, &[(1.0, &[H, Num2]), (2.0, &[K])]);
+        assert_eq!(studio.script.as_ref().unwrap().scenes[0].events.len(), 3);
+        let after_first = studio.source.clone();
+        // The stage preview of a second take already hides the replaced events.
+        studio.swap_triggers.armed = true;
+        studio.scene_transport.as_mut().unwrap().play();
+        studio.playhead = 0.5;
+        frame(&ctx, &mut studio, &[H], egui::Modifiers::NONE);
+        studio.playhead = 2.5;
+        frame(&ctx, &mut studio, &[K], egui::Modifiers::NONE);
+        let mut preview = studio.script.clone().unwrap();
+        studio.swap_triggers.preview_take(&mut preview, 0);
+        let hat = |script: &Script| {
+            script.scenes[0]
+                .events
+                .iter()
+                .filter(|e| matches!(e, motion_script::Event::Swap { .. }))
+                .count()
+        };
+        assert_eq!(
+            hat(&preview),
+            2,
+            "1 s and 2 s swaps replaced by 0.5 s and 2.5 s"
+        );
+        assert_eq!(hat(studio.script.as_ref().unwrap()), 2);
+        studio.scene_transport.as_mut().unwrap().pause();
+        frame(&ctx, &mut studio, &[], egui::Modifiers::NONE);
+        let events = &studio.script.as_ref().unwrap().scenes[0].events;
+        let times: Vec<f64> = events
+            .iter()
+            .filter(|e| matches!(e, motion_script::Event::Swap { .. }))
+            .map(|e| e.actor_time().0)
+            .collect();
+        assert_eq!(times.len(), 2, "{times:?}");
+        assert!(times.contains(&0.5) && times.contains(&2.5));
+        assert!(
+            events
+                .iter()
+                .any(|e| matches!(e, motion_script::Event::Emotion { .. })),
+            "the expression channel was not part of the second take"
+        );
+        assert!(studio.status.contains("korvasi 2"), "{}", studio.status);
+        studio.undo_edit(false);
+        assert_eq!(
+            studio.source, after_first,
+            "one undo restores replaced events"
+        );
+    }
+
+    fn with_second_character(studio: &mut Studio) {
+        let mut script = motion_script::parse(&studio.source).unwrap();
+        let mut other = script.characters["SANNA"].clone();
+        other
+            .swaps
+            .as_mut()
+            .unwrap()
+            .triggers
+            .retain(|t| t.key == "h");
+        script.characters.insert("EMMA".into(), other);
+        studio.source = motion_script::to_source(&script).unwrap();
+        studio.validate();
+        assert!(studio.script.is_some(), "{}", studio.status);
+    }
+
+    #[test]
+    fn a_shared_key_records_for_the_selected_character_only() {
+        let ctx = egui::Context::default();
+        for (selected, expected) in [
+            (None, vec!["EMMA", "SANNA"]),
+            (Some("SANNA"), vec!["SANNA"]),
+            (Some("EMMA"), vec!["EMMA"]),
+        ] {
+            let mut studio = demo_studio();
+            with_second_character(&mut studio);
+            studio.selected_actor = selected.map(str::to_owned);
+            record(&ctx, &mut studio, &[(1.0, &[egui::Key::H])]);
+            let mut actors: Vec<String> = studio.script.as_ref().unwrap().scenes[0]
+                .events
+                .iter()
+                .map(|e| e.actor_time().1.to_owned())
+                .collect();
+            actors.sort();
+            assert_eq!(actors, expected, "selection {selected:?}");
+        }
+        // The panel warns in Finnish and stays valid.
+        let mut studio = demo_studio();
+        with_second_character(&mut studio);
+        let warnings = motion_script::shared_keys(studio.script.as_ref().unwrap());
+        assert_eq!(warnings.len(), 1);
+        let text = fi_error(&warnings[0]);
+        assert!(
+            text.contains("usealle hahmolle") && text.contains("EMMA, SANNA"),
+            "{text}"
+        );
     }
 
     #[test]

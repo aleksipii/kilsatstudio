@@ -7492,6 +7492,49 @@ impl Studio {
                 ));
             }
         }
+        // The take being recorded shows as pending bars (marked, not selectable,
+        // not editable) until playback stops and it becomes real events.
+        for (k, event) in self
+            .swap_triggers
+            .pending_events(script, self.scene_index)
+            .iter()
+            .enumerate()
+        {
+            let (at, actor) = event.actor_time();
+            let Some(track) = actor_ids.iter().position(|id| id == actor) else {
+                continue;
+            };
+            let (lane, label, length) = match event {
+                motion_script::Event::Swap { set, variant, .. } => {
+                    (1, swap_triggers::timeline_label(set, variant), 0.0)
+                }
+                motion_script::Event::Emotion { value, .. } => {
+                    (1, event_editor::expression_label(value).to_owned(), 0.0)
+                }
+                motion_script::Event::Pose { value, .. } => {
+                    (1, event_editor::pose_label(value).to_owned(), 0.0)
+                }
+                motion_script::Event::Hold { item, .. } => (
+                    2,
+                    item.as_deref().unwrap_or("laskee esineen").to_owned(),
+                    0.0,
+                ),
+                motion_script::Event::Gesture {
+                    value, duration, ..
+                } => (2, event_editor::gesture_label(value).to_owned(), *duration),
+                _ => continue,
+            };
+            events.push((
+                TIMELINE_PENDING_BASE + k,
+                track,
+                actor.to_string(),
+                at,
+                length,
+                lane,
+                format!("● {label}"),
+                egui::Color32::from_rgb(220, 70, 70),
+            ));
+        }
         let mut seek = None;
         let mut selection = None;
         let mut commit_drag = None;
@@ -7570,6 +7613,7 @@ impl Studio {
         let time_order: Vec<usize> = {
             let mut order: Vec<(usize, f64)> = events
                 .iter()
+                .filter(|(index, ..)| *index < TIMELINE_PENDING_BASE)
                 .map(|(index, _, _, at, ..)| (*index, *at))
                 .collect();
             order.sort_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)));
@@ -7760,6 +7804,13 @@ impl Studio {
                 // Bars outside the zoomed window are neither drawn nor hit.
                 let visible = bar.intersect(lanes_clip);
                 if visible.width() <= 0.0 {
+                    continue;
+                }
+                if *index >= TIMELINE_PENDING_BASE {
+                    // Pending take preview: translucent, dashed-look outline, no hit box.
+                    bars.rect_filled(bar, 3.0, color.gamma_multiply(0.35));
+                    bars.rect_stroke(bar, 3.0, egui::Stroke::new(1.5_f32, *color), egui::StrokeKind::Inside);
+                    if visible.width() > 38.0 { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(10.0), egui::Color32::WHITE); }
                     continue;
                 }
                 let selected = selected_set.contains(index);
@@ -7963,6 +8014,8 @@ impl Studio {
 const ACCENT: egui::Color32 = egui::Color32::from_rgb(111, 219, 178);
 
 /// Accessible name of the timeline; it also lists its keyboard commands.
+/// Timeline bar ids from here up are the pending recorded take, not scene events.
+const TIMELINE_PENDING_BASE: usize = usize::MAX / 2;
 const TIMELINE_NAME: &str = "Aikajana. ←/→ siirtää toistopäätä ruudun (Shift: 10 ruutua), Home/End alkuun/loppuun, ↑/↓ valitsee edellisen/seuraavan tapahtuman, Shift+↑/↓ lisää sen valintaan, Cmd+A valitsee kaikki, Esc jättää vain yhden valituksi, Alt+←/→ siirtää valittuja tapahtumia, Delete poistaa ne vahvistuksen jälkeen, Cmd+= ja Cmd+- lähentävät ja loitontavat, Cmd+0 sovittaa koko kohtauksen, välilyönti toistaa tai pysäyttää.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
