@@ -3229,3 +3229,27 @@ Inkscape/Illustrator/Figma-tiedostoilla eikä valikkoon kytketty; rakennin ei av
 automaattisesti; tikku-ukkostudion kädet kasvojen takana; kumoaminen ei palauta reseptejä;
 fysiikan oikeellisuutta ei ole verrattu jousi päällä/pois; ääni, puhe, kamera ja VoiceOver
 testaamatta; suun ajoitusta ei ole mitattu oikeaa puhetta vastaan; Adobe-tiekartan kohdat 7–11.
+
+## 2026-12-13 — studio-pro-aalto: PR #224 yhdistetty ja erän 4 ikkunatesti
+
+- #224 (`141b36f`): hahmonrakentajan leveä asettelu. Valinnat ovat rajatun levyisessä
+  pystysarakkeessa esikatselun vieressä; aiemmin (#222) ikkuna kasvoi noin 1700 pt leveäksi ja
+  esikatselu työntyi näkyvistä. Lisätty asettelutesti, joka epäonnistuu ilman korjausta.
+
+Oikean ikkunan testi (erä 4, kuvat `~/Desktop/Koeta-demo/testi-era4/`), origin/main `9c3c141`:
+- #218 läpi: live-palkit toiston aikana, otto laskeutuu yhtenä kumoamisaskeleena, toinen otto
+  korvaa vain valitun hahmon tapahtumat, jaetun näppäimen varoitus suomeksi.
+- #220 läpi: Escape sulkee valikon, "Kohtaus N", lavastuksen esinelista aakkosjärjestyksessä;
+  `OFFLINE / CPU` pysyy yhdellä rivillä (siirtyy 1280×720:ssa omalle työkalupalkin riville).
+- #219 osittain: luun valinta piti animoidun polygonimaskin paikallaan (pikselivertailu);
+  puuttuvan hahmon varoitusta ei voi tuottaa ikkunassa (validointi estää tilan), vain yksikkötesti.
+- #222 kaatui päähaarassa (leveä asettelu), korjattu #224:ssä; korjauksen jälkeen ikkunassa:
+  esikatselu näkyvissä 1408×778 ja 1280×720 (periytetyllä ikkunan sijainnilla), valinta säilyy
+  ulkoasun vaihdossa, resepti palautuu projektin tallennuksen ja sovelluksen uudelleenkäynnistyksen
+  jälkeen.
+- #221 läpi komentorivillä: kelvollinen SVG → rig ja esikatselu, `RigDefinition::validate()` ja
+  `motion_script::parse` hyväksyvät; viallinen SVG → suomenkielinen virhe, ei tulostiedostoja.
+
+Yhä auki: tuore 1280×720-avaus (12 pt ylitys vain periytetyllä sijainnilla); käden esineiden
+lista ei ole aakkosjärjestyksessä; SVG-tuonnin valikko; tikku-ukkostudion kädet kasvojen takana;
+ääni, puhe, kamera ja VoiceOver testaamatta; suun ajoitusta ei ole mitattu oikeaa puhetta vastaan.
