@@ -3197,3 +3197,35 @@ maskiavaimia; selitteen kasvoalue on arvio; hahmonrakentajan esikatselu vierii n
 hahmon ulkoasun vaihto tyhjentää valinnan; reseptiä ei tallenneta projektiin; sama näppäin
 kahdella hahmolla laukaisee molemmat; uudelleennauhoitus ei korvaa aiempia tapahtumia;
 ääni, puhe, kamera ja VoiceOver testaamatta; suun ajoitusta ei ole mitattu oikeaa puhetta vastaan.
+
+## 2026-12-13 — studio-pro-aalto: PR #218–#222 yhdistetty
+
+- #218: laukaisinnauhoituksen aukot: nauhoitettu otto näkyy aikajanalla heti (ei valittavia
+  palkkeja), uusi otto korvaa saman hahmon ja kanavan aiemmat nauhoitetut tapahtumat yhtenä
+  kumoamisaskeleena, ja sama näppäin usealla hahmolla tallentaa vain valitun hahmon (ilman
+  valintaa kaikki sidonnat; varoitus `SwapError::SharedKey`).
+- #219: luun valinta muuntaa myös animoidut maskiavaimet; puuttuvasta hahmosta punainen
+  suomenkielinen varoitus tarkastajassa.
+- #220: pienet käyttöliittymäkorjaukset: Escape sulkee valikot, esineet suomalaiseen
+  aakkosjärjestykseen, "Kohtaus N" -nimet; taustan muutosmerkintä todettiin jo toimivaksi
+  (regressiotesti). Tikku-ukkostudion kädet kasvojen takana jäi tekemättä (vaatii pakettien
+  uudelleengeneroinnin).
+- #221: uusi crate `motion-svg-import`: kerroksellinen SVG nukeksi (`RigDefinition`),
+  suomen- ja englanninkieliset nimeämissäännöt (`docs/svg-puppet-import.md`). Ei
+  työpöytävalikkoa.
+- #222: hahmonrakentajan esikatselu pysyy näkyvissä, ulkoasun vaihto säilyttää valinnan,
+  reseptit tallentuvat projektiin (`character_recipes`, formaatti 3 vain kun reseptejä on).
+
+Tarkistettu: kaikkien CI vihreä. Paikalliset ajot: #219 ja #220/#222 `cargo test --workspace`
+1629 läpi, #221 1642 läpi, 0 virhettä; #218:n koko testiajo todennettiin vasta CI:ssä.
+Oikeassa ikkunassa todennettu erikseen #216:n kohdat 3–6 (testi-era3: luun valinta
+pikselivertailulla, suomenkieliset nimet, Stick-studion kysely, vaihtopaneeli tasolla 2).
+Ikkunassa ei ole nähty #218–#222:n omia muutoksia (aikajanan palkit, esikatselun asettelu,
+Escape, SVG-tuonti).
+
+Yhä auki: lisenssitarkistus `scripts/third_party_licenses.py --check` ei ajettavissa
+paikallisesti (iOS-riippuvuudet offline), CI:ssä ajettava; SVG-tuontia ei ole kokeiltu oikeilla
+Inkscape/Illustrator/Figma-tiedostoilla eikä valikkoon kytketty; rakennin ei avaa reseptiä
+automaattisesti; tikku-ukkostudion kädet kasvojen takana; kumoaminen ei palauta reseptejä;
+fysiikan oikeellisuutta ei ole verrattu jousi päällä/pois; ääni, puhe, kamera ja VoiceOver
+testaamatta; suun ajoitusta ei ole mitattu oikeaa puhetta vastaan; Adobe-tiekartan kohdat 7–11.
