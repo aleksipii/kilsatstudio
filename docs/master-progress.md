@@ -3174,3 +3174,26 @@ Yhä auki: #210–#212 oikeassa ikkunassa; vaihtosarjat ja laukaisimmat (työn a
 ikkunassa; ajoitusta ei ole mitattu oikeaa puhetta vastaan; monisegmenttiset hiukset ja
 raahauksen vapautusjousi; hahmovalintoja ei tallenneta projektiin; perushahmon ja rakennetun
 hahmon muokkausjärjestelmät on yhdistetty vain osittain.
+
+## 2026-12-13 — studio-pro-aalto: PR #214–#216 yhdistetty
+
+- #214: vaihtosarjat (`swaps:`), `swap`-tapahtuma ja laukaisinnäppäimet; nauhoitus Shift+Cmd+R,
+  kuvatarkat otot.
+- #215 (`fix(studio)`): elävä IK-asento rigatuilla näyttämöillä veton aikana, Cmd+Z IK- ja
+  suuraidoilla, nuolinäppäinhienosäätö.
+- #216 (`789ac0a`): oikean ikkunan löydökset, erä 3: pienennetty laukaisinselite ilman kasvojen
+  peittoa, näyttämön vähimmäiskorkeus 190 pt ja vieritettävät IK-/lyhennysrivit, luukerroksen
+  koordinaattien muunto luuta valitessa, suomenkieliset jousiprofiilit ja suuasennot,
+  vaihtolaukaisimet tasosta 2, Stick-studio hylkäyskyselyn kautta, viivaimen klikkaus kuvaan.
+
+Tarkistettu: kaikkien kolmen CI vihreä (macOS-ajokoneen saatavuusvirheet ajettiin uudelleen);
+paikallisesti #216:lla 1621 testiä läpi, 0 virhettä, 14 ohitettua; clippy 0 varoitusta.
+Oikeassa ikkunassa todennettu #210–#212:n ja #214:n läpikäynti sekä #216:n kohdat selite,
+näyttämön korkeus ja viivaimen napsautus. Pelkin yksikkötestein: luukoordinaattien muunto,
+suomenkieliset nimet, Stick-studion kysely, laukaisimet tasosta 2.
+
+Yhä auki: fysiikan toistoa ei ole osoitettu ikkunassa; luun valinta ei muunna animoituja
+maskiavaimia; selitteen kasvoalue on arvio; hahmonrakentajan esikatselu vierii näkyvistä;
+hahmon ulkoasun vaihto tyhjentää valinnan; reseptiä ei tallenneta projektiin; sama näppäin
+kahdella hahmolla laukaisee molemmat; uudelleennauhoitus ei korvaa aiempia tapahtumia;
+ääni, puhe, kamera ja VoiceOver testaamatta; suun ajoitusta ei ole mitattu oikeaa puhetta vastaan.
