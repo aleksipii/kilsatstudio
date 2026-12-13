@@ -109,7 +109,10 @@ pub(crate) fn bone_picker(ui: &mut egui::Ui, layer: &mut Layer, actors: &[(Strin
 /// `to` the new one (see `motion_render::art_layer_transform`). Positions map
 /// exactly; sizes, stroke widths and mask radii scale by the uniform scale of
 /// the change (a rotated bone does not rotate rectangles, which stay axis
-/// aligned in their own space). Animated mask keys are left as they are.
+/// aligned in their own space). Animated mask keys convert with the same
+/// change: rectangle keys like static rectangles, polygon and painted motion
+/// keys through the similarity conjugated by the change (the same pivot rule
+/// as `MaskMotion`), so the mask sits at the same place on stage at every key.
 pub(crate) fn rebase_layer(layer: &mut Layer, from: motion_rig::Affine2, to: motion_rig::Affine2) {
     let det = to.a * to.d - to.b * to.c;
     if !det.is_finite() || det.abs() < 1e-9 {
@@ -148,12 +151,21 @@ pub(crate) fn rebase_layer(layer: &mut Layer, from: motion_rig::Affine2, to: mot
     if let Some(r) = &mut layer.clip {
         rect(r);
     }
+    let old_pivot = layer
+        .clip_shape
+        .as_ref()
+        .and_then(|shape| shape.sample_motion(0.0))
+        .map(|motion| motion.pivot);
     match &mut layer.clip_shape {
-        Some(
-            motion_art::ClipShape::Ellipse { rect: r }
-            | motion_art::ClipShape::Image { rect: r, .. }
-            | motion_art::ClipShape::SoftEllipse { rect: r, .. },
-        ) => rect(r),
+        Some(motion_art::ClipShape::Ellipse { rect: r }) => rect(r),
+        Some(motion_art::ClipShape::Image { rect: r, keys, .. }) => {
+            rect(r);
+            keys.iter_mut().for_each(|key| rect(&mut key.rect));
+        }
+        Some(motion_art::ClipShape::SoftEllipse { rect: r, keys, .. }) => {
+            rect(r);
+            keys.iter_mut().for_each(|key| rect(&mut key.rect));
+        }
         Some(motion_art::ClipShape::Polygon { points, .. }) => points.iter_mut().for_each(point),
         Some(motion_art::ClipShape::Painted { strokes, .. }) => {
             for stroke in strokes {
@@ -163,6 +175,71 @@ pub(crate) fn rebase_layer(layer: &mut Layer, from: motion_rig::Affine2, to: mot
         }
         None => {}
     }
+    let new_pivot = layer
+        .clip_shape
+        .as_ref()
+        .and_then(|shape| shape.sample_motion(0.0))
+        .map(|motion| motion.pivot);
+    if let (Some(old_pivot), Some(new_pivot)) = (old_pivot, new_pivot) {
+        if let Some(
+            motion_art::ClipShape::Polygon { motion, .. }
+            | motion_art::ClipShape::Painted { motion, .. },
+        ) = &mut layer.clip_shape
+        {
+            rebase_motion_keys(motion, m, old_pivot, new_pivot);
+        }
+    }
+}
+
+/// Convert rigid motion keys (translate, uniform scale, rotate about the
+/// pivot) through `m`. A key maps `p` to `L p + t` with `L = s R(a)` and
+/// `t = (x, y) + c - L c` for pivot `c`; in the converted space the same stage
+/// motion is `L' q + t'` with `L' = s R(+-a)` (the sign flips under a
+/// reflection) and `t' = m_lin t + m_off - L' m_off`. Exact at every key;
+/// between keys the interpolation stays linear in the stored fields.
+fn rebase_motion_keys(
+    keys: &mut [motion_art::MaskMotionKey],
+    m: motion_rig::Affine2,
+    old_pivot: Point,
+    new_pivot: Point,
+) {
+    let flip = if m.a * m.d - m.b * m.c < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    for key in keys {
+        let linear = |angle: f64, x: f64, y: f64| {
+            let (sin, cos) = angle.sin_cos();
+            (
+                key.scale * (cos * x - sin * y),
+                key.scale * (sin * x + cos * y),
+            )
+        };
+        let (lx, ly) = linear(key.rotation, old_pivot.x, old_pivot.y);
+        let t = (key.x + old_pivot.x - lx, key.y + old_pivot.y - ly);
+        let rotation = flip * key.rotation;
+        let (bx, by) = linear(rotation, m.tx, m.ty);
+        let tx = m.a * t.0 + m.c * t.1 + m.tx - bx;
+        let ty = m.b * t.0 + m.d * t.1 + m.ty - by;
+        let (cx, cy) = linear(rotation, new_pivot.x, new_pivot.y);
+        key.x = tx - new_pivot.x + cx;
+        key.y = ty - new_pivot.y + cy;
+        key.rotation = rotation;
+    }
+}
+
+/// Finnish warning when a layer follows a character that is not in the
+/// current scene (the renderer then skips the layer). Worded so
+/// `status::classify` reads it as an error.
+pub(crate) fn missing_actor_warning(
+    layer: &Layer,
+    actors: &[(String, Vec<String>)],
+) -> Option<String> {
+    let actor = layer.attachment.as_ref()?;
+    (!actors.iter().any(|(id, _)| id == actor)).then(|| {
+        format!("Hahmo \"{actor}\" puuttuu tästä kohtauksesta, joten taso ei näy. Valitse toinen hahmo tai Kiinteä sijainti.")
+    })
 }
 
 /// Keep `layer` in place on stage after its actor or bone changed from
@@ -955,6 +1032,10 @@ impl Editor {
     if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
     let follow_before = (layer.attachment.clone(), layer.bone.clone());
     egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for (actor, _) in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
+    if let Some(warning) = missing_actor_warning(layer, actors) {
+        let colour = crate::status::Severity::Error.color().unwrap_or(egui::Color32::LIGHT_RED);
+        ui.colored_label(colour, format!("{}: {warning}", crate::status::Severity::Error.label()));
+    }
     bone_picker(ui, layer, actors);
     keep_stage_placement(layer, follow_before, scene.evaluated);
     let image_ids: Vec<&str> = assets.iter().filter(|a| a.kind == motion_project::AssetKind::Image).map(|a| a.id.as_str()).collect();
@@ -2074,6 +2155,179 @@ mod tests {
             Some(&scene),
         );
         assert_eq!(layer.content, before.content);
+    }
+    #[test]
+    fn missing_actor_gets_a_red_finnish_warning() {
+        let mut layer = mask_document().layers.remove(0);
+        let actors = vec![("A".to_string(), vec![])];
+        layer.attachment = None;
+        assert!(missing_actor_warning(&layer, &actors).is_none());
+        layer.attachment = Some("A".into());
+        assert!(missing_actor_warning(&layer, &actors).is_none());
+        layer.attachment = Some("Kadonnut".into());
+        let text = missing_actor_warning(&layer, &actors).unwrap();
+        assert!(text.contains("Kadonnut") && text.contains("puuttuu tästä kohtauksesta"));
+        assert_eq!(
+            crate::status::classify(&text),
+            crate::status::Severity::Error
+        );
+    }
+    #[test]
+    fn animated_mask_keys_follow_a_picked_bone_and_unpicking_restores_them() {
+        let to = motion_rig::Affine2 {
+            a: 0.0,
+            b: 2.0,
+            c: -2.0,
+            d: 0.0,
+            tx: 300.0,
+            ty: -150.0,
+        };
+        let id = motion_rig::Affine2 {
+            a: 1.0,
+            b: 0.0,
+            c: 0.0,
+            d: 1.0,
+            tx: 10.0,
+            ty: 5.0,
+        };
+        let rect = |x: f64| Rect {
+            x,
+            y: -4.0,
+            width: 30.0,
+            height: 20.0,
+        };
+        let mut layer = mask_document().layers.remove(0);
+        // Stage positions of the polygon's vertices at time `t` under `affine`.
+        let stage = |layer: &Layer, affine: motion_rig::Affine2, t: f64| -> Vec<(f64, f64)> {
+            let shape = layer.clip_shape.as_ref().unwrap();
+            let motion = shape.sample_motion(t).unwrap();
+            let ClipShape::Polygon { points, .. } = shape else {
+                unreachable!()
+            };
+            points
+                .iter()
+                .map(|p| {
+                    let (s, c) = motion.rotation.sin_cos();
+                    let (dx, dy) = (p.x - motion.pivot.x, p.y - motion.pivot.y);
+                    let q = affine.point(motion_rig::Vec2::new(
+                        motion.pivot.x + motion.x + motion.scale * (c * dx - s * dy),
+                        motion.pivot.y + motion.y + motion.scale * (s * dx + c * dy),
+                    ));
+                    (q.x, q.y)
+                })
+                .collect()
+        };
+        layer.clip = None;
+        layer.clip_shape = Some(ClipShape::Polygon {
+            points: vec![
+                Point { x: 0.0, y: 0.0 },
+                Point { x: 40.0, y: 5.0 },
+                Point { x: 10.0, y: 30.0 },
+            ],
+            feather: 0.0,
+            motion: vec![
+                motion_art::MaskMotionKey {
+                    time: 0.0,
+                    x: 3.0,
+                    y: -2.0,
+                    scale: 1.0,
+                    rotation: 0.0,
+                },
+                motion_art::MaskMotionKey {
+                    time: 1.0,
+                    x: 20.0,
+                    y: 7.0,
+                    scale: 1.5,
+                    rotation: 0.7,
+                },
+            ],
+        });
+        let original = layer.clone();
+        let before: Vec<_> = [0.0, 1.0].iter().map(|t| stage(&layer, id, *t)).collect();
+        rebase_layer(&mut layer, id, to);
+        for (t, expect) in [0.0, 1.0].iter().zip(&before) {
+            for (a, b) in stage(&layer, to, *t).iter().zip(expect) {
+                assert!(
+                    (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6,
+                    "{a:?} {b:?}"
+                );
+            }
+        }
+        assert_ne!(layer.clip_shape, original.clip_shape);
+        rebase_layer(&mut layer, to, id);
+        let ClipShape::Polygon {
+            motion: got,
+            points: gp,
+            ..
+        } = layer.clip_shape.as_ref().unwrap()
+        else {
+            unreachable!()
+        };
+        let ClipShape::Polygon {
+            motion: want,
+            points: wp,
+            ..
+        } = original.clip_shape.as_ref().unwrap()
+        else {
+            unreachable!()
+        };
+        for (g, w) in gp.iter().zip(wp) {
+            assert!((g.x - w.x).abs() < 1e-6 && (g.y - w.y).abs() < 1e-6);
+        }
+        for (g, w) in got.iter().zip(want) {
+            for (a, b) in [
+                (g.x, w.x),
+                (g.y, w.y),
+                (g.scale, w.scale),
+                (g.rotation, w.rotation),
+            ] {
+                assert!((a - b).abs() < 1e-6, "{a} != {b}");
+            }
+        }
+
+        // Rectangle keys: soft-ellipse masks, centre exact on stage.
+        layer.clip_shape = Some(ClipShape::SoftEllipse {
+            rect: rect(0.0),
+            feather: 0.2,
+            keys: vec![
+                motion_art::MaskKey {
+                    time: 0.0,
+                    rect: rect(0.0),
+                    feather: 0.2,
+                },
+                motion_art::MaskKey {
+                    time: 1.0,
+                    rect: rect(50.0),
+                    feather: 0.4,
+                },
+            ],
+        });
+        let soft = layer.clone();
+        rebase_layer(&mut layer, id, to);
+        let ClipShape::SoftEllipse { keys, .. } = layer.clip_shape.as_ref().unwrap() else {
+            unreachable!()
+        };
+        let ClipShape::SoftEllipse { keys: old, .. } = soft.clip_shape.as_ref().unwrap() else {
+            unreachable!()
+        };
+        let centre = |r: &Rect| motion_rig::Vec2::new(r.x + r.width / 2.0, r.y + r.height / 2.0);
+        for (new, old) in keys.iter().zip(old) {
+            let a = to.point(centre(&new.rect));
+            let b = id.point(centre(&old.rect));
+            assert!((a.x - b.x).abs() < 1e-6 && (a.y - b.y).abs() < 1e-6);
+            assert!((new.rect.width - old.rect.width * 0.5).abs() < 1e-6);
+            assert_eq!(new.feather, old.feather);
+        }
+        rebase_layer(&mut layer, to, id);
+        let ClipShape::SoftEllipse { keys, .. } = layer.clip_shape.as_ref().unwrap() else {
+            unreachable!()
+        };
+        for (new, old) in keys.iter().zip(old) {
+            assert!(
+                (new.rect.x - old.rect.x).abs() < 1e-6
+                    && (new.rect.width - old.rect.width).abs() < 1e-6
+            );
+        }
     }
     #[test]
     fn bone_picker_keeps_valid_bones_and_clears_stale_ones() {
