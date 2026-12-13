@@ -2230,6 +2230,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "motion-svg-import"
+version = "1.0.0"
+dependencies = [
+ "motion-rig",
+ "roxmltree",
+ "serde_yaml",
+ "svgtypes",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "motion-tts"
 version = "1.0.0"
 dependencies = [
