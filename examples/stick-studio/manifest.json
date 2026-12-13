@@ -61,7 +61,7 @@
   "starter_project": "stick-studio.kilsat",
   "hand_props_catalog": "hand-props.json",
   "hand_props_sha256": "b9cf0ce326aa609aa61a3c8e3c16ccaa51f6d2559bf5c68d26d5787fd532b910",
-  "starter_sha256": "b28968a21390988abf953e5ddafd36a574340306a69134f50bf7a111c37f0065",
+  "starter_sha256": "237339b883a41a8aea9b31f45f7899b8425aecee64222fd40435115176aa2fcb",
   "starter_source_bytes": 148225,
   "artistic_review": false,
   "physical_mac_review": false,
@@ -74,7 +74,7 @@
       "transparent": true,
       "export_width": 768,
       "export_height": 1024,
-      "project_sha256": "a24add47e56b23cf875e5cdf69ba8489a1d2f021b51c6fd37f251b5b213fdb90"
+      "project_sha256": "889702dfee6128aa70c442a9c082f9800648dfade8b35202553dd2dabe532dff"
     },
     {
       "id": "veikko",
@@ -84,7 +84,7 @@
       "transparent": true,
       "export_width": 768,
       "export_height": 1024,
-      "project_sha256": "86084feb962ee9a81437cbd51a7d06f57eb2b2ccb639f7120695b0cc5a5f6b07"
+      "project_sha256": "f329eefe5bf416f8e706831916e147c832f0b55602812c0e0f09d4075034f5a8"
     },
     {
       "id": "pasma",
@@ -94,7 +94,7 @@
       "transparent": true,
       "export_width": 768,
       "export_height": 1024,
-      "project_sha256": "bc5a632c5b33d173088b0edf97e3af5d0bb401481ff485a26157b3d01ea47234"
+      "project_sha256": "b7f8b3b60ebe52fda8ca41d11b25e5c26bb4758e84bda9a960d4d44af4944504"
     },
     {
       "id": "kipina",
@@ -104,7 +104,7 @@
       "transparent": true,
       "export_width": 768,
       "export_height": 1024,
-      "project_sha256": "86d7a54ebad6063dd8d13eba74a4f48c10afbf688344196c541c192e3947d5f5"
+      "project_sha256": "77375cca7b8e9378113657c99481e3e3832cd73e55bf92d01b0aaabcaa79d321"
     },
     {
       "id": "kiire",
@@ -114,7 +114,7 @@
       "transparent": true,
       "export_width": 768,
       "export_height": 1024,
-      "project_sha256": "94224b7b346b624ea10e9013344eca63b7426d3630376d8e6a6bc0a509409bf6"
+      "project_sha256": "4ab0de5ebed616f2f6c966b837d35beafdb0cd57b3b94c838628af25e349dc90"
     },
     {
       "id": "sisu",
@@ -124,7 +124,7 @@
       "transparent": true,
       "export_width": 768,
       "export_height": 1024,
-      "project_sha256": "0002bcaf6542677fb5ca8342630443788c75a62f7cc2282dae6bfe5df234a02f"
+      "project_sha256": "404086c19f04c7e7ce5347371196e0fb83fc7bfbc51b3fd31b193e4f0b80cb30"
     },
     {
       "id": "toimisto",

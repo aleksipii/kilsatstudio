@@ -421,7 +421,14 @@ def characters():
         identifier = cast["id"]
         clothes, behind, front = _accessories(identifier, _rgba(cast["accent"]))
         body = _body(identifier == "NOUTAJA")
-        parts = body[:11] + clothes + body[11:] + behind + _face() + front
+        # Draw order is part order. The arms and hands come after the face and
+        # headwear, so an arm raised across the face covers it instead of
+        # disappearing behind it and leaving a detached hand. Hand-held props
+        # come last: they sit in the grip, over the hand.
+        arms = [part for part in body[11:] if part["id"].startswith(("upper_arm_", "forearm_", "hand_"))]
+        held = [part for part in front if part["joint"] in ("hand_l", "hand_r")]
+        worn = [part for part in front if part not in held]
+        parts = body[:11] + clothes + behind + _face() + worn + arms + held
         _views(identifier, parts)
         expressions = {
             "happy": [("brow_l", "happy"), ("brow_r", "happy"), ("mouth", "smile")],
