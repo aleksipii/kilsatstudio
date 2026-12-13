@@ -381,3 +381,118 @@ fn swap_events_are_validated_against_the_sets() {
     );
     assert!(matches!(parse(&source), Err(Error::Syntax(_))));
 }
+
+fn events_of(source: &str) -> Vec<Event> {
+    parse(source).unwrap().scenes[0].events.clone()
+}
+
+#[test]
+fn a_new_take_replaces_earlier_recorded_events_of_the_same_channel_in_its_span() {
+    let (_, source) = empty_demo();
+    // First take: hat swaps at 1, 2, 4 s; an expression at 2 s; a gesture at 1 s.
+    let (first, _) = record_take(
+        &source,
+        0,
+        &[
+            press("h", 1.0),
+            press("w", 1.0),
+            press("k", 2.0),
+            press("2", 2.0),
+            press("h", 4.0),
+        ],
+    )
+    .unwrap();
+    // A hand-authored event inside the span: same type and set, but a time off
+    // the frame grid, so no trigger would have recorded it.
+    let mut script = parse(&first).unwrap();
+    script.scenes[0].events.push(Event::Swap {
+        at: 2.5001,
+        actor: "SANNA".into(),
+        set: "hattu".into(),
+        variant: "lippis".into(),
+    });
+    let first = to_source(&script).unwrap();
+    assert_eq!(events_of(&first).len(), 6);
+    // Second take re-records the hat between 1.5 and 3 s only.
+    let (second, report) =
+        motion_script::record_take_report(&first, 0, &[press("h", 1.5), press("k", 3.0)]).unwrap();
+    // The 2 s hat swap is replaced; the 1 s and 4 s swaps are outside the span;
+    // the expression, gesture and hand-authored swap are other channels or
+    // not trigger recordings.
+    assert_eq!(report.added, 2);
+    assert_eq!(report.replaced, 1);
+    let events = events_of(&second);
+    assert_eq!(events.len(), 7);
+    let hat_times: Vec<f64> = events
+        .iter()
+        .filter(|e| matches!(e, Event::Swap { set, .. } if set == "hattu"))
+        .map(|e| e.actor_time().0)
+        .collect();
+    assert!(!hat_times.contains(&2.0));
+    assert!(hat_times.contains(&1.5) && hat_times.contains(&3.0));
+    assert!(hat_times.contains(&1.0) && hat_times.contains(&4.0));
+    assert!(hat_times.contains(&2.5001), "hand-authored event is kept");
+    assert!(events.iter().any(|e| matches!(e, Event::Emotion { .. })));
+    assert!(events.iter().any(|e| matches!(e, Event::Gesture { .. })));
+    // Replacing is deterministic: the same take over the result changes nothing.
+    let (again, report) =
+        motion_script::record_take_report(&second, 0, &[press("h", 1.5), press("k", 3.0)]).unwrap();
+    assert_eq!(report.replaced, 2);
+    assert_eq!(events_of(&again).len(), 7);
+}
+
+#[test]
+fn a_take_touching_one_channel_leaves_other_channels_alone() {
+    let (_, source) = empty_demo();
+    let (first, _) = record_take(&source, 0, &[press("2", 1.0), press("h", 1.0)]).unwrap();
+    let (second, report) =
+        motion_script::record_take_report(&first, 0, &[press("3", 1.0)]).unwrap();
+    assert_eq!(report.replaced, 1, "only the expression");
+    let events = events_of(&second);
+    assert!(events.iter().any(|e| matches!(e, Event::Swap { .. })));
+    assert_eq!(
+        events
+            .iter()
+            .filter(|e| matches!(e, Event::Emotion { .. }))
+            .count(),
+        1
+    );
+}
+
+fn two_characters() -> Script {
+    let mut script = parse(&demo_source()).unwrap();
+    script.scenes[0].events.clear();
+    let mut other = script.characters["SANNA"].clone();
+    // The second character keeps only `h` and `2`; `w` stays SANNA-only.
+    other
+        .swaps
+        .as_mut()
+        .unwrap()
+        .triggers
+        .retain(|t| t.key == "h" || t.key == "2");
+    script.characters.insert("EMMA".into(), other);
+    parse(&to_source(&script).unwrap()).unwrap()
+}
+
+#[test]
+fn a_key_bound_on_two_characters_records_for_the_selected_one() {
+    use motion_script::{press_actors, shared_keys};
+    let script = two_characters();
+    // Without a selection every binding records (the group use stays possible).
+    assert_eq!(press_actors(&script, "h", None), vec!["EMMA", "SANNA"]);
+    assert_eq!(press_actors(&script, "h", Some("SANNA")), vec!["SANNA"]);
+    assert_eq!(press_actors(&script, "h", Some("EMMA")), vec!["EMMA"]);
+    // A selection that does not bind the key does not silence it.
+    assert_eq!(press_actors(&script, "w", Some("EMMA")), vec!["SANNA"]);
+    assert_eq!(press_actors(&script, "x", None), Vec::<&str>::new());
+    // The binding-time warning is typed, names every key and its characters,
+    // and does not make the screenplay invalid.
+    let warnings = shared_keys(&script);
+    assert_eq!(warnings.len(), 2);
+    assert!(matches!(
+        &warnings[0],
+        SwapError::SharedKey { key, actors } if key == "2" && actors == &["EMMA", "SANNA"]
+    ));
+    assert!(matches!(&warnings[1], SwapError::SharedKey { key, .. } if key == "h"));
+    assert!(shared_keys(&parse(&demo_source()).unwrap()).is_empty());
+}
