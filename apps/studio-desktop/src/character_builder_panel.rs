@@ -564,7 +564,20 @@ impl Panel {
                 if wide {
                     ui.horizontal_top(|ui| {
                         let height = ui.available_height();
-                        add = self.controls(ui, editable, selected, height);
+                        // `horizontal_top` hands its row layout to the scroll
+                        // area; without `vertical` every choice would be laid
+                        // out left to right and the window would grow sideways.
+                        // The column gets the width the preview leaves over; a
+                        // scroll area that fills the row would push the preview
+                        // out of the window and make the window grow.
+                        let width = (ui.available_width() - size.x - ui.spacing().item_spacing.x)
+                            .clamp(240.0, 420.0);
+                        add = ui
+                            .vertical(|ui| {
+                                ui.set_width(width);
+                                self.controls(ui, editable, selected, height)
+                            })
+                            .inner;
                         ui.vertical(|ui| self.preview(ui, size));
                     });
                 } else {
@@ -786,5 +799,69 @@ mod tests {
         let mut reopened = Panel::default();
         reopened.set_recipes(kept);
         assert_eq!(reopened.remembered.get("EMMA"), Some(&Recipe::default()));
+    }
+
+    /// Positions of the first text shape drawn with each of `texts`.
+    fn text_positions(output: &egui::FullOutput, texts: &[&str]) -> Vec<Option<egui::Pos2>> {
+        fn walk(shape: &egui::Shape, texts: &[&str], found: &mut Vec<Option<egui::Pos2>>) {
+            match shape {
+                egui::Shape::Text(text) => {
+                    for (i, wanted) in texts.iter().enumerate() {
+                        if found[i].is_none() && text.galley.text().starts_with(wanted) {
+                            found[i] = Some(text.pos);
+                        }
+                    }
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| walk(s, texts, found)),
+                _ => {}
+            }
+        }
+        let mut found = vec![None; texts.len()];
+        for clipped in &output.shapes {
+            walk(&clipped.shape, texts, &mut found);
+        }
+        found
+    }
+
+    #[test]
+    fn side_by_side_layout_stacks_the_choices_and_keeps_the_window_on_screen() {
+        for (width, height) in [(1408.0, 773.0), (1280.0, 720.0)] {
+            let ctx = egui::Context::default();
+            let mut panel = Panel {
+                open: true,
+                ..Panel::default()
+            };
+            let mut output = None;
+            for _ in 0..4 {
+                output = Some(ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(width, height),
+                        )),
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        panel.ui(ctx, true, None);
+                    },
+                ));
+            }
+            assert!(
+                ctx.used_rect().right() <= width,
+                "window grew to {:?} on a {width}x{height} screen",
+                ctx.used_rect()
+            );
+            let found = text_positions(
+                &output.unwrap(),
+                &["Kokeile esikatselussa", "Hahmon tunnus (A"],
+            );
+            let acting = found[0].expect("acting heading drawn");
+            // The id field sits below the acting block, not beside it.
+            if let Some(id) = found[1] {
+                assert!(id.y > acting.y, "{id:?} vs {acting:?} at {width}x{height}");
+            }
+            // The choices column stays narrow, so the window fits the screen.
+            assert!(acting.x < 400.0, "{acting:?} at {width}x{height}");
+        }
     }
 }
