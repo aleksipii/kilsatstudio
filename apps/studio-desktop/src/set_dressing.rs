@@ -240,11 +240,27 @@ fn bounds<'a>(layers: impl IntoIterator<Item = &'a Layer>) -> Option<Rect> {
         .fold(None, |acc, r| Some(union(acc, r)))
 }
 
-/// Every placeable prop (decoded once).
+/// Sort key giving Finnish alphabetical order: case-insensitive, with å, ä
+/// and ö after z. Ties fall back to the stable id elsewhere.
+pub(crate) fn finnish_sort_key(label: &str) -> Vec<(u8, char)> {
+    label
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| match c {
+            'å' => (1, 'a'),
+            'ä' => (1, 'b'),
+            'ö' => (1, 'c'),
+            other => (0, other),
+        })
+        .collect()
+}
+
+/// Every placeable prop (decoded once), sorted by Finnish display label.
+/// Ids are unchanged; only the listing order is.
 pub(crate) fn props() -> &'static [Prop] {
     static PROPS_CACHE: OnceLock<Vec<Prop>> = OnceLock::new();
     PROPS_CACHE.get_or_init(|| {
-        PROPS
+        let mut list: Vec<Prop> = PROPS
             .iter()
             .filter_map(|(id, name, project)| {
                 let document = motion_project::decode(project.as_bytes()).ok()?;
@@ -257,7 +273,9 @@ pub(crate) fn props() -> &'static [Prop] {
                     bounds,
                 })
             })
-            .collect()
+            .collect();
+        list.sort_by_cached_key(|p| (finnish_sort_key(p.name), p.id));
+        list
     })
 }
 
@@ -816,6 +834,28 @@ mod tests {
 
     fn prop(id: &str) -> &'static Prop {
         props().iter().find(|p| p.id == id).unwrap()
+    }
+
+    #[test]
+    fn props_are_listed_alphabetically_by_finnish_label_with_stable_ids() {
+        let keys: Vec<_> = props().iter().map(|p| finnish_sort_key(p.name)).collect();
+        assert!(keys.windows(2).all(|w| w[0] <= w[1]), "unsorted");
+        let mut ids: Vec<_> = props().iter().map(|p| p.id).collect();
+        let mut expected: Vec<_> = PROPS.iter().map(|p| p.0).collect();
+        ids.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(ids, expected);
+        assert_eq!(prop("viikate").name, "Noutajan viikate");
+    }
+
+    #[test]
+    fn finnish_order_puts_a_umlaut_and_o_umlaut_after_z() {
+        let mut labels = ["Ötökkä", "Zeppelin", "Äiti", "Aita", "ankka", "Åland"];
+        labels.sort_by_cached_key(|l| finnish_sort_key(l));
+        assert_eq!(
+            labels,
+            ["Aita", "ankka", "Zeppelin", "Åland", "Äiti", "Ötökkä"]
+        );
     }
 
     #[test]

@@ -129,8 +129,8 @@ pub fn scene_summary(script: Option<&motion_script::Script>, scene_index: usize)
         n => format!("{n} repliikkiä"),
     };
     format!(
-        "Kohtaus {}: {} tapahtumaa, {dialogue}, {:.1} s.",
-        scene.id,
+        "{}: {} tapahtumaa, {dialogue}, {:.1} s.",
+        crate::direct_manipulation::scene_heading(&scene.id),
         scene.events.len(),
         scene.duration
     )

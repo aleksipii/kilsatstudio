@@ -242,6 +242,38 @@ mod tests {
     }
 
     #[test]
+    fn building_or_removing_a_background_marks_the_project_changed() {
+        let mut studio = crate::Studio::default();
+        studio.validate();
+        assert!(studio.script.is_some(), "{}", studio.status);
+        studio.project_document =
+            Some(motion_project::ProjectDocument::new(studio.source.clone()).unwrap());
+        studio.mark_saved();
+        assert!(!studio.has_unsaved_changes());
+        let scene = studio.script.as_ref().unwrap().scenes[0].id.clone();
+        // The panel's own code path: build, commit through the editor, record.
+        let spec = BackgroundSpec::default();
+        let document = studio.project_document.as_mut().unwrap();
+        let next = built(&document.art, &scene, (1280, 720), &spec).unwrap();
+        studio.art_editor.commit(&mut document.art, next);
+        studio.record_art_transaction();
+        assert!(background::has_background(
+            &studio.project_document.as_ref().unwrap().art,
+            &scene
+        ));
+        assert!(studio.has_unsaved_changes());
+        assert!(studio.history.can_undo());
+        // Saving clears it; removing the background is a change again.
+        studio.mark_saved();
+        assert!(!studio.has_unsaved_changes());
+        let document = studio.project_document.as_mut().unwrap();
+        let next = background::remove(&document.art, &scene).unwrap();
+        studio.art_editor.commit(&mut document.art, next);
+        studio.record_art_transaction();
+        assert!(studio.has_unsaved_changes());
+    }
+
+    #[test]
     fn an_unknown_prop_is_reported() {
         let spec = with_prop("olematon");
         let error = built(&Document::default(), "s", (1280, 720), &spec).unwrap_err();
