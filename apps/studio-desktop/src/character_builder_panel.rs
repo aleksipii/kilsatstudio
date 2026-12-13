@@ -67,6 +67,14 @@ impl Default for Look {
 /// The built character as a screenplay declaration.
 fn character(id: &str, recipe: &Recipe) -> Result<motion_script::Character, String> {
     let rig = build_character(id, recipe).map_err(|e| e.to_string())?;
+    rig_character(id, rig)
+}
+
+/// A screenplay character declaration around a ready rig.
+pub fn rig_character(
+    id: &str,
+    rig: motion_rig::RigDefinition,
+) -> Result<motion_script::Character, String> {
     let mut character: motion_script::Character = serde_yaml::from_str(&format!(
         "{{asset: characters/{}-built-original, default_pose: idle}}",
         id.to_ascii_lowercase()
@@ -124,13 +132,25 @@ pub fn add_to_source(
     recipe: &Recipe,
     scene_index: usize,
 ) -> Result<String, String> {
+    add_character_to_source(source, id, character(id, recipe)?, scene_index)
+}
+
+/// Add any rig character declaration under `id`, visible only in scene
+/// `scene_index`, in its own spot on stage. Shared by the builder and the SVG
+/// import so both take the same validated, single-edit path.
+pub fn add_character_to_source(
+    source: &str,
+    id: &str,
+    character: motion_script::Character,
+    scene_index: usize,
+) -> Result<String, String> {
     let mut script = motion_script::parse(source).map_err(|e| e.to_string())?;
     if script.characters.contains_key(id) {
         return Err(format!(
             "Hahmo {id} on jo projektissa; valitse toinen tunnus."
         ));
     }
-    script.characters.insert(id.into(), character(id, recipe)?);
+    script.characters.insert(id.into(), character);
     for (index, scene) in script.scenes.iter_mut().enumerate() {
         scene.composition.layers.insert(
             id.into(),
