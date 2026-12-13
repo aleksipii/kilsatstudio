@@ -40,6 +40,8 @@ mod rig_texture_tests;
 mod screen_tests;
 #[cfg(test)]
 mod soft_mask_tests;
+#[cfg(test)]
+mod swap_trigger_tests;
 pub use preview_scene::ScenePreview;
 pub mod screen_video;
 mod storyboard;

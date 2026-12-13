@@ -22,6 +22,7 @@ mod staging;
 pub mod story;
 #[cfg(test)]
 mod story_tests;
+pub mod swaps;
 pub mod timing;
 pub use acting::{
     character_acting, validate_intensity, ActingProfile, ActingSpec, ACTING_PRESETS,
@@ -77,6 +78,10 @@ pub use staging::{
     check_staging, StagedAction, StagingCheck, StagingNote, GROUNDED_ARC_LIFT, STAGGER_HINT_FRAMES,
 };
 use std::collections::BTreeMap;
+pub use swaps::{
+    apply_swaps, record_take, take_events, trigger_event, SwapError, SwapSet, SwapSets, Trigger,
+    TriggerAction, TriggerPress, SWAPS_VERSION,
+};
 pub use timing::{ActorEasing, ResolvedTiming, Timing, EASINGS};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -111,6 +116,9 @@ pub struct Character {
     /// expressiveness and tempo; see `acting.rs`. Requires a custom rig.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acting: Option<ActingSpec>,
+    /// Swap sets (mutually exclusive variants) and trigger keys; see `swaps`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub swaps: Option<SwapSets>,
 }
 /// A point on the canvas in pixels, such as a Bézier control point.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -207,6 +215,15 @@ pub enum Event {
         at: f64,
         actor: String,
         value: String,
+    },
+    /// From `at`, the character's swap set `set` shows `variant` (a `parts`
+    /// or `hand_shape` set of `characters.<actor>.swaps`), until the next
+    /// swap of that set. Usually recorded with trigger keys.
+    Swap {
+        at: f64,
+        actor: String,
+        set: String,
+        variant: String,
     },
 }
 /// MotionScript facing names, in the order editors should present them.
@@ -872,8 +889,8 @@ pub enum Error {
     Validation(String),
 }
 /// MotionScript event `type` values.
-pub const EVENT_TYPES: [&str; 7] = [
-    "speak", "move", "emotion", "gesture", "face", "hold", "pose",
+pub const EVENT_TYPES: [&str; 8] = [
+    "speak", "move", "emotion", "gesture", "face", "hold", "pose", "swap",
 ];
 pub fn parse(source: &str) -> Result<Script, Error> {
     let document: serde_yaml::Value = serde_yaml::from_str(source)?;
@@ -1785,6 +1802,9 @@ impl Script {
                 return Err(Error::Unsupported(format!("acting profile for character {id}: posture, energy and expressiveness drive custom-rig characters; add a rig")));
             }
             character_acting(character.acting.as_ref(), id)?;
+            if let Some(swaps) = &character.swaps {
+                swaps.validate_for(id, character)?;
+            }
         }
         if let Some(captions) = &self.project.captions {
             captions.validate(&self.characters)?;
@@ -2430,6 +2450,9 @@ impl Script {
                     Event::Hold { hand, item, .. } => {
                         holds::validate_hold(actor, c, *hand, item.as_deref())?;
                     }
+                    Event::Swap { set, variant, .. } => {
+                        swaps::validate_swap_event(actor, c, set, variant)?;
+                    }
                 }
             }
             for (actor, intervals) in &mut moves {
@@ -2501,7 +2524,8 @@ impl Event {
             | Self::Gesture { at, actor, .. }
             | Self::Face { at, actor, .. }
             | Self::Hold { at, actor, .. }
-            | Self::Pose { at, actor, .. } => (*at, actor),
+            | Self::Pose { at, actor, .. }
+            | Self::Swap { at, actor, .. } => (*at, actor),
         }
     }
 }
