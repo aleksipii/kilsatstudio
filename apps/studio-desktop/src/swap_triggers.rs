@@ -184,6 +184,40 @@ fn all_triggers(script: &Script) -> Vec<(&str, &Trigger)> {
     out
 }
 
+/// Gap between the legend and the stage edge.
+const LEGEND_MARGIN: f32 = 6.0;
+/// Text padding inside the legend box.
+const LEGEND_PAD: egui::Vec2 = egui::vec2(6.0, 4.0);
+/// Widest the legend may grow; long trigger names are elided.
+const LEGEND_MAX_WIDTH: f32 = 230.0;
+
+/// A stage corner for a legend of `size`: top-left, top-right, bottom-left,
+/// then bottom-right, the first that fits inside the stage and touches none of
+/// `avoid` (character faces). `None` when no corner qualifies.
+pub(crate) fn legend_rect(
+    stage: egui::Rect,
+    size: egui::Vec2,
+    avoid: &[egui::Rect],
+) -> Option<egui::Rect> {
+    let inner = stage.shrink(LEGEND_MARGIN);
+    if !size.x.is_finite()
+        || !size.y.is_finite()
+        || size.x > inner.width()
+        || size.y > inner.height()
+    {
+        return None;
+    }
+    [
+        egui::Align2::LEFT_TOP,
+        egui::Align2::RIGHT_TOP,
+        egui::Align2::LEFT_BOTTOM,
+        egui::Align2::RIGHT_BOTTOM,
+    ]
+    .into_iter()
+    .map(|corner| corner.align_size_within_rect(size, inner))
+    .find(|rect| !avoid.iter().any(|face| face.intersects(*rect)))
+}
+
 impl State {
     /// Presses waiting to be written when playback stops.
     pub fn pending(&self) -> usize {
@@ -263,56 +297,121 @@ impl State {
         }
     }
 
-    /// Key legend over the stage image: every trigger, the recording state
-    /// and the last trigger fired.
-    pub fn legend(&self, ui: &egui::Ui, stage: egui::Rect, script: &Script, playing: bool) {
+    /// Legend lines, most detailed first: every trigger (up to `shown`), then
+    /// keys only, then just the recording state.
+    fn legend_variants(&self, script: &Script, playing: bool) -> Vec<Vec<String>> {
         let triggers = all_triggers(script);
         if triggers.is_empty() {
-            return;
+            return Vec::new();
         }
-        let mut lines = vec![if self.armed && playing {
+        let header = if self.armed && playing {
             format!("● TALLENNETAAN · {} painallusta", self.take.len())
         } else if self.armed {
-            "Tallennus valmiina: toista näyttämö ja paina näppäimiä".into()
+            "Tallennus valmis: toista ja paina".into()
         } else {
-            "Laukaisimet (tallennus pois)".into()
-        }];
-        const SHOWN: usize = 12;
-        for (actor, trigger) in triggers.iter().take(SHOWN) {
-            lines.push(format!(
-                "{}  {actor}: {}",
-                trigger.key.to_uppercase(),
-                trigger_label(trigger)
-            ));
+            "Laukaisimet · ⇧⌘R tallentaa".into()
+        };
+        let single_actor = triggers.iter().all(|(actor, _)| *actor == triggers[0].0);
+        let mut variants = Vec::new();
+        for shown in [8usize, 4] {
+            let mut lines = vec![header.clone()];
+            for (actor, trigger) in triggers.iter().take(shown) {
+                lines.push(if single_actor {
+                    format!("{}  {}", trigger.key.to_uppercase(), trigger_label(trigger))
+                } else {
+                    format!(
+                        "{}  {actor}: {}",
+                        trigger.key.to_uppercase(),
+                        trigger_label(trigger)
+                    )
+                });
+            }
+            if triggers.len() > shown {
+                lines.push(format!("… ja {} muuta", triggers.len() - shown));
+            }
+            if let Some(last) = &self.last {
+                lines.push(format!("Viimeksi: {last}"));
+            }
+            variants.push(lines);
         }
-        if triggers.len() > SHOWN {
-            lines.push(format!("… ja {} muuta", triggers.len() - SHOWN));
+        let keys: Vec<String> = triggers.iter().map(|(_, t)| t.key.to_uppercase()).collect();
+        variants.push(vec![
+            header.clone(),
+            format!("Näppäimet: {}", keys.join(" ")),
+        ]);
+        variants.push(vec![header]);
+        variants
+    }
+
+    /// Compact key legend in a stage corner. It never leaves the stage
+    /// (long lines are elided), never covers a rectangle in `faces`, and falls
+    /// back to fewer lines, or to only a red recording frame, when no corner
+    /// is free.
+    pub fn legend(
+        &self,
+        ui: &egui::Ui,
+        stage: egui::Rect,
+        script: &Script,
+        playing: bool,
+        faces: &[egui::Rect],
+    ) {
+        let variants = self.legend_variants(script, playing);
+        if variants.is_empty() {
+            return;
         }
-        if let Some(last) = &self.last {
-            lines.push(format!("Viimeksi: {last}"));
-        }
-        let text = lines.join("\n");
         let painter = ui.painter_at(stage);
-        let font = egui::FontId::monospace(11.0);
-        let galley = painter.layout_no_wrap(text, font, egui::Color32::from_gray(240));
-        let rect = egui::Rect::from_min_size(
-            stage.left_top() + egui::vec2(8.0, 8.0),
-            galley.size() + egui::vec2(12.0, 10.0),
-        );
-        painter.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(190));
-        if self.armed && playing {
+        let recording = self.armed && playing;
+        if recording {
             painter.rect_stroke(
-                rect,
-                4.0,
+                stage.shrink(1.0),
+                0.0,
                 egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(220, 70, 70)),
-                egui::StrokeKind::Outside,
+                egui::StrokeKind::Inside,
             );
         }
-        painter.galley(
-            rect.min + egui::vec2(6.0, 5.0),
-            galley,
-            egui::Color32::WHITE,
-        );
+        let font = egui::FontId::monospace(10.0);
+        let max_width =
+            (stage.width() - 2.0 * LEGEND_MARGIN - 2.0 * LEGEND_PAD.x).clamp(0.0, LEGEND_MAX_WIDTH);
+        if max_width.is_nan() || max_width < 24.0 {
+            return;
+        }
+        for lines in variants {
+            let galleys: Vec<_> = lines
+                .into_iter()
+                .map(|line| {
+                    let mut job = egui::text::LayoutJob::simple_singleline(
+                        line,
+                        font.clone(),
+                        egui::Color32::from_gray(240),
+                    );
+                    job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
+                    painter.layout_job(job)
+                })
+                .collect();
+            let text = egui::vec2(
+                galleys.iter().map(|g| g.size().x).fold(0.0, f32::max),
+                galleys.iter().map(|g| g.size().y).sum(),
+            );
+            let Some(rect) = legend_rect(stage, text + 2.0 * LEGEND_PAD, faces) else {
+                continue;
+            };
+            painter.rect_filled(rect, 4.0, egui::Color32::from_black_alpha(170));
+            if recording {
+                painter.rect_stroke(
+                    rect,
+                    4.0,
+                    egui::Stroke::new(1.5_f32, egui::Color32::from_rgb(220, 70, 70)),
+                    egui::StrokeKind::Inside,
+                );
+            }
+            let mut at = rect.min + LEGEND_PAD;
+            for galley in galleys {
+                let height = galley.size().y;
+                painter.galley(at, galley, egui::Color32::WHITE);
+                at.y += height;
+            }
+            return;
+        }
     }
 
     /// The sets and triggers panel. Returns a source edit to apply.
@@ -940,14 +1039,21 @@ impl crate::Studio {
         let editable = !self.busy && !self.diagnostics_busy && !self.export_busy;
         let mut apply = None;
         ui.add_enabled_ui(editable, |ui| {
-            egui::CollapsingHeader::new("Vaihtosarjat ja laukaisimet").show(ui, |ui| {
-                apply = self.swap_triggers.panel(
-                    ui,
-                    &script,
-                    &self.source,
-                    self.selected_actor.as_deref(),
+            egui::CollapsingHeader::new("Vaihtosarjat ja laukaisimet")
+                .id_salt("swap_triggers_section")
+                .show(ui, |ui| {
+                    apply = self.swap_triggers.panel(
+                        ui,
+                        &script,
+                        &self.source,
+                        self.selected_actor.as_deref(),
+                    );
+                })
+                .header_response
+                .on_hover_text(
+                    "Vaihda suuta, käsiä, esineitä tai asentoa näppäimellä toiston aikana. \
+                     ⇧⌘R kytkee tallennuksen; otto tulee aikajanalle yhtenä Kumoa-askeleena.",
                 );
-            });
         });
         if let Some(swaps) = apply {
             let Some(actor) = self.swap_triggers.draft_actor().map(str::to_owned) else {
@@ -1058,6 +1164,66 @@ mod tests {
     }
 
     #[test]
+    fn legend_takes_a_free_corner_inside_the_stage_and_never_a_face() {
+        // A portrait stage like the real-window finding (768 × 1024 scaled).
+        let stage = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(180.0, 240.0));
+        let size = egui::vec2(120.0, 60.0);
+        let first = legend_rect(stage, size, &[]).unwrap();
+        assert!(stage.contains_rect(first));
+        assert_eq!(first.left_top(), stage.left_top() + egui::vec2(6.0, 6.0));
+        // A face in the top-left corner moves the legend to the top right.
+        let face = egui::Rect::from_min_size(egui::pos2(110.0, 60.0), egui::vec2(40.0, 40.0));
+        let second = legend_rect(stage, size, &[face]).unwrap();
+        assert!(stage.contains_rect(second) && !second.intersects(face));
+        assert_eq!(second.right(), stage.right() - 6.0);
+        // A face across the whole top half leaves only the bottom corners.
+        let wide = egui::Rect::from_min_size(stage.min, egui::vec2(180.0, 120.0));
+        let third = legend_rect(stage, size, &[wide]).unwrap();
+        assert!(third.top() >= wide.bottom());
+        // Too wide for the stage, or every corner covered: no legend box.
+        assert!(legend_rect(stage, egui::vec2(400.0, 20.0), &[]).is_none());
+        assert!(legend_rect(stage, size, &[stage]).is_none());
+    }
+
+    #[test]
+    fn legend_paints_inside_a_narrow_portrait_stage_and_clear_of_the_face() {
+        let ctx = egui::Context::default();
+        let studio = demo_studio();
+        let script = studio.script.clone().unwrap();
+        let stage = egui::Rect::from_min_size(egui::pos2(40.0, 40.0), egui::vec2(160.0, 213.0));
+        let face = egui::Rect::from_center_size(
+            stage.center_top() + egui::vec2(0.0, 45.0),
+            egui::vec2(60.0, 60.0),
+        );
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                studio
+                    .swap_triggers
+                    .legend(ui, stage, &script, false, &[face]);
+            });
+        });
+        let mut boxes = 0;
+        for clipped in &output.shapes {
+            if let egui::Shape::Rect(rect) = &clipped.shape {
+                if rect.fill == egui::Color32::from_black_alpha(170) {
+                    boxes += 1;
+                    assert!(
+                        stage.contains_rect(rect.rect),
+                        "{:?} leaves the stage",
+                        rect.rect
+                    );
+                    assert!(
+                        !rect.rect.intersects(face),
+                        "{:?} covers the face",
+                        rect.rect
+                    );
+                }
+            }
+        }
+        assert_eq!(boxes, 1, "one compact legend box");
+    }
+
+    #[test]
     fn panel_applies_sets_and_reports_conflicts_in_finnish() {
         let ctx = egui::Context::default();
         let mut studio = demo_studio();
@@ -1071,7 +1237,7 @@ mod tests {
                 // The legend draws over any stage rectangle.
                 studio
                     .swap_triggers
-                    .legend(ui, ui.max_rect(), &script, false);
+                    .legend(ui, ui.max_rect(), &script, false, &[]);
             });
         });
         let draft = studio.swap_triggers.draft.as_mut().unwrap();

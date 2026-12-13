@@ -311,9 +311,9 @@ impl crate::Studio {
                 for cell in &row.cells {
                     let word: String = cell.word.label().chars().take(10).collect();
                     text.push_str(&format!(
-                        "| {:<10} {:<12} {} {:<1}",
+                        "| {:<10} {:<5} {} {:<1}",
                         word,
-                        motion_lipsync::mouth_chart::viseme_name(cell.viseme),
+                        crate::viseme_lane::viseme_short(cell.viseme),
                         cell.chart,
                         timing_mark(&cell.provenance),
                     ));

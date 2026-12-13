@@ -2924,8 +2924,8 @@ impl Studio {
                 if ui.button("+ Uusi kohtaus").clicked() { self.create_empty_scene(); }
                 if ui.button("+ Uusi jakso").clicked() { self.confirm_new_episode = true; }
                 if ui.button("Tikku-ukkostudio")
-                    .on_hover_text("Avaa kuusi alkuperäistä nivelhahmoa, taustat ja esineet. Tallenna nykyinen työ ensin, jos haluat erillisen tiedoston. Kumoa palauttaa sen sisällön.")
-                    .clicked() { self.load_stick_studio(); }
+                    .on_hover_text("Avaa kuusi alkuperäistä nivelhahmoa, taustat ja esineet. Tallentamattomista muutoksista kysytään ensin. Kumoa palauttaa edellisen sisällön.")
+                    .clicked() { self.request_discard(unsaved_guard::Action::StickStudio); }
                 if ui.button("Hahmonrakentaja")
                     .on_hover_text("Rakenna oma hahmo vartalosta, päästä, hiuksista, vaatteista ja väreistä.")
                     .clicked() { self.character_builder.open = true; }
@@ -3759,7 +3759,10 @@ impl Studio {
         let canvas_rect = if let Some(texture) = &canvas.texture {
             let scale = fit_preview_scale(
                 texture.size_vec2(),
-                egui::vec2(ui.available_width(), ui.available_height() - 8.0),
+                egui::vec2(
+                    ui.available_width(),
+                    (ui.available_height() - 8.0).max(MIN_STAGE_HEIGHT),
+                ),
             );
             let size = texture.size_vec2() * scale;
             Some(
@@ -3770,9 +3773,6 @@ impl Studio {
             ui.spinner();
             None
         };
-        if let Some(rect) = canvas_rect {
-            self.swap_triggers.legend(ui, rect, script, playing);
-        }
         for line in self.screen_videos.status(&screen_keys) {
             ui.colored_label(egui::Color32::from_rgb(220, 180, 90), line);
         }
@@ -3805,6 +3805,20 @@ impl Studio {
                     )
                 })
         });
+        if let Some(rect) = canvas_rect {
+            // The key legend keeps to a stage corner clear of every face.
+            let faces: Vec<egui::Rect> = interaction
+                .as_ref()
+                .map(|(_, evaluated, ..)| {
+                    evaluated
+                        .actors
+                        .iter()
+                        .map(|actor| direct_manipulation::face_bounds(rect, evaluated, actor))
+                        .collect()
+                })
+                .unwrap_or_default();
+            self.swap_triggers.legend(ui, rect, script, playing, &faces);
+        }
         if let Some((rect, mut evaluated, scene_id, enabled)) = interaction {
             self.paint_onion_skin(ui, rect, script, &evaluated);
             if self.character_mode {
@@ -3873,18 +3887,27 @@ impl Studio {
                 self.art_editor.reset();
             }
         });
-        if self.character_mode && self.onion_skin.ui(ui) {
-            ui.ctx().request_repaint();
-        }
-        if self.character_mode {
-            self.ik_panel_ui(ui);
-        }
-        ui.weak(if self.character_mode {
-            "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
-        } else {
-            "Kuvituksen työkalut löytyvät oikealta Muokkaa-välilehdeltä."
-        });
-        ui.add_space(12.0);
+        // Onion skin and IK rows scroll in their own strip so the stage below
+        // always keeps at least MIN_STAGE_HEIGHT, whatever the window size.
+        let controls_max = stage_controls_max_height(ui.available_height());
+        egui::ScrollArea::vertical()
+            .id_salt("stage_controls_scroll")
+            .max_height(controls_max)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                if self.character_mode && self.onion_skin.ui(ui) {
+                    ui.ctx().request_repaint();
+                }
+                if self.character_mode {
+                    self.ik_panel_ui(ui);
+                }
+                ui.weak(if self.character_mode {
+                    "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
+                } else {
+                    "Kuvituksen työkalut löytyvät oikealta Muokkaa-välilehdeltä."
+                });
+            });
+        ui.add_space(6.0);
         if self.advanced_canvas_needed() {
             self.native_canvas_ui(ui);
             return;
@@ -5572,6 +5595,9 @@ impl Studio {
                 self.sequence_panel
                     .invalidate(self.sequence_revision.to_string());
             }
+            // Picking what a layer follows keeps it in place at the playhead.
+            let evaluated_at_playhead =
+                motion_scene::evaluate(script, self.scene_index, self.playhead).ok();
             ui.add_enabled_ui(
                 !self.busy && !self.diagnostics_busy && !self.export_busy,
                 |ui| {
@@ -5607,6 +5633,7 @@ impl Studio {
                                 .or(scene.composition.camera.first())
                                 .and_then(|key| motion_scene::CameraAngle::parse(key.angle()))
                                 .unwrap_or_default(),
+                            evaluated: evaluated_at_playhead.as_ref(),
                         },
                         &document.assets,
                         &art_editor::actor_bones(&script.characters),
@@ -5759,7 +5786,6 @@ impl Studio {
         if apply_rules {
             self.apply_rule_draft();
         }
-        self.swap_triggers_ui(ui);
     }
 
     fn apply_bone_draft(&mut self) {
@@ -6448,6 +6474,9 @@ impl Studio {
                         self.camera_framing_ui(ui);
                         self.head_controls_ui(ui);
                         self.keyframe_inspector_ui(ui);
+                    }
+                    if level.shows(Tool::SwapTriggers) {
+                        self.swap_triggers_ui(ui);
                     }
                     if level.shows(Tool::EventInspector) {
                         self.event_inspector_ui(ui);
@@ -7355,7 +7384,7 @@ impl Studio {
                 let fps = self.script.as_ref().map(|s| s.project.fps).unwrap_or(24);
                 ui.monospace(format!(
                     "{:04}f  /  {:07.3}s",
-                    (self.playhead * fps as f64).floor() as u64,
+                    display_frame(self.playhead, fps),
                     self.playhead
                 ));
                 for (name, color) in [
@@ -7535,6 +7564,8 @@ impl Studio {
         // Zoom and scroll are view state; the clamp keeps them inside this scene.
         self.timeline_view.clamp(duration);
         let mut view = self.timeline_view;
+        // Clicks on the ruler and tracks land on whole frames.
+        let timeline_fps = script.project.fps;
         let selected_set = self.selected_events();
         let time_order: Vec<usize> = {
             let mut order: Vec<(usize, f64)> = events
@@ -7614,6 +7645,7 @@ impl Studio {
                         track_left,
                         track_width,
                         duration,
+                        timeline_fps,
                     ));
                 }
             }
@@ -7622,33 +7654,44 @@ impl Studio {
             }
         }
         let ik_editable = editable && !self.scene_playing();
-        let ik_action = ik_drag::lanes_ui(
-            ui,
-            &mut self.ik,
-            scene,
-            &view,
-            script.project.fps,
-            self.playhead,
-            ik_editable,
-        );
         let viseme_editable = ik_editable && self.editing_idle();
-        let viseme_action = viseme_lane::lane_ui(
-            ui,
-            &mut self.viseme_lane,
-            self.scene_preview
-                .as_ref()
-                .filter(|p| p.scene == scene.id)
-                .map(|p| p.manifest.as_ref()),
-            scene
-                .events
-                .iter()
-                .any(|e| matches!(e, motion_script::Event::Speak { .. })),
-            &view,
-            duration,
-            script.project.fps,
-            self.playhead,
-            viseme_editable,
-        );
+        // IK and mouth lanes (and their key inspectors) scroll in their own
+        // strip, at most about half the timeline, so the actor tracks stay.
+        let lanes_max = (ui.available_height() * 0.5).max(44.0);
+        let (ik_action, viseme_action) = egui::ScrollArea::vertical()
+            .id_salt("timeline_lanes_scroll")
+            .max_height(lanes_max)
+            .auto_shrink([false, true])
+            .show(ui, |ui| {
+                let ik_action = ik_drag::lanes_ui(
+                    ui,
+                    &mut self.ik,
+                    scene,
+                    &view,
+                    script.project.fps,
+                    self.playhead,
+                    ik_editable,
+                );
+                let viseme_action = viseme_lane::lane_ui(
+                    ui,
+                    &mut self.viseme_lane,
+                    self.scene_preview
+                        .as_ref()
+                        .filter(|p| p.scene == scene.id)
+                        .map(|p| p.manifest.as_ref()),
+                    scene
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, motion_script::Event::Speak { .. })),
+                    &view,
+                    duration,
+                    script.project.fps,
+                    self.playhead,
+                    viseme_editable,
+                );
+                (ik_action, viseme_action)
+            })
+            .inner;
         egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
             let label_width = 112.0;
@@ -7741,7 +7784,7 @@ impl Studio {
                 }
                 let track = track_under(position.y)?;
                 let actor = actor_ids.get(track)?;
-                let time = timeline_seek(&view, position.x, track_left, track_width, duration);
+                let time = timeline_seek(&view, position.x, track_left, track_width, duration, timeline_fps);
                 Some((actor.clone(), time, track_top(track), track_height(track)))
             };
             if let (Some(block), Some(position)) = (
@@ -7802,13 +7845,13 @@ impl Studio {
                 if response.dragged_by(egui::PointerButton::Primary) || response.drag_stopped_by(egui::PointerButton::Primary) {
                     if let Some(position) = ui.input(|input| input.pointer.latest_pos()) {
                         if let Some(drag) = &mut self.timeline_drag {
-                            if let Err(error) = drag.update(position.x, drag_width, duration, script.project.fps) {
+                            if let Err(error) = drag.update(position.x, drag_width, duration, timeline_fps) {
                                 self.status = format!("Aikajanan muokkaus: {error}");
                                 self.timeline_drag = None;
                                 self.timeline_drag_source = None;
                             }
                         } else if self.timeline_seek_drag {
-                            seek = Some(timeline_seek(&view, position.x, track_left, track_width, duration));
+                            seek = Some(timeline_seek(&view, position.x, track_left, track_width, duration, timeline_fps));
                         }
                     }
                 }
@@ -7816,7 +7859,7 @@ impl Studio {
                     let group = !drag.resize && selected_set.len() > 1 && selected_set.contains(&drag.event_index);
                     // Ghosts of every event that moves: the group follows the dragged one.
                     let moved: Vec<(usize, f64, f64)> = if group {
-                        timeline_view::group_shift(&scene.events, &selected_set, drag.shift(), duration, script.project.fps)
+                        timeline_view::group_shift(&scene.events, &selected_set, drag.shift(), duration, timeline_fps)
                             .map(|moved| moved.iter().map(|(index, event)| (*index, event.actor_time().0, timeline_event_length(event))).collect())
                             .unwrap_or_default()
                     } else {
@@ -7854,7 +7897,7 @@ impl Studio {
                             let hit = timeline_event_at(position, &hit_boxes);
                             // Cmd/Shift-clicks change the selection without moving the playhead.
                             if mode == timeline_view::ClickMode::Replace || hit.is_none() {
-                                seek = Some(timeline_seek(&view, position.x, track_left, track_width, duration));
+                                seek = Some(timeline_seek(&view, position.x, track_left, track_width, duration, timeline_fps));
                             }
                             selection = hit.map(|index| (index, mode));
                         } else if let Some(track) = track_under(position.y) {
@@ -8275,17 +8318,43 @@ fn chip_label(ui: &egui::Ui, full: &str, max_width: f32) -> String {
 }
 /// Playhead time under `pointer_x` in a (possibly zoomed) view, on the
 /// 24 kHz sample clock.
+/// Time under a pointer on the timeline, snapped to the nearest frame of
+/// `fps` (then to the 24 kHz sample grid) so a click never lands between
+/// frames. The scene end stays reachable even when it is not on a frame.
 fn timeline_seek(
     view: &timeline_view::View,
     pointer_x: f32,
     left: f32,
     width: f32,
     duration: f64,
+    fps: u32,
 ) -> f64 {
     if !pointer_x.is_finite() || !left.is_finite() || !width.is_finite() || width <= 0.0 {
         return 0.0;
     }
-    quantized_seek(view.time_at(pointer_x, duration, left, width), duration)
+    frame_snapped_seek(
+        view.time_at(pointer_x, duration, left, width),
+        duration,
+        fps,
+    )
+}
+
+/// `seconds` rounded to the nearest whole frame, clamped to the scene.
+fn frame_snapped_seek(seconds: f64, duration: f64, fps: u32) -> f64 {
+    if fps == 0 || !seconds.is_finite() {
+        return quantized_seek(seconds, duration);
+    }
+    let fps = f64::from(fps);
+    quantized_seek((seconds * fps).round() / fps, duration)
+}
+
+/// Whole frame shown at `seconds`; tolerant of the float error left by
+/// sample quantization (61 / 24 s must read as frame 61, not 60).
+fn display_frame(seconds: f64, fps: u32) -> u64 {
+    if !seconds.is_finite() || seconds <= 0.0 {
+        return 0;
+    }
+    (seconds * f64::from(fps) + 1e-6).floor() as u64
 }
 
 /// Finnish explanation shown when the strict policy blocks a step.
@@ -8543,8 +8612,22 @@ const TOOLBAR_STATUS_WIDTH: f32 = 110.0;
 
 /// Scale for the composited stage image (shown centred): fills the width but never grows
 /// past its native size or the visible height, so the frame's bottom stays on screen.
+/// Smallest stage height in points; controls above it scroll instead.
+const MIN_STAGE_HEIGHT: f32 = 190.0;
+
+/// Height left for the controls above the stage in a viewport of
+/// `available` points: everything beyond the guaranteed stage, but never so
+/// little that the IK checkbox row disappears.
+fn stage_controls_max_height(available: f32) -> f32 {
+    const STAGE_FOOTER: f32 = 14.0;
+    if !available.is_finite() {
+        return 160.0;
+    }
+    (available - MIN_STAGE_HEIGHT - STAGE_FOOTER).max(56.0)
+}
+
 fn fit_preview_scale(image: egui::Vec2, available: egui::Vec2) -> f32 {
-    const MIN_HEIGHT: f32 = 120.0;
+    const MIN_HEIGHT: f32 = MIN_STAGE_HEIGHT;
     if image.x <= 0.0 || image.y <= 0.0 {
         return 1.0;
     }
@@ -8569,8 +8652,10 @@ fn draw_scene(
     paint_artwork: impl Fn(&egui::Painter, egui::Rect, motion_art::Plane),
 ) -> egui::Rect {
     let width = ui.available_width().max(1.0);
-    let height = (width * scene.height as f32 / scene.width.max(1) as f32)
-        .clamp(120.0, (ui.available_height() - 35.0).max(120.0));
+    let height = (width * scene.height as f32 / scene.width.max(1) as f32).clamp(
+        MIN_STAGE_HEIGHT,
+        (ui.available_height() - 35.0).max(MIN_STAGE_HEIGHT),
+    );
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 5.0, egui::Color32::BLACK);
@@ -9294,25 +9379,53 @@ mod scene_preview_tests {
     #[test]
     fn timeline_seeking_clamps_and_uses_audio_sample_clock() {
         assert_eq!(
-            timeline_seek(&timeline_view::View::default(), -50.0, 100.0, 200.0, 8.0),
+            timeline_seek(
+                &timeline_view::View::default(),
+                -50.0,
+                100.0,
+                200.0,
+                8.0,
+                24
+            ),
             0.0
         );
         assert_eq!(
-            timeline_seek(&timeline_view::View::default(), 500.0, 100.0, 200.0, 8.0),
+            timeline_seek(
+                &timeline_view::View::default(),
+                500.0,
+                100.0,
+                200.0,
+                8.0,
+                24
+            ),
             8.0
         );
         assert_eq!(
-            timeline_seek(&timeline_view::View::default(), 200.0, 100.0, 200.0, 8.0),
+            timeline_seek(
+                &timeline_view::View::default(),
+                200.0,
+                100.0,
+                200.0,
+                8.0,
+                24
+            ),
             4.0
         );
-        let seek = timeline_seek(&timeline_view::View::default(), 123.45, 100.0, 200.0, 8.0);
+        let seek = timeline_seek(
+            &timeline_view::View::default(),
+            123.45,
+            100.0,
+            200.0,
+            8.0,
+            24,
+        );
         assert!((seek * 24000.0 - (seek * 24000.0).round()).abs() < 1e-8);
         assert_eq!(
-            timeline_seek(&timeline_view::View::default(), f32::NAN, 0.0, 1.0, 8.0),
+            timeline_seek(&timeline_view::View::default(), f32::NAN, 0.0, 1.0, 8.0, 24),
             0.0
         );
         assert_eq!(
-            timeline_seek(&timeline_view::View::default(), 1.0, 0.0, 0.0, 8.0),
+            timeline_seek(&timeline_view::View::default(), 1.0, 0.0, 0.0, 8.0, 24),
             0.0
         );
         // Zoomed 4x from 2 s: the same pixel lands four times finer.
@@ -9320,8 +9433,33 @@ mod scene_preview_tests {
             zoom: 4.0,
             start: 2.0,
         };
-        assert_eq!(timeline_seek(&zoomed, 200.0, 100.0, 200.0, 8.0), 3.0);
+        assert_eq!(timeline_seek(&zoomed, 200.0, 100.0, 200.0, 8.0, 24), 3.0);
         assert_eq!(quantized_seek(f64::NAN, 8.0), 0.0);
+    }
+    #[test]
+    fn timeline_clicks_snap_to_whole_frames_and_show_that_frame() {
+        // Real-window finding: a click at 2.582 s showed frame 61 between frames.
+        let view = timeline_view::View::default();
+        let width = 500.0;
+        let x = 100.0 + (2.582 / 5.0 * f64::from(width)) as f32;
+        let seek = timeline_seek(&view, x, 100.0, width, 5.0, 24);
+        let frames = seek * 24.0;
+        assert!(
+            (frames - frames.round()).abs() < 1e-9,
+            "{seek} not on a frame"
+        );
+        assert_eq!(frames.round(), 62.0);
+        assert_eq!(display_frame(seek, 24), 62);
+        // Every frame reads back as itself despite sample quantization.
+        for frame in 0..=120u32 {
+            let t = frame_snapped_seek(f64::from(frame) / 24.0, 5.0, 24);
+            assert_eq!(display_frame(t, 24), u64::from(frame));
+        }
+        // 30 fps snaps to its own grid; the scene end stays reachable.
+        let t = frame_snapped_seek(1.01, 5.0, 30);
+        assert!((t * 30.0 - 30.0).abs() < 1e-9);
+        assert_eq!(frame_snapped_seek(9.0, 4.99, 24), 4.99);
+        assert_eq!(frame_snapped_seek(1.0, 5.0, 0), 1.0);
     }
     #[test]
     fn timeline_selection_matches_topmost_bar_and_ignores_other_lanes() {
@@ -13128,11 +13266,27 @@ mod layout_tests {
         assert_eq!(scale, 0.5);
         // A squeezed panel keeps a readable minimum instead of collapsing to a strip.
         let scale = fit_preview_scale(egui::vec2(1280.0, 720.0), egui::vec2(1170.0, 20.0));
-        assert!((720.0 * scale - 120.0).abs() < 0.01);
+        assert!((720.0 * scale - MIN_STAGE_HEIGHT).abs() < 0.01);
         assert_eq!(
             fit_preview_scale(egui::Vec2::ZERO, egui::vec2(10.0, 10.0)),
             1.0
         );
+    }
+
+    #[test]
+    fn stage_keeps_its_minimum_height_and_controls_scroll_instead() {
+        // Default 1408×773 window: about 430 pt of viewport under the heading.
+        let controls = stage_controls_max_height(430.0);
+        assert!(430.0 - controls >= MIN_STAGE_HEIGHT);
+        // Tiny viewports keep a strip for the IK checkbox; the stage still
+        // gets MIN_STAGE_HEIGHT through fit_preview_scale and scrolls.
+        assert_eq!(stage_controls_max_height(100.0), 56.0);
+        assert_eq!(stage_controls_max_height(f32::INFINITY), 160.0);
+        let scale = fit_preview_scale(
+            egui::vec2(1920.0, 1080.0),
+            egui::vec2(1300.0, (430.0 - controls - 8.0).max(MIN_STAGE_HEIGHT)),
+        );
+        assert!(1080.0 * scale >= MIN_STAGE_HEIGHT - 0.01);
     }
 
     #[test]

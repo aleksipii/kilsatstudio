@@ -73,6 +73,26 @@ pub fn actor_bounds(
         })
         .expand(7.0)
 }
+/// Screen rectangle of an actor's face, for overlays that must not hide it:
+/// the head joint with a margin, together with the top third of the actor's
+/// bounds (drawn heads of custom rigs are often far larger than the joint).
+pub fn face_bounds(
+    rect: egui::Rect,
+    scene: &motion_scene::EvaluatedScene,
+    actor: &motion_scene::ActorPose,
+) -> egui::Rect {
+    let head = actor.skeleton[motion_scene::HEAD];
+    let joint = [(-34.0, -42.0), (34.0, -42.0), (-34.0, 42.0), (34.0, 42.0)]
+        .into_iter()
+        .fold(egui::Rect::NOTHING, |bounds, (dx, dy)| {
+            let world = actor.local_to_world(motion_scene::Vec2::new(head.x + dx, head.y + dy));
+            let p = screen_point(rect, scene, world.x, world.y);
+            bounds.union(egui::Rect::from_min_max(p, p))
+        });
+    let body = actor_bounds(rect, scene, actor);
+    let top = egui::Rect::from_min_size(body.min, egui::vec2(body.width(), body.height() / 3.0));
+    joint.union(top).expand(6.0)
+}
 pub fn pick(
     rect: egui::Rect,
     scene: &motion_scene::EvaluatedScene,

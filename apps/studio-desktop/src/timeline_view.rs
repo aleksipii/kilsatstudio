@@ -158,6 +158,27 @@ fn nice_step(target: f64) -> f64 {
         .unwrap_or(10.0 * power)
 }
 
+/// Paint a lane's name inside the label column only: the text is elided
+/// with "…" before `track_left - gap`, so it never covers a key drawn at the
+/// start of the scene. Returns the rectangle the text occupies.
+pub fn lane_label(
+    painter: &egui::Painter,
+    left_center: egui::Pos2,
+    track_left: f32,
+    text: String,
+    font: egui::FontId,
+    color: egui::Color32,
+) -> egui::Rect {
+    const GAP: f32 = 10.0;
+    let max_width = (track_left - GAP - left_center.x).max(8.0);
+    let mut job = egui::text::LayoutJob::simple_singleline(text, font, color);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(max_width);
+    let galley = painter.layout_job(job);
+    let rect = egui::Align2::LEFT_CENTER.anchor_size(left_center, galley.size());
+    painter.galley(rect.min, galley, color);
+    rect
+}
+
 /// Row of each horizontal span `(left, right)` so that spans in the same row
 /// do not overlap (`gap` pixels apart at least). Spans are placed in order of
 /// their left edge, ties by input order, each in the lowest free row: the
@@ -356,6 +377,27 @@ pub fn removal_order(indices: &BTreeSet<usize>) -> Vec<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lane_labels_stop_before_a_key_at_zero_seconds() {
+        let ctx = egui::Context::default();
+        let mut right = 0.0;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let rect = lane_label(
+                    ui.painter(),
+                    egui::pos2(8.0, 20.0),
+                    120.0,
+                    "IK VEIKKO · vasen käsi ja vielä pidempi nimi".into(),
+                    egui::FontId::proportional(11.0),
+                    egui::Color32::WHITE,
+                );
+                right = rect.right();
+            });
+        });
+        // A key diamond at 0 s spans track_left ± 6 px.
+        assert!(right > 8.0 && right <= 120.0 - 6.0, "label ends at {right}");
+    }
 
     #[test]
     fn zoom_keeps_the_anchor_in_place_and_fit_restores_the_whole_scene() {

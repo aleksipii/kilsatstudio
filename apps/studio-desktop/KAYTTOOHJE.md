@@ -189,6 +189,12 @@ Tavallinen esikatselu liikuttaa hahmoa vedettäessä. Kuvitusta käyttävässä
 koostetussa esikatselussa valintakehys liikkuu vedon aikana ja hahmon kuva päivittyy
 vapautuksen jälkeen.
 
+Vaihtosarjat ja laukaisimet: valitse yläpalkista taso 2 · Visuaalinen ja avaa
+oikealla Muokkaa → Vaihtosarjat ja laukaisimet. Sido näppäin suun, käden, esineen
+tai asennon vaihtoon. Tallenna laukaisimet (⇧⌘R) kirjoittaa toiston aikana painetut
+näppäimet aikajanalle ruudun tarkkuudella; näyttämön kulmassa näkyy pieni
+näppäinselite, joka väistää hahmojen kasvoja.
+
 ## 5. Pää ja webkamera
 
 Valitse hahmo ja avaa oikealta Muokkaa. Pään asento -kohdassa X ja Y siirtävät
