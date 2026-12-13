@@ -36,6 +36,9 @@ pub struct SceneContext<'a> {
     pub height: u32,
     /// Camera angle at the playhead; artwork added there is drawn for it.
     pub angle: motion_scene::CameraAngle,
+    /// The scene evaluated at the playhead: changing what a layer follows
+    /// keeps it where it is on stage at this instant.
+    pub evaluated: Option<&'a motion_scene::EvaluatedScene>,
 }
 
 /// Every character id with the joint ids of its custom rig (empty without
@@ -98,6 +101,91 @@ pub(crate) fn bone_picker(ui: &mut egui::Ui, layer: &mut Layer, actors: &[(Strin
         });
     if layer.bone.is_some() {
         ui.weak("Taso kääntyy ja skaalautuu luun mukana. Koordinaatit ovat luun omia: (0, 0) on nivelen kohta.");
+    }
+}
+
+/// Re-express a layer's coordinates after what it follows changed, so it
+/// stays where it was on stage: `from` is the old layer-to-scene placement,
+/// `to` the new one (see `motion_render::art_layer_transform`). Positions map
+/// exactly; sizes, stroke widths and mask radii scale by the uniform scale of
+/// the change (a rotated bone does not rotate rectangles, which stay axis
+/// aligned in their own space). Animated mask keys are left as they are.
+pub(crate) fn rebase_layer(layer: &mut Layer, from: motion_rig::Affine2, to: motion_rig::Affine2) {
+    let det = to.a * to.d - to.b * to.c;
+    if !det.is_finite() || det.abs() < 1e-9 {
+        return;
+    }
+    let m = to.inverse().compose(from);
+    let scale = (m.a * m.d - m.b * m.c).abs().sqrt();
+    if !scale.is_finite() || scale <= 0.0 {
+        return;
+    }
+    let point = |p: &mut Point| {
+        let q = m.point(motion_rig::Vec2::new(p.x, p.y));
+        p.x = q.x;
+        p.y = q.y;
+    };
+    let rect = |r: &mut Rect| {
+        let centre = m.point(motion_rig::Vec2::new(
+            r.x + r.width / 2.0,
+            r.y + r.height / 2.0,
+        ));
+        r.width *= scale;
+        r.height *= scale;
+        r.x = centre.x - r.width / 2.0;
+        r.y = centre.y - r.height / 2.0;
+    };
+    match &mut layer.content {
+        Content::Image { rect: r, .. }
+        | Content::Rectangle { rect: r, .. }
+        | Content::Ellipse { rect: r, .. }
+        | Content::AnimatedImage { rect: r, .. } => rect(r),
+        Content::Stroke { points, width, .. } => {
+            points.iter_mut().for_each(point);
+            *width *= scale;
+        }
+    }
+    if let Some(r) = &mut layer.clip {
+        rect(r);
+    }
+    match &mut layer.clip_shape {
+        Some(
+            motion_art::ClipShape::Ellipse { rect: r }
+            | motion_art::ClipShape::Image { rect: r, .. }
+            | motion_art::ClipShape::SoftEllipse { rect: r, .. },
+        ) => rect(r),
+        Some(motion_art::ClipShape::Polygon { points, .. }) => points.iter_mut().for_each(point),
+        Some(motion_art::ClipShape::Painted { strokes, .. }) => {
+            for stroke in strokes {
+                stroke.points.iter_mut().for_each(point);
+                stroke.radius *= scale;
+            }
+        }
+        None => {}
+    }
+}
+
+/// Keep `layer` in place on stage after its actor or bone changed from
+/// `before` (the previous `attachment` and `bone`); nothing happens without an
+/// evaluated scene or when either placement is unknown (actor not in scene).
+pub(crate) fn keep_stage_placement(
+    layer: &mut Layer,
+    before: (Option<String>, Option<String>),
+    scene: Option<&motion_scene::EvaluatedScene>,
+) {
+    if (&layer.attachment, &layer.bone) == (&before.0, &before.1) {
+        return;
+    }
+    let Some(scene) = scene else {
+        return;
+    };
+    let mut old = layer.clone();
+    (old.attachment, old.bone) = before;
+    if let (Some(from), Some(to)) = (
+        motion_render::art_layer_transform(scene, &old),
+        motion_render::art_layer_transform(scene, layer),
+    ) {
+        rebase_layer(layer, from, to);
     }
 }
 
@@ -865,8 +953,10 @@ impl Editor {
 
     ui.add(egui::Slider::new(&mut layer.opacity,0.0..=1.0).text("Peittävyys"));
     if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
+    let follow_before = (layer.attachment.clone(), layer.bone.clone());
     egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for (actor, _) in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
     bone_picker(ui, layer, actors);
+    keep_stage_placement(layer, follow_before, scene.evaluated);
     let image_ids: Vec<&str> = assets.iter().filter(|a| a.kind == motion_project::AssetKind::Image).map(|a| a.id.as_str()).collect();
     compositing_controls(ui, layer, scene.duration, &image_ids);
     ui.horizontal(|ui| {if ui.add_enabled(index>0 && next.groups.is_empty() && next.order.is_empty(),egui::Button::new("Vie taakse")).clicked() { next.layers.swap(index,index-1); }
@@ -1880,6 +1970,112 @@ mod tests {
         assert_eq!(strokes[0].points, vec![Point { x: 60.0, y: -75.0 }]);
     }
     #[test]
+    fn picking_a_bone_keeps_the_layer_where_it_is_on_stage_and_unpicking_restores_it() {
+        let script = motion_script::parse(
+            "characters:\n  P:\n    asset: custom\n    rig:\n      version: 1\n      id: p\n      joints: [{id: root, parent: null}, {id: arm, parent: root}]\n      parts: [{id: body, joint: root, points: [[0,0],[10,0],[0,10]], color: [1,2,3,255]}]\nscenes: [{id: s, duration: 1, events: []}]\n",
+        )
+        .unwrap();
+        let mut scene = motion_scene::evaluate(&script, 0, 0.0).unwrap();
+        // A hand bone turned a quarter turn, scaled 2x and far from the root:
+        // the real-window case where world X/Y read as bone-local jumped off stage.
+        scene.actors[0].bones = vec![(
+            "arm".into(),
+            motion_rig::Affine2 {
+                a: 0.0,
+                b: 2.0,
+                c: -2.0,
+                d: 0.0,
+                tx: 300.0,
+                ty: -150.0,
+            },
+        )];
+        let mut layer = mask_document().layers.remove(0);
+        layer.attachment = Some("P".into());
+        layer.bone = None;
+        layer.clip = Some(Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 80.0,
+            height: 60.0,
+        });
+        layer.clip_shape = None;
+        layer.content = Content::Rectangle {
+            rect: Rect {
+                x: 40.0,
+                y: -20.0,
+                width: 30.0,
+                height: 10.0,
+            },
+            color: motion_art::Color {
+                r: 1,
+                g: 2,
+                b: 3,
+                a: 255,
+            },
+        };
+        let original = layer.clone();
+        let centre = |layer: &Layer| {
+            let Content::Rectangle { rect, .. } = &layer.content else {
+                unreachable!()
+            };
+            let at = motion_render::art_layer_transform(&scene, layer).unwrap();
+            at.point(motion_rig::Vec2::new(
+                rect.x + rect.width / 2.0,
+                rect.y + rect.height / 2.0,
+            ))
+        };
+        let on_stage = centre(&layer);
+        layer.bone = Some("arm".into());
+        keep_stage_placement(&mut layer, (Some("P".into()), None), Some(&scene));
+        let picked = centre(&layer);
+        assert!((picked.x - on_stage.x).abs() < 1e-9 && (picked.y - on_stage.y).abs() < 1e-9);
+        let Content::Rectangle { rect, .. } = &layer.content else {
+            unreachable!()
+        };
+        assert!(
+            (rect.width - 15.0).abs() < 1e-9,
+            "size follows the bone scale"
+        );
+        assert_ne!(
+            layer.content, original.content,
+            "coordinates are now bone-local"
+        );
+        // Unpicking converts back to the actor placement.
+        layer.bone = None;
+        keep_stage_placement(
+            &mut layer,
+            (Some("P".into()), Some("arm".into())),
+            Some(&scene),
+        );
+        let Content::Rectangle { rect, .. } = &layer.content else {
+            unreachable!()
+        };
+        let Content::Rectangle { rect: was, .. } = &original.content else {
+            unreachable!()
+        };
+        for (a, b) in [
+            (rect.x, was.x),
+            (rect.y, was.y),
+            (rect.width, was.width),
+            (rect.height, was.height),
+        ] {
+            assert!((a - b).abs() < 1e-9, "{a} != {b}");
+        }
+        let clip = layer.clip.unwrap();
+        assert!((clip.x).abs() < 1e-9 && (clip.width - 80.0).abs() < 1e-9);
+        // No evaluated scene, or no change: coordinates are left alone.
+        let before = layer.clone();
+        layer.bone = Some("arm".into());
+        keep_stage_placement(&mut layer, (Some("P".into()), None), None);
+        assert_eq!(layer.content, before.content);
+        keep_stage_placement(
+            &mut layer,
+            (Some("P".into()), Some("arm".into())),
+            Some(&scene),
+        );
+        assert_eq!(layer.content, before.content);
+    }
+    #[test]
     fn bone_picker_keeps_valid_bones_and_clears_stale_ones() {
         let actors = vec![
             (
@@ -2154,6 +2350,7 @@ mod tests {
                         width: 100,
                         height: 100,
                         angle: Default::default(),
+                        evaluated: None,
                     },
                     &assets,
                     &[],

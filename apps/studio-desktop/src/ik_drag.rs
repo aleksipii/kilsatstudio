@@ -1040,9 +1040,10 @@ pub(crate) fn lanes_ui(
     for (row, (actor, effector, track)) in rows.iter().enumerate() {
         let top = row_top(row);
         let centre_y = top + LANE / 2.0;
-        painter.text(
+        timeline_view::lane_label(
+            &painter,
             egui::pos2(rect.left() + 8.0, centre_y),
-            egui::Align2::LEFT_CENTER,
+            track_left,
             format!("IK {actor} · {}", effector_label(effector)),
             egui::FontId::proportional(11.0),
             egui::Color32::from_gray(205),

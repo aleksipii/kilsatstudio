@@ -35,6 +35,8 @@ pub enum Tool {
     PoseControls,
     /// Read-only A06 spring profiles (choice waits for KS-003d).
     PhysicsProfile,
+    /// Swap sets and trigger keys (recorded takes).
+    SwapTriggers,
     /// Read-only rule list.
     RuleList,
     /// Custom rig, bones, joints, cue rules and clips.
@@ -66,7 +68,7 @@ impl UiLevel {
         match self {
             Self::Script => "Käsikirjoitus, esikatselu, toisto, puhe ja vienti.",
             Self::Visual => {
-                "Lisäksi viseemitarkistus, asento- ja ilmeavaimet, pää, esineet ja kamera."
+                "Lisäksi viseemitarkistus, asento- ja ilmeavaimet, pää, esineet, kamera sekä vaihtosarjat ja laukaisimet."
             }
             Self::Deep => "Lisäksi säännöt, rig-nivelet, klipit ja tekniset tarkistukset.",
         }
@@ -74,7 +76,9 @@ impl UiLevel {
     fn minimum(tool: Tool) -> Self {
         match tool {
             Tool::EventInspector => Self::Script,
-            Tool::VisemeCheck | Tool::PoseControls | Tool::PhysicsProfile => Self::Visual,
+            Tool::VisemeCheck | Tool::PoseControls | Tool::PhysicsProfile | Tool::SwapTriggers => {
+                Self::Visual
+            }
             Tool::RuleList | Tool::RigTools | Tool::SpringParameters | Tool::AdvancedTab => {
                 Self::Deep
             }
@@ -306,7 +310,7 @@ pub fn spring_profile_row(profile: motion_animation::spring::SpringProfile) -> S
     let (m, k, c) = profile.coefficients();
     format!(
         "{}: m {m}, k {k}, c {c} · ζ {:.2} ({regime})",
-        profile.name(),
+        crate::dangle_editor::profile_label(profile),
         params.damping_ratio()
     )
 }
@@ -319,7 +323,10 @@ pub fn spring_profiles_ui(ui: &mut egui::Ui, coefficients: bool) {
             ui.monospace(spring_profile_row(profile));
         } else {
             let zeta = profile.params().damping_ratio();
-            ui.label(format!("{} · ζ {zeta:.2}", profile.name()));
+            ui.label(format!(
+                "{} · ζ {zeta:.2}",
+                crate::dangle_editor::profile_label(profile)
+            ));
         }
     }
     ui.weak(
@@ -338,8 +345,12 @@ mod tests {
         use motion_animation::spring::SpringProfile;
         assert_eq!(
             spring_profile_row(SpringProfile::Snappy),
-            "snappy: m 1, k 400, c 40 · ζ 1.00 (asettuu ilman ylitystä)"
+            "Napakka: m 1, k 400, c 40 · ζ 1.00 (asettuu ilman ylitystä)"
         );
+        // Profile ids stay in files; the interface shows Finnish names only.
+        for profile in SpringProfile::ALL {
+            assert!(!spring_profile_row(profile).starts_with(profile.name()));
+        }
         assert!(spring_profile_row(SpringProfile::Wobbly).contains("joustaa yli"));
     }
 
@@ -351,6 +362,7 @@ mod tests {
             Tool::VisemeCheck,
             Tool::PoseControls,
             Tool::PhysicsProfile,
+            Tool::SwapTriggers,
             Tool::RuleList,
             Tool::RigTools,
             Tool::SpringParameters,
@@ -358,7 +370,9 @@ mod tests {
         ];
         let count = |level: UiLevel| tools.iter().filter(|t| level.shows(**t)).count();
         assert_eq!(count(UiLevel::Script), 1);
-        assert_eq!(count(UiLevel::Visual), 4);
+        assert_eq!(count(UiLevel::Visual), 5);
+        assert!(UiLevel::Visual.shows(Tool::SwapTriggers));
+        assert!(!UiLevel::Script.shows(Tool::SwapTriggers));
         assert_eq!(count(UiLevel::Deep), tools.len());
         for tool in tools {
             if UiLevel::Script.shows(tool) {

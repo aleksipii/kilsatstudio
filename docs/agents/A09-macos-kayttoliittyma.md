@@ -79,6 +79,13 @@ raskas työ pois tapahtumasilmukasta.
       Tarkista/Kumoa eivät enää ilmoita "0 repliikkiä", ja äänen uudelleenvalmisteluohje näytetään
       vain kohtauksille, joissa on repliikkejä.
 
+- [x] Oikean ikkunan löydökset, erä 3 (haara `fix/realwindow-batch3`, pohja PR #215):
+      laukaisinselite pieneksi kulmaan näyttämön sisälle ja pois kasvojen päältä; näyttämölle
+      vähimmäiskorkeus ja IK-/viseemiraidoille oma vieritettävä kaistale; raidan nimi ei peitä
+      0 s:n avainta; luun valinta muuntaa tason sijainnin luun koordinaatteihin ja takaisin;
+      jousiprofiilit ja suun muodot suomeksi; vaihtosarjat tasolla 2; Tikku-ukkostudio kysyy
+      tallentamattomista muutoksista; aikaviivaimen napsautus osuu kokonaiseen ruutuun.
+
 ## Hyväksymisehdot
 
 - Sovellus käynnistyy macOS:llä ohjeen mukaan (kirjattu laite, macOS-versio, commit).
@@ -130,6 +137,16 @@ yhteenvedot); liitokset `main.rs`:ään. Ryhmän siirto ja poisto tehdään per�
 selvät virhehaarat käyttävät `set_error`ia. Hahmo- ja huulisynkka-alueiden rivejä ei muutettu.
 Tarkistukset ja tulokset on kirjattu PR:n kuvaukseen. Oikeaa ikkunaa ei avattu eikä mitään
 napsautettu; testit ajavat egui-kontekstia ilman ikkunaa.
+
+Oikean ikkunan erä 3 (haara `fix/realwindow-batch3`, pohja `edb5597` = PR #215 + main):
+`swap_triggers.rs` (selite: `legend_rect`, kasvojen väistö, elisointi, tasolla 2 näkyvä paneeli),
+`direct_manipulation.rs` (`face_bounds`), `main.rs` (näyttämön vähimmäiskorkeus, ohjainkaistale,
+raitakaistale, ruutuun napsautus), `timeline_view.rs` (`lane_label`), `ik_drag.rs`,
+`viseme_lane.rs` (suomenkieliset muotonimet), `xsheet_panel.rs`, `art_editor.rs`
+(`rebase_layer`, `keep_stage_placement`), `ui_levels.rs` (`Tool::SwapTriggers`, profiilinimet),
+`unsaved_guard.rs` (`Action::StickStudio`), `KAYTTOOHJE.md`. Kohdat 1, 2 ja 7 kokeiltiin oikeassa
+ikkunassa (1408 × 773) ennen ja jälkeen; muut vain yksikkö- ja otsakkeettomilla egui-testeillä.
+Tarkistukset ja tulokset ovat PR:n kuvauksessa.
 
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen

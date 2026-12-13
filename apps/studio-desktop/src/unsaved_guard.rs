@@ -11,6 +11,8 @@ pub(crate) enum Action {
     /// Open a path chosen in the file panel.
     OpenPath(String),
     SoundCheck,
+    /// Replace the project with the stick-figure studio example.
+    StickStudio,
     Close,
 }
 
@@ -102,6 +104,7 @@ impl Studio {
             }
             Action::OpenPath(path) => self.open_path(path),
             Action::SoundCheck => self.load_sound_check(),
+            Action::StickStudio => self.load_stick_studio(),
             Action::Close => self.unsaved.closing = true,
         }
     }
@@ -165,6 +168,34 @@ mod tests {
         assert!(studio.scene_alignment.contains("keep"));
         studio.undo_edit(false);
         assert!(studio.scene_alignment.contains("keep"));
+    }
+
+    #[test]
+    fn stick_studio_asks_before_replacing_unsaved_work() {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        let source = format!("# unsaved note\n{}", studio.source);
+        studio.apply_structure(Ok(source.clone()));
+        assert!(studio.has_unsaved_changes());
+        studio.request_discard(Action::StickStudio);
+        assert_eq!(studio.unsaved.pending, Some(Action::StickStudio));
+        assert_eq!(studio.source, source, "nothing replaced before the answer");
+        // "Hylkää muutokset ja jatka" runs the pending action.
+        studio.unsaved.pending = None;
+        studio.run_discard(Action::StickStudio);
+        assert_ne!(studio.source, source);
+        assert_eq!(studio.selected_actor.as_deref(), Some("NOUTAJA"));
+    }
+
+    #[test]
+    fn stick_studio_opens_directly_without_unsaved_work() {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        studio.request_discard(Action::StickStudio);
+        assert_eq!(studio.unsaved.pending, None);
+        assert_eq!(studio.selected_actor.as_deref(), Some("NOUTAJA"));
     }
 
     #[test]

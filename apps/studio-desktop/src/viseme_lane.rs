@@ -14,13 +14,47 @@ use crate::{timeline_view, Studio, ACCENT};
 use eframe::egui;
 use motion_audio::clock::{frame_to_sample, sample_to_frame, DIALOGUE_SAMPLE_RATE};
 use motion_lipsync::{
-    mouth_chart::{viseme_name, ALL_VISEMES},
+    mouth_chart::ALL_VISEMES,
     viseme_edit::{self, Edge, VisemeBar},
     AlignmentSource, Viseme,
 };
 use motion_voice::export::SceneManifest;
 use motion_voice::viseme_edits::{self as apply_edits, LineEditState};
 use std::sync::Arc;
+
+/// Finnish name of a mouth shape for menus, tooltips and messages. The ids
+/// written to files (`rest`, `teeth_lip`, ...) stay unchanged.
+pub(crate) fn viseme_label(viseme: Viseme) -> &'static str {
+    match viseme {
+        Viseme::Rest => "lepo",
+        Viseme::Closed => "kiinni (m, p, b)",
+        Viseme::TeethLip => "hampaat huulella (f, v)",
+        Viseme::TongueTeeth => "kieli hampaissa (th)",
+        Viseme::TongueUp => "kieli ylhäällä (l, n, t, d)",
+        Viseme::Sibilant => "sihisevä (s, z)",
+        Viseme::Sh => "suhuäänne (š)",
+        Viseme::R => "r",
+        Viseme::A => "a",
+        Viseme::E => "e",
+        Viseme::I => "i",
+        Viseme::O => "o",
+        Viseme::U => "u",
+    }
+}
+
+/// Short Finnish tag drawn inside a narrow lane bar.
+pub(crate) fn viseme_short(viseme: Viseme) -> &'static str {
+    match viseme {
+        Viseme::Rest => "lepo",
+        Viseme::Closed => "m",
+        Viseme::TeethLip => "f",
+        Viseme::TongueTeeth => "th",
+        Viseme::TongueUp => "l",
+        Viseme::Sibilant => "s",
+        Viseme::Sh => "š",
+        other => viseme_label(other),
+    }
+}
 
 /// Height of one line's lane.
 const LANE: f32 = 20.0;
@@ -336,7 +370,7 @@ pub(crate) fn lane_command(
                 row,
                 viseme_edit::set_viseme(&row.bars, s.bar, viseme, row.duration),
                 Some(s.bar),
-                format!("Suun muodoksi vaihdettiin {}.", viseme_name(viseme)),
+                format!("Suun muodoksi vaihdettiin {}.", viseme_label(viseme)),
             )
         }
         LaneKey::Split => {
@@ -393,7 +427,7 @@ fn insert_action(lane: &mut VisemeLane, row: &Row, at: u64, fps: u32) -> Option<
         row,
         Ok(bars),
         Some(index),
-        format!("Suun muoto {} lisätty.", viseme_name(viseme)),
+        format!("Suun muoto {} lisätty.", viseme_label(viseme)),
     )
 }
 
@@ -486,9 +520,10 @@ pub(crate) fn lane_ui(
     for (index, row) in rows.iter().enumerate() {
         let top = row_top(index);
         let stale = matches!(row.state, LineEditState::Stale(_));
-        painter.text(
+        timeline_view::lane_label(
+            &painter,
             egui::pos2(rect.left() + 8.0, top + LANE / 2.0),
-            egui::Align2::LEFT_CENTER,
+            track_left,
             format!("Suu {} · {}", row.actor, source_label(row)),
             egui::FontId::proportional(10.5),
             if stale {
@@ -534,7 +569,7 @@ pub(crate) fn lane_ui(
                 lanes.text(
                     shape.left_center() + egui::vec2(3.0, 0.0),
                     egui::Align2::LEFT_CENTER,
-                    viseme_name(bar.viseme),
+                    viseme_short(bar.viseme),
                     egui::FontId::monospace(9.5),
                     egui::Color32::WHITE,
                 );
@@ -700,7 +735,7 @@ pub(crate) fn lane_ui(
                 response.on_hover_text(format!(
                     "{} · {}\n{:.3}–{:.3} s ({} näytettä) · {}\nVedä siirtääksesi, reunasta muuttaaksesi kestoa (Shift: näytteen tarkkuus). Kaksoisnapsautus tyhjään lisää muodon.",
                     row.actor,
-                    viseme_name(bar.viseme),
+                    viseme_label(bar.viseme),
                     (row.start + bar.start) as f64 / RATE,
                     (row.start + bar.end) as f64 / RATE,
                     bar.len(),
@@ -746,10 +781,10 @@ fn inspector_ui(
             ));
             let mut viseme = bar.viseme;
             egui::ComboBox::from_id_salt("viseme_lane_shape")
-                .selected_text(viseme_name(viseme))
+                .selected_text(viseme_label(viseme))
                 .show_ui(ui, |ui| {
                     for v in ALL_VISEMES {
-                        ui.selectable_value(&mut viseme, v, viseme_name(v));
+                        ui.selectable_value(&mut viseme, v, viseme_label(v));
                     }
                 })
                 .response
@@ -760,7 +795,7 @@ fn inspector_ui(
                     row,
                     viseme_edit::set_viseme(&row.bars, selected.bar, viseme, row.duration),
                     Some(selected.bar),
-                    format!("Suun muodoksi vaihdettiin {}.", viseme_name(viseme)),
+                    format!("Suun muodoksi vaihdettiin {}.", viseme_label(viseme)),
                 );
             }
             if ui
@@ -950,6 +985,26 @@ impl Studio {
             format!("{message} Ajoitus on käsin tehty (ei pakotettu kohdistus). Kumoa palauttaa."),
             crate::status::Severity::Info,
         );
+    }
+}
+
+#[cfg(test)]
+mod label_tests {
+    use super::*;
+
+    #[test]
+    fn every_shape_has_a_finnish_label_distinct_from_its_file_id() {
+        use motion_lipsync::mouth_chart::viseme_name;
+        let mut seen = std::collections::BTreeSet::new();
+        for v in ALL_VISEMES {
+            assert!(seen.insert(viseme_label(v)), "duplicate label");
+            assert!(!viseme_short(v).is_empty());
+            // Multi-letter English ids never reach the menu.
+            if viseme_name(v).len() > 1 {
+                assert_ne!(viseme_label(v), viseme_name(v));
+                assert!(!viseme_label(v).contains('_'));
+            }
+        }
     }
 }
 
