@@ -2237,8 +2237,8 @@ impl Studio {
             return;
         };
         ui.label(format!(
-            "Kohtaus {} · {} repliikkiä · {:.3} s",
-            preview.scene,
+            "{} · {} repliikkiä · {:.3} s",
+            direct_manipulation::scene_heading(&preview.scene),
             preview.clips.len(),
             preview.audio.duration_seconds()
         ));
@@ -5074,6 +5074,7 @@ impl Studio {
         }
     }
     fn workspace_ui(&mut self, ctx: &egui::Context) {
+        close_menus_on_escape(ctx);
         if !self.busy && !self.diagnostics_busy && document_shortcuts_enabled(ctx) {
             let redo = ctx.input_mut(|input| {
                 input.consume_shortcut(&egui::KeyboardShortcut::new(
@@ -5182,7 +5183,11 @@ impl Studio {
                         ui.end_row();
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak("OFFLINE / CPU");
+                        // Never wraps: a one-line chip even when the row is short.
+                        ui.add(
+                            egui::Label::new(egui::RichText::new("OFFLINE / CPU").weak())
+                                .wrap_mode(egui::TextWrapMode::Extend),
+                        );
                     });
                 });
             });
@@ -5530,7 +5535,7 @@ impl Studio {
                 .map(|(i, scene)| (i, scene.id.clone(), scene.duration)).collect()).unwrap_or_default();
             ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
                 for (index, id, duration) in scenes {
-                    if ui.selectable_label(self.scene_index == index, format!("{id}     {duration:.2}s")).clicked()
+                    if ui.selectable_label(self.scene_index == index, format!("{}     {duration:.2}s", direct_manipulation::scene_label(&id))).clicked()
                         && self.scene_index != index
                     {
                         self.scene_index = index; self.reset_scene(); self.preview = None;
@@ -8656,6 +8661,20 @@ fn requires_composited_preview(art: &motion_art::Document, scene_id: &str, time:
                     || layer.blend != motion_art::BlendMode::Normal
                     || layer.bone.is_some())
         })
+}
+
+/// Escape closes an open dropdown or combo menu first. The key is consumed
+/// only when a popup is open, so other Escape handlers keep working otherwise.
+fn close_menus_on_escape(ctx: &egui::Context) -> bool {
+    if !ctx.memory(|memory| memory.any_popup_open()) {
+        return false;
+    }
+    let pressed =
+        ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    if pressed {
+        ctx.memory_mut(|memory| memory.close_popup());
+    }
+    pressed
 }
 
 /// Right-aligned toolbar group: "OFFLINE / CPU", plus spinner and cancel while busy.
@@ -13340,6 +13359,109 @@ mod layout_tests {
             egui::vec2(1300.0, (430.0 - controls - 8.0).max(MIN_STAGE_HEIGHT)),
         );
         assert!(1080.0 * scale >= MIN_STAGE_HEIGHT - 0.01);
+    }
+
+    fn offline_chip_rows(width: f32, height: f32, level: ui_levels::UiLevel) -> Vec<usize> {
+        fn collect(shape: &egui::Shape, rows: &mut Vec<usize>) {
+            match shape {
+                egui::Shape::Text(text) if text.galley.text() == "OFFLINE / CPU" => {
+                    rows.push(text.galley.rows.len());
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, rows)),
+                _ => {}
+            }
+        }
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.ui_level = level;
+        let mut output = None;
+        for _ in 0..3 {
+            output = Some(ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(width, height),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| studio.workspace_ui(ctx),
+            ));
+        }
+        let mut rows = Vec::new();
+        for clipped in &output.unwrap().shapes {
+            collect(&clipped.shape, &mut rows);
+        }
+        rows
+    }
+
+    #[test]
+    fn offline_status_chip_stays_on_one_line_at_720p() {
+        for level in [
+            ui_levels::UiLevel::Script,
+            ui_levels::UiLevel::Visual,
+            ui_levels::UiLevel::Deep,
+        ] {
+            for (width, height) in [(1280.0, 720.0), (1100.0, 700.0), (900.0, 700.0)] {
+                let rows = offline_chip_rows(width, height, level);
+                assert_eq!(rows, vec![1], "{width}x{height} {level:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn escape_closes_an_open_menu_and_is_left_alone_otherwise() {
+        let ctx = egui::Context::default();
+        let escape = || egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+            ..Default::default()
+        };
+        // No menu open: Escape is not consumed.
+        let mut consumed = true;
+        let _ = ctx.run(escape(), |ctx| {
+            consumed = close_menus_on_escape(ctx);
+            assert!(ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+        });
+        assert!(!consumed);
+        // Menu open: Escape closes it and no later handler sees the key.
+        ctx.memory_mut(|m| m.open_popup(egui::Id::new("some-combo")));
+        let _ = ctx.run(escape(), |ctx| {
+            assert!(close_menus_on_escape(ctx));
+            assert!(!ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+        });
+        assert!(!ctx.memory(|m| m.any_popup_open()));
+    }
+
+    #[test]
+    fn studio_frame_closes_open_menus_on_escape() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.validate();
+        let size = egui::vec2(1440.0, 960.0);
+        let input = |events| egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            events,
+            ..Default::default()
+        };
+        let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
+        ctx.memory_mut(|m| m.open_popup(egui::Id::new("some-combo")));
+        let key = egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        };
+        let _ = ctx.run(input(vec![key]), |ctx| studio.workspace_ui(ctx));
+        assert!(!ctx.memory(|m| m.any_popup_open()));
     }
 
     #[test]

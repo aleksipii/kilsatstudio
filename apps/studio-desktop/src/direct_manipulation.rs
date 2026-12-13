@@ -461,6 +461,30 @@ pub fn apply_head_recording(
         .map_err(|e| e.to_string())
 }
 
+/// Number `N` of a generated scene id `scene_N` (no sign, no leading zeros).
+fn generated_scene_number(id: &str) -> Option<u32> {
+    let digits = id.strip_prefix("scene_")?;
+    let number: u32 = digits.parse().ok()?;
+    (number.to_string() == digits).then_some(number)
+}
+
+/// Readable Finnish name for a scene in lists: "Kohtaus 2" for a generated
+/// `scene_2`, the author's own id otherwise. The stable id is unchanged.
+pub fn scene_label(id: &str) -> String {
+    match generated_scene_number(id) {
+        Some(number) => format!("Kohtaus {number}"),
+        None => id.to_owned(),
+    }
+}
+
+/// Like [`scene_label`] but always reads as a phrase: "Kohtaus intro".
+pub fn scene_heading(id: &str) -> String {
+    match generated_scene_number(id) {
+        Some(_) => scene_label(id),
+        None => format!("Kohtaus {id}"),
+    }
+}
+
 pub fn blank_scene(source: &str) -> Result<(String, usize), String> {
     let script = motion_script::parse(source).map_err(|e| e.to_string())?;
     let index = script.scenes.len();
@@ -523,6 +547,29 @@ mod tests {
             egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(960.0, 640.0)),
         )
     }
+    #[test]
+    fn generated_scene_ids_get_a_finnish_label_and_custom_ids_stay() {
+        assert_eq!(scene_label("scene_2"), "Kohtaus 2");
+        assert_eq!(scene_label("scene_12"), "Kohtaus 12");
+        assert_eq!(scene_heading("scene_2"), "Kohtaus 2");
+        for custom in [
+            "intro", "scene_", "scene_x", "scene_02", "scene_-1", "Scene_2",
+        ] {
+            assert_eq!(scene_label(custom), custom);
+            assert_eq!(scene_heading(custom), format!("Kohtaus {custom}"));
+        }
+    }
+
+    #[test]
+    fn a_new_blank_scene_is_labelled_by_its_number() {
+        let (source, index) = blank_scene(&new_episode("Testi").unwrap()).unwrap();
+        let script = motion_script::parse(&source).unwrap();
+        let id = &script.scenes[index].id;
+        let number = id.strip_prefix("scene_").unwrap();
+        assert_eq!(scene_label(id), format!("Kohtaus {number}"));
+        assert!(scene_label(id).starts_with("Kohtaus "));
+    }
+
     #[test]
     fn camera_letterboxing_and_topmost_pick() {
         let (_, mut scene, rect) = fixture();
