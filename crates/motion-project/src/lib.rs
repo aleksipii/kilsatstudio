@@ -7,7 +7,7 @@ pub use model_policy::{ModelBackedStep, ModelPolicy, PolicyViolation};
 pub use production::{ProductionDocument, ShotRecord, ShotStatus, TrackedShot};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs::{self, OpenOptions},
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -21,6 +21,11 @@ pub const FORMAT_VERSION: u32 = 2;
 /// (`motion_art::Layer::bone`). Older builds reject it by version instead of
 /// misreading it; this build loads it into the [`FORMAT_VERSION`] model.
 pub const BONE_LAYERS_FORMAT_VERSION: u32 = 3;
+/// Saved format of a project that keeps character builder recipes. Shares the
+/// number 3 with bone layers: version 3 means "has fields version 2 lacks".
+pub const RECIPES_FORMAT_VERSION: u32 = 3;
+/// Most builder recipes one project may keep.
+pub const MAX_CHARACTER_RECIPES: usize = 256;
 pub const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_SOURCE_BYTES: usize = 1024 * 1024;
 pub const MAX_ASSETS: usize = 4096;
@@ -109,6 +114,12 @@ pub struct ProjectDocument {
         skip_serializing_if = "motion_lipsync::viseme_edit::VisemeEdits::is_empty"
     )]
     pub viseme_edits: motion_lipsync::viseme_edit::VisemeEdits,
+    /// Character builder recipes by stable character id, so a built character
+    /// can be reopened in the builder after reload. Never written while empty,
+    /// so older projects stay byte-compatible; a project that has any is saved
+    /// as [`RECIPES_FORMAT_VERSION`].
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub character_recipes: BTreeMap<String, motion_library::character_builder::Recipe>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -138,6 +149,7 @@ impl ProjectDocument {
             event_log: None,
             production: ProductionDocument::default(),
             viseme_edits: Default::default(),
+            character_recipes: BTreeMap::new(),
         };
         document.validate()?;
         Ok(document)
@@ -145,7 +157,9 @@ impl ProjectDocument {
     /// The format version this document is saved as: [`BONE_LAYERS_FORMAT_VERSION`]
     /// when any artwork layer follows a bone, otherwise [`FORMAT_VERSION`].
     pub fn saved_format_version(&self) -> u32 {
-        if self.art.layers.iter().any(|layer| layer.bone.is_some()) {
+        if !self.character_recipes.is_empty() {
+            RECIPES_FORMAT_VERSION
+        } else if self.art.layers.iter().any(|layer| layer.bone.is_some()) {
             BONE_LAYERS_FORMAT_VERSION
         } else {
             FORMAT_VERSION
@@ -167,6 +181,18 @@ impl ProjectDocument {
             .validate()
             .map_err(|e| Error::Validation(format!("viseme edits: {e}")))?;
         let script = motion_script::parse(&self.source)?;
+        if self.character_recipes.len() > MAX_CHARACTER_RECIPES {
+            return invalid("more than 256 character builder recipes");
+        }
+        for (id, recipe) in &self.character_recipes {
+            if !script.characters.contains_key(id) {
+                return Err(Error::Validation(format!(
+                    "character recipe `{id}` belongs to a character that does not exist"
+                )));
+            }
+            motion_library::character_builder::build_character(id, recipe)
+                .map_err(|e| Error::Validation(format!("character recipe `{id}`: {e}")))?;
+        }
         if let Some(log) = &self.event_log {
             log.validate_for(&script)
                 .map_err(|e| Error::Validation(format!("event log: {e}")))?;
@@ -391,6 +417,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
             event_log: None,
             production: Default::default(),
             viseme_edits: Default::default(),
+            character_recipes: BTreeMap::new(),
         }
     } else if version == u64::from(FORMAT_VERSION)
         || version == u64::from(BONE_LAYERS_FORMAT_VERSION)
@@ -399,7 +426,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         if version == u64::from(FORMAT_VERSION) && document.saved_format_version() != FORMAT_VERSION
         {
             return invalid(
-                "bone-attached artwork needs project format version 3; this version 2 file is inconsistent",
+                "bone-attached artwork or character recipes need project format version 3; this version 2 file is inconsistent",
             );
         }
         document.format_version = FORMAT_VERSION;
