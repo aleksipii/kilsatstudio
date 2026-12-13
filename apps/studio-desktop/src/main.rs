@@ -1792,6 +1792,7 @@ impl Studio {
                 self.art_editor.reset();
                 self.project_document = None;
                 self.production = Default::default();
+                self.character_builder.set_recipes(Default::default());
                 self.drag_recorder.clear();
                 self.shot_board.reset();
                 self.asset_dirty = false;
@@ -1969,6 +1970,8 @@ impl Studio {
                     let timing = doc.timing.clone();
                     self.caption_mode = doc.caption_mode;
                     self.production = doc.production.clone();
+                    self.character_builder
+                        .set_recipes(doc.character_recipes.clone());
                     self.shot_board.reset();
                     self.set_model_policy(doc.model_policy);
                     self.load_event_log(&mut doc);
@@ -2020,6 +2023,7 @@ impl Studio {
                 self.art_editor.reset();
                 self.project_document = None;
                 self.production = Default::default();
+                self.character_builder.set_recipes(Default::default());
                 self.shot_board.reset();
                 self.asset_dirty = false;
                 // A plain screenplay has no recorded input. The model policy is kept,
@@ -2095,6 +2099,10 @@ impl Studio {
                 };
                 doc.caption_mode = self.caption_mode;
                 doc.production = self.production.clone();
+                doc.character_recipes = match &self.script {
+                    Some(script) => self.character_builder.recipes_for(script),
+                    None => Default::default(),
+                };
                 doc.model_policy = self.model_policy;
                 doc.event_log = match self.drag_recorder.project_log() {
                     Some(log) => {
@@ -2585,6 +2593,7 @@ impl Studio {
                 self.source = source;
                 self.project_document = None;
                 self.production = Default::default();
+                self.character_builder.set_recipes(Default::default());
                 self.drag_recorder.clear();
                 self.shot_board.reset();
                 self.script_path.clear();
@@ -2622,6 +2631,8 @@ impl Studio {
         self.source = document.source.clone();
         self.caption_mode = document.caption_mode;
         self.production = document.production.clone();
+        self.character_builder
+            .set_recipes(document.character_recipes.clone());
         self.shot_board.reset();
         self.set_model_policy(document.model_policy);
         self.load_event_log(&mut document);
@@ -2680,6 +2691,8 @@ impl Studio {
         self.source = document.source.clone();
         self.caption_mode = document.caption_mode;
         self.production = document.production.clone();
+        self.character_builder
+            .set_recipes(document.character_recipes.clone());
         self.shot_board.reset();
         self.set_model_policy(document.model_policy);
         self.load_event_log(&mut document);
@@ -2876,6 +2889,8 @@ impl Studio {
                     .is_some_and(|c| c.rig.is_some());
                 let message = if dressed {
                     self.character_builder.remember(id, *recipe);
+                    // The look swap is not a selection change: keep the character.
+                    self.selected_actor = Some(id.to_string());
                     format!("{id} sai rakennetun ulkoasun. Kumoa palauttaa entisen.")
                 } else {
                     format!("Ulkoasun vaihto epäonnistui: {}", self.status)
@@ -10431,6 +10446,33 @@ mod scene_preview_tests {
             }
         }
         assert!(height() <= before + 1.0, "{before} -> {}", height());
+    }
+
+    #[test]
+    fn changing_the_look_keeps_the_selected_character_and_its_recipe() {
+        let mut studio = Studio::default();
+        studio.source = include_str!("../../../examples/hello-emma.yaml").into();
+        studio.validate();
+        studio.selected_actor = Some("EMMA".into());
+        let recipe = motion_library::character_builder::Recipe::default();
+        studio.dress_built_character("EMMA", &recipe);
+        assert_eq!(studio.selected_actor.as_deref(), Some("EMMA"));
+        let script = studio.script.as_ref().unwrap();
+        assert!(script.characters["EMMA"].rig.is_some());
+        // The recipe travels with the saved project and reopens in the builder.
+        let kept = studio.character_builder.recipes_for(script);
+        assert_eq!(kept.get("EMMA"), Some(&recipe));
+        let mut document = motion_project::ProjectDocument::new(studio.source.clone()).unwrap();
+        document.character_recipes = kept;
+        let loaded = motion_project::decode(&motion_project::encode(&document).unwrap()).unwrap();
+        let mut reopened = Studio::default();
+        reopened
+            .character_builder
+            .set_recipes(loaded.character_recipes);
+        assert!(reopened
+            .character_builder
+            .recipes_for(script)
+            .contains_key("EMMA"));
     }
 
     #[test]

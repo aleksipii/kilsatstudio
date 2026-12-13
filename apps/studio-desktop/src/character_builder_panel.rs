@@ -263,6 +263,23 @@ impl Default for Panel {
     }
 }
 
+/// Aspect of the preview frame (width / height).
+const PREVIEW_ASPECT: f32 = 300.0 / 390.0;
+
+/// Default window height: 660 px, but always inside a small screen.
+fn default_window_height(screen_height: f32) -> f32 {
+    (screen_height - 90.0).clamp(360.0, 660.0)
+}
+
+/// Pinned preview size for `available_height` of window content. Side by side
+/// it may use the full height; stacked it takes at most two fifths of it so
+/// the choices keep room.
+fn preview_size(available_height: f32, wide: bool) -> egui::Vec2 {
+    let share = if wide { 1.0 } else { 0.4 };
+    let height = (available_height * share).clamp(120.0, 390.0);
+    egui::vec2(height * PREVIEW_ASPECT, height)
+}
+
 fn pick<T: Copy + PartialEq>(
     ui: &mut egui::Ui,
     title: &str,
@@ -396,6 +413,118 @@ impl Panel {
         ui.checkbox(&mut self.look.blink, "Silmät kiinni (räpäytys)");
     }
 
+    /// The scrolling column of choices, at most `height` tall.
+    fn controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        editable: bool,
+        selected: Option<(&str, bool)>,
+        height: f32,
+    ) -> Option<Action> {
+        let mut add = None;
+        egui::ScrollArea::vertical()
+            .id_salt("character_builder_scroll")
+            .max_height(height.max(120.0))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+        // Separators otherwise take the whole screen width.
+        ui.set_max_width(300.0);
+            self.choices(ui);
+            ui.separator();
+            ui.label("Hahmon tunnus (A–Z, 0–9, _ tai -)");
+            let field = ui
+                .add(crate::a11y::line(&mut self.id).char_limit(48))
+                .named("Hahmon tunnus");
+            if field.changed() {
+                self.feedback = None;
+            }
+            let enter = field.lost_focus()
+                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            let clicked = ui
+                .add_enabled(editable, egui::Button::new("Lisää projektiin"))
+                .on_hover_text(
+                    "Lisää uuden hahmon näkyviin valittuun kohtaukseen omalle paikalleen näyttämöllä. Kumoa poistaa sen.",
+                )
+                .on_disabled_hover_text(
+                    "Avaa tai tarkista projekti ensin; lisääminen ei toimi toiston tai valmistelun aikana.",
+                )
+                .clicked();
+            if editable && (clicked || enter) {
+                add = Some(Action::Add(self.id.trim().to_string(), self.look.recipe));
+            }
+            if let Some((selected, basic)) = selected {
+                ui.separator();
+                if let Some(recipe) = self.remembered.get(selected) {
+                    if ui
+                        .button(format!("Lataa hahmon {selected} valinnat"))
+                        .on_hover_text("Palauttaa valinnat, joilla hahmo rakennettiin; ne tallentuvat projektin mukana.")
+                        .clicked()
+                    {
+                        self.look.recipe = *recipe;
+                    }
+                }
+                let (title, hint) = if basic {
+                    (
+                        format!("Muuta {selected} rakennetuksi hahmoksi"),
+                        "Perushahmo saa tämän ulkoasun ja siirtyy samaan nivelmuokkaimeen, eleisiin ja asentoihin kuin rakennetut hahmot. Repliikit, liikkeet ja ääni säilyvät. Kumoa palauttaa perushahmon.",
+                    )
+                } else {
+                    (
+                        format!("Vaihda hahmon {selected} ulkoasu"),
+                        "Korvaa valitun hahmon rakenteen tällä ulkoasulla. Repliikit, liikkeet, ääni ja vakionivelten avainruudut säilyvät. Kumoa palauttaa entisen.",
+                    )
+                };
+                let clicked = ui
+                    .add_enabled(editable, egui::Button::new(title))
+                    .on_hover_text(hint)
+                    .clicked();
+                if editable && clicked {
+                    add = Some(Action::Dress(selected.to_string(), self.look.recipe));
+                }
+            }
+            if let Some((ok, message)) = &self.feedback {
+                let color = if *ok {
+                    egui::Color32::from_rgb(111, 219, 178)
+                } else {
+                    egui::Color32::LIGHT_RED
+                };
+                ui.colored_label(color, message);
+            }
+            });
+        add
+    }
+
+    /// The preview in a fixed frame, so the layout stays still while it renders.
+    fn preview(&mut self, ui: &mut egui::Ui, size: egui::Vec2) {
+        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+        ui.painter()
+            .rect_filled(rect, 6.0, egui::Color32::from_rgb(24, 30, 40));
+        if let Some(texture) = &self.texture {
+            egui::Image::new((texture.id(), size)).paint_at(ui, rect);
+        }
+        if self.job.is_some() {
+            ui.weak("Piirretään…");
+        }
+        if !self.error.is_empty() {
+            ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
+        }
+    }
+
+    /// Recipes of the characters in `script` that still wear a built rig; these
+    /// are what the project keeps.
+    pub fn recipes_for(&self, script: &motion_script::Script) -> BTreeMap<String, Recipe> {
+        self.remembered
+            .iter()
+            .filter(|(id, _)| script.characters.get(*id).is_some_and(|c| c.rig.is_some()))
+            .map(|(id, recipe)| (id.clone(), *recipe))
+            .collect()
+    }
+
+    /// Replace the remembered recipes, e.g. with those of a loaded project.
+    pub fn set_recipes(&mut self, recipes: BTreeMap<String, Recipe>) {
+        self.remembered = recipes;
+    }
+
     /// Remember the look given to `id` (after a successful add or dress).
     pub fn remember(&mut self, id: &str, recipe: Recipe) {
         self.remembered.insert(id.to_string(), recipe);
@@ -415,108 +544,35 @@ impl Panel {
         self.refresh(ctx);
         let mut open = true;
         let mut add = None;
+        let height = default_window_height(ctx.screen_rect().height());
         crate::a11y::window(
             ctx,
             "Hahmonrakentaja",
             &mut open,
             true,
-            |window| {
+            move |window| {
                 window
                     .default_width(660.0)
-                    .default_height(660.0)
+                    .default_height(height)
                     .min_width(360.0)
             },
             |ui| {
-                // Choices and preview side by side when there is room, else stacked.
+                // The preview stays pinned; only the choices scroll. Choices and
+                // preview sit side by side when there is room, else stacked.
                 let wide = ui.available_width() >= 600.0;
-                let layout = if wide {
-                    egui::Layout::left_to_right(egui::Align::Min)
+                let size = preview_size(ui.available_height(), wide);
+                if wide {
+                    ui.horizontal_top(|ui| {
+                        let height = ui.available_height();
+                        add = self.controls(ui, editable, selected, height);
+                        ui.vertical(|ui| self.preview(ui, size));
+                    });
                 } else {
-                    egui::Layout::top_down(egui::Align::Min)
-                };
-                ui.with_layout(layout, |ui| {
-                    ui.vertical(|ui| {
-                        // Separators otherwise take the whole screen width.
-                        ui.set_max_width(300.0);
-                        self.choices(ui);
-                        ui.separator();
-                        ui.label("Hahmon tunnus (A–Z, 0–9, _ tai -)");
-                        let field = ui
-                            .add(crate::a11y::line(&mut self.id).char_limit(48))
-                            .named("Hahmon tunnus");
-                        if field.changed() {
-                            self.feedback = None;
-                        }
-                        let enter = field.lost_focus()
-                            && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                        let clicked = ui
-                            .add_enabled(editable, egui::Button::new("Lisää projektiin"))
-                            .on_hover_text(
-                                "Lisää uuden hahmon näkyviin valittuun kohtaukseen omalle paikalleen näyttämöllä. Kumoa poistaa sen.",
-                            )
-                            .on_disabled_hover_text(
-                                "Avaa tai tarkista projekti ensin; lisääminen ei toimi toiston tai valmistelun aikana.",
-                            )
-                            .clicked();
-                        if editable && (clicked || enter) {
-                            add = Some(Action::Add(self.id.trim().to_string(), self.look.recipe));
-                        }
-                        if let Some((selected, basic)) = selected {
-                            ui.separator();
-                            if let Some(recipe) = self.remembered.get(selected) {
-                                if ui
-                                    .button(format!("Lataa hahmon {selected} valinnat"))
-                                    .on_hover_text("Palauttaa valinnat, joilla hahmo tällä kerralla rakennettiin.")
-                                    .clicked()
-                                {
-                                    self.look.recipe = *recipe;
-                                }
-                            }
-                            let (title, hint) = if basic {
-                                (
-                                    format!("Muuta {selected} rakennetuksi hahmoksi"),
-                                    "Perushahmo saa tämän ulkoasun ja siirtyy samaan nivelmuokkaimeen, eleisiin ja asentoihin kuin rakennetut hahmot. Repliikit, liikkeet ja ääni säilyvät. Kumoa palauttaa perushahmon.",
-                                )
-                            } else {
-                                (
-                                    format!("Vaihda hahmon {selected} ulkoasu"),
-                                    "Korvaa valitun hahmon rakenteen tällä ulkoasulla. Repliikit, liikkeet, ääni ja vakionivelten avainruudut säilyvät. Kumoa palauttaa entisen.",
-                                )
-                            };
-                            let clicked = ui
-                                .add_enabled(editable, egui::Button::new(title))
-                                .on_hover_text(hint)
-                                .clicked();
-                            if editable && clicked {
-                                add = Some(Action::Dress(selected.to_string(), self.look.recipe));
-                            }
-                        }
-                        if let Some((ok, message)) = &self.feedback {
-                            let color = if *ok {
-                                egui::Color32::from_rgb(111, 219, 178)
-                            } else {
-                                egui::Color32::LIGHT_RED
-                            };
-                            ui.colored_label(color, message);
-                        }
-                    });
-                    ui.vertical(|ui| {
-                        // A fixed frame keeps the layout still while the picture renders.
-                        let size = egui::vec2(300.0, 390.0);
-                        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                        ui.painter()
-                            .rect_filled(rect, 6.0, egui::Color32::from_rgb(24, 30, 40));
-                        if let Some(texture) = &self.texture {
-                            egui::Image::new((texture.id(), size)).paint_at(ui, rect);
-                        }
-                        if self.job.is_some() {
-                            ui.weak("Piirretään…");
-                        }
-                        if !self.error.is_empty() {
-                            ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
-                        }
-                    });
-                });
+                    self.preview(ui, size);
+                    ui.separator();
+                    let height = ui.available_height();
+                    add = self.controls(ui, editable, selected, height);
+                }
             },
         );
         self.open = open;
@@ -690,5 +746,45 @@ mod tests {
         assert!(add_to_source(&added, "MINTTU", &Recipe::default(), 0).is_err());
         assert!(add_to_source(&added, "EMMA", &Recipe::default(), 0).is_err());
         assert!(add_to_source(&added, "kaksi sanaa", &Recipe::default(), 0).is_err());
+    }
+
+    #[test]
+    fn the_preview_stays_inside_the_window_at_small_screens() {
+        // Window frame and title bar around the content.
+        const CHROME: f32 = 70.0;
+        for (screen_width, screen_height) in [(1408.0, 773.0), (1280.0, 720.0)] {
+            let height = default_window_height(screen_height);
+            assert!(
+                height + 40.0 <= screen_height,
+                "{height} on {screen_height}"
+            );
+            let content = height - CHROME;
+            for wide in [true, false] {
+                let size = preview_size(content, wide);
+                assert!(size.y <= content, "{size:?} in {content}");
+                if !wide {
+                    // Stacked: the choices keep most of the height.
+                    assert!(content - size.y >= content * 0.5);
+                }
+            }
+            assert!(660.0 <= screen_width);
+        }
+        assert_eq!(default_window_height(2000.0), 660.0);
+    }
+
+    #[test]
+    fn recipes_follow_built_characters_in_the_script() {
+        let mut script = motion_script::parse(SOURCE).unwrap();
+        let mut panel = Panel::default();
+        panel.remember("EMMA", Recipe::default());
+        // A basic character has no built rig, so nothing is kept for it.
+        assert!(panel.recipes_for(&script).is_empty());
+        let rig = build_character("EMMA", &Recipe::default()).unwrap();
+        script.characters.get_mut("EMMA").unwrap().rig = Some(rig);
+        let kept = panel.recipes_for(&script);
+        assert_eq!(kept.len(), 1);
+        let mut reopened = Panel::default();
+        reopened.set_recipes(kept);
+        assert_eq!(reopened.remembered.get("EMMA"), Some(&Recipe::default()));
     }
 }

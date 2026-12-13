@@ -60,6 +60,8 @@ impl Snapshot {
                 // Shot statuses are production tracking, kept outside undo history.
                 production: Default::default(),
                 viseme_edits: p.viseme_edits.clone(),
+                // Builder recipes are kept by the builder panel, outside undo history.
+                character_recipes: Default::default(),
             })
     }
     fn validate(&self) -> Result<(), String> {

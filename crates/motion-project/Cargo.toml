@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 motion-art = { path = "../motion-art" }
+motion-library = { path = "../motion-library" }
 motion-lipsync = { path = "../motion-lipsync" }
 motion-script = { path = "../motion-script" }
 serde.workspace = true
