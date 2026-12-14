@@ -158,8 +158,8 @@ impl Studio {
         }
     }
 
-    /// Save under a new path. A project never bound to a folder adopts the
-    /// chosen folder as its project folder; otherwise the usual rule that a
+    /// Save under a new path. A project never bound to a folder (and without
+    /// resource references) adopts the chosen folder as its project folder; otherwise the usual rule that a
     /// `.kilsat` stays in its project folder applies. On failure the previous
     /// path and folder are restored.
     pub(crate) fn save_as(&mut self, path: String) -> bool {
@@ -168,8 +168,15 @@ impl Studio {
         let is_project = Path::new(&self.script_path)
             .extension()
             .is_some_and(|extension| extension == "kilsat");
-        let unbound = self.project_document.is_none()
-            && self.project_root == "."
+        // Unbound: no folder chosen yet and nothing that refers to files by a
+        // path relative to the folder. A built-in example (Tikku-ukkostudio) or
+        // a new episode carries a project document without resource references,
+        // so adopting the chosen folder cannot break anything.
+        let unbound = self.project_root == "."
+            && self
+                .project_document
+                .as_ref()
+                .is_none_or(|document| document.assets.is_empty())
             && self.jobs.iter().all(|job| job.imported_audio.is_none());
         if is_project && unbound {
             if let Some(folder) = Path::new(&self.script_path)
@@ -260,6 +267,68 @@ mod tests {
         assert_eq!(studio.script_path, target.to_string_lossy());
         assert!(
             studio.status.contains("tiedostoa tai kansiota ei löydy"),
+            "{}",
+            studio.status
+        );
+    }
+
+    #[test]
+    fn loaded_example_without_assets_adopts_the_chosen_folder_on_save_as() {
+        let folder = Folder::new("save-as-example");
+        let mut studio = Studio::default();
+        studio.load_stick_studio();
+        assert!(studio.project_document.is_some(), "{}", studio.status);
+        assert_eq!(studio.project_root, ".");
+        let target = folder.0.join("tikku.kilsat");
+        assert!(
+            studio.save_as(target.to_string_lossy().into_owned()),
+            "{}",
+            studio.status
+        );
+        assert!(target.is_file());
+        assert_eq!(
+            std::fs::canonicalize(&studio.project_root).unwrap(),
+            std::fs::canonicalize(&folder.0).unwrap()
+        );
+        // The saved project opens again from its own folder.
+        let mut reopened = Studio::default();
+        reopened.open_path(target.to_string_lossy().into_owned());
+        assert_eq!(reopened.source, studio.source, "{}", reopened.status);
+    }
+
+    #[test]
+    fn project_with_resource_references_stays_bound_and_outside_paths_are_rejected() {
+        let folder = Folder::new("save-as-assets");
+        let other = Folder::new("save-as-assets-other");
+        let mut studio = Studio::default();
+        studio.load_stick_studio();
+        studio
+            .project_document
+            .as_mut()
+            .unwrap()
+            .assets
+            .push(motion_project::AssetReference {
+                id: "ääni".into(),
+                path: "audio/a.wav".into(),
+                kind: motion_project::AssetKind::Audio,
+            });
+        let target = folder.0.join("a.kilsat");
+        assert!(!studio.save_as(target.to_string_lossy().into_owned()));
+        assert!(!target.exists());
+        assert_eq!(studio.project_root, ".");
+        assert!(
+            studio.status.contains("Projektikansio"),
+            "{}",
+            studio.status
+        );
+        // A bound folder still refuses a path outside it.
+        studio.project_root = folder.0.to_string_lossy().into_owned();
+        let outside = other.0.join("b.kilsat");
+        assert!(!studio.save_as(outside.to_string_lossy().into_owned()));
+        assert!(!outside.exists());
+        assert_eq!(studio.project_root, folder.0.to_string_lossy());
+        assert!(
+            studio.status.contains("projektikansioon"),
             "{}",
             studio.status
         );

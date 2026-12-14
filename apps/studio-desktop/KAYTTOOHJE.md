@@ -38,6 +38,10 @@ olevan projektikansion koko polku sekä sen sisälle tulevan .kilsat-tiedoston
 koko polku. Paina Tallenna projekti tai yläpalkin Tallenna (Cmd+S). Kun projekti
 tallennetaan ensimmäistä kertaa Tallenna nimellä -ikkunasta, valittu kansio
 otetaan projektikansioksi.
+Tämä koskee projektia, jolla ei vielä ole kansiota eikä resurssiviitteitä (esimerkiksi
+Tikku-ukkostudio tai uusi jakso). Jos projektilla on jo resurssiviitteitä tai
+projektikansio, tallennus muualle estetään, jotta suhteelliset polut eivät katkea:
+aseta silloin Projektikansio tallennuskansioksi tai kopioi resurssit ensin.
 
 Tallenna korvaa polussa olevan tiedoston. Käytä uutta tiedostonimeä, jos haluat
 säilyttää vanhan version. .kilsat säilyttää myös projektin kuvituksen ja
