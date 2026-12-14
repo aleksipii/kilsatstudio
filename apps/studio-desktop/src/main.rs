@@ -110,6 +110,7 @@ fn main() -> eframe::Result {
             studio_theme(&cc.egui_ctx);
             let mut studio = Studio::default();
             studio.file_picker = file_dialog::native();
+            studio.svg_picker = svg_import_panel::native();
             studio.use_bundled_speech();
             if let Some(path) = std::env::args().nth(1) {
                 studio.script_path = path;
@@ -326,6 +327,7 @@ struct Studio {
     recovery: recovery::Recovery,
     /// Native file panel; `None` in tests and where the platform has none.
     file_picker: Option<file_dialog::Picker>,
+    svg_picker: Option<svg_import_panel::Picker>,
     ffmpeg_path: String,
     export_progress: Option<motion_export::Progress>,
     selected_actor: Option<String>,
@@ -596,6 +598,7 @@ impl Default for Studio {
             unsaved: Default::default(),
             recovery: Default::default(),
             file_picker: None,
+            svg_picker: None,
             ffmpeg_path: String::new(),
             export_progress: None,
         }
@@ -2977,7 +2980,7 @@ impl Studio {
                     .clicked() { self.character_builder.open = true; }
                 if ui.button("Tuo SVG nukeksi…")
                     .on_hover_text("Tuo kerroksellinen SVG-kuvitus muokattavaksi nukeksi. Ryhmien nimet kertovat osat.")
-                    .clicked() { self.svg_import.choose(svg_import_panel::native()); }
+                    .clicked() { self.svg_import.choose(self.svg_picker); }
             });
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
@@ -12737,7 +12740,11 @@ mod hand_prop_workflow_tests {
         let before = studio.snapshot();
         let art = studio.project_document.as_ref().unwrap().art.clone();
         studio.hand_props.hand = hand_props::Hand::Left;
-        studio.hand_props.item_index = 0;
+        studio.hand_props.item_index = hand_props::sorted_items()
+            .unwrap()
+            .iter()
+            .position(|i| i.id == "puhelin")
+            .expect("puhelin on luettelossa");
         studio.apply_hand_prop(false);
         assert_ne!(studio.source, before.source, "{}", studio.status);
         assert_eq!(studio.selected_actor.as_deref(), Some("VEIKKO"));
