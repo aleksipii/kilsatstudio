@@ -15,6 +15,7 @@ mod character_builder_panel;
 mod clip_editor;
 mod clip_library;
 mod composition_editor;
+mod confirmations;
 mod cue_rule_editor;
 mod curve_editor;
 mod custom_rig_editor;
@@ -29,6 +30,7 @@ mod file_dialog;
 mod gpu_check_panel;
 mod gpu_check_worker;
 mod hand_props;
+mod help_markdown;
 mod ik_drag;
 mod input_latency;
 mod keyframe_editor;
@@ -55,6 +57,7 @@ mod script_editor;
 mod sequence_panel;
 mod sequence_worker;
 mod set_dressing;
+mod shortcuts;
 mod shot_board;
 mod status;
 mod stick_studio;
@@ -735,7 +738,7 @@ impl Studio {
                     }
                 }
                 if let Some((scene, id, source)) = self.lifecycle_delete.clone() {
-                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Poistetaanko {} {id}?", if scene {"kohtaus tapahtumineen"} else {"hahmo"}));
+                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Poistetaanko {}?", if scene { format!("{} tapahtumineen", direct_manipulation::scene_heading(&id).to_lowercase()) } else { format!("hahmo {id}") }));
                     ui.weak("Käytössä olevaa hahmoa ei voi poistaa. Kumoa palauttaa tehdyt muutokset.");
                     if ui.button("Vahvista poisto").clicked() {
                         self.lifecycle_delete = None;
@@ -1291,7 +1294,7 @@ impl Studio {
         let count = self.timeline_selection.len();
         if count > 1 {
             self.set_status(
-                format!("{count} tapahtumaa valittu. Vedä tai Alt+vasen/oikea nuoli siirtää kaikkia, Delete poistaa ne. Cmd-napsautus lisää tai poistaa, Shift-napsautus valitsee välin."),
+                format!("{count} tapahtumaa valittu. Vedä tai Alt+vasen- tai oikeanuoli nuoli siirtää kaikkia, Delete poistaa ne. Cmd-napsautus lisää tai poistaa, Shift-napsautus valitsee välin."),
                 status::Severity::Info,
             );
         }
@@ -1702,6 +1705,15 @@ impl Studio {
         let Some(draft) = self.event_draft.as_ref() else {
             return;
         };
+        if let Some(problem) = self
+            .script
+            .as_ref()
+            .and_then(|script| script.scenes.get(draft.scene_index))
+            .and_then(|scene| draft.duration_problem(scene.duration))
+        {
+            self.event_edit_error = Some(problem);
+            return;
+        }
         let scene = draft.scene_index;
         let event = draft.event_index;
         let edits_speech = matches!(draft.event, motion_script::Event::Speak { .. });
@@ -2751,7 +2763,7 @@ impl Studio {
         self.stop_playback();
         let root = std::path::PathBuf::from(self.project_root.trim());
         if !root.is_absolute() || !root.is_dir() {
-            self.status = "Anna projektikansion koko polku (Projektin lisätyökalut → Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
+            self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
             return;
         }
         if let Err(issues) = story_import::build_with(&self.story_text, None, &self.story_project())
@@ -3922,15 +3934,20 @@ impl Studio {
                 if let Some(scene) = script.scenes.get(self.scene_index) {
                     ui.weak(format!(
                         "{}  /  {} × {}  /  {} fps",
-                        scene.id, script.project.width, script.project.height, script.project.fps
+                        direct_manipulation::scene_label(&scene.id),
+                        script.project.width,
+                        script.project.height,
+                        script.project.fps
                     ));
                 }
             }
         });
         ui.horizontal(|ui| {
             let before = self.character_mode;
-            ui.selectable_value(&mut self.character_mode, true, "Hahmot");
-            ui.selectable_value(&mut self.character_mode, false, "Kuvitus");
+            ui.selectable_value(&mut self.character_mode, true, "Hahmot")
+                .on_hover_text("Hahmotila: valitse ja vedä hahmoja ja niiden raajoja näyttämöllä");
+            ui.selectable_value(&mut self.character_mode, false, "Kuvitus")
+                .on_hover_text("Kuvitustila: piirrä ja muokkaa taustojen ja esineiden tasoja");
             if before != self.character_mode {
                 self.character_drag = None;
                 self.art_editor.reset();
@@ -4454,7 +4471,10 @@ impl Studio {
                 export_worker::Update::Finished(result) => {
                     self.export_busy = false;
                     self.busy = false;
-                    self.active_cancel = None;
+                    let user_cancelled = self
+                        .active_cancel
+                        .take()
+                        .is_some_and(|token| token.is_cancelled());
                     self.export_progress = None;
                     let (format, silent) = self
                         .export_job
@@ -4471,7 +4491,7 @@ impl Studio {
                             report.frame_count,
                             report.output_directory.display()
                         ),
-                        Err(error) => format!("Kohtauksen vienti: {error}"),
+                        Err(error) => export_failure_text(&error, user_cancelled),
                     };
                 }
             }
@@ -5124,6 +5144,8 @@ impl Studio {
     }
     fn workspace_ui(&mut self, ctx: &egui::Context) {
         close_menus_on_escape(ctx);
+        self.cancel_confirmation_on_escape(ctx);
+        self.space_toggles_playback(ctx);
         if !self.busy && !self.diagnostics_busy && document_shortcuts_enabled(ctx) {
             let redo = ctx.input_mut(|input| {
                 input.consume_shortcut(&egui::KeyboardShortcut::new(
@@ -5184,7 +5206,11 @@ impl Studio {
                         {
                             self.save_as_dialog();
                         }
-                        if ui.button("Tarkista").clicked() {
+                        if ui
+                            .button("Tarkista")
+                            .on_hover_text("Tarkistaa käsikirjoituksen ja päivittää kohtaukset, hahmot ja mahdolliset virheet")
+                            .clicked()
+                        {
                             self.validate();
                         }
                         let pending_change = self
@@ -5596,10 +5622,11 @@ impl Studio {
             let characters: Vec<_> = self.script.as_ref().map(|s| s.characters.iter()
                 .map(|(id, c)| (id.clone(), c.asset.clone())).collect()).unwrap_or_default();
             for (id, asset) in characters {
-                if ui.selectable_label(self.selected_actor.as_deref() == Some(id.as_str()), &id).clicked() {
+                // The asset path is an internal reference; it stays as a tooltip.
+                if ui.selectable_label(self.selected_actor.as_deref() == Some(id.as_str()), &id)
+                    .on_hover_text(format!("Hahmon aineisto: {asset}")).clicked() {
                     self.selected_actor = Some(id); self.selected_event = None;
                 }
-                ui.label(egui::RichText::new(asset).small().color(egui::Color32::from_gray(140)));
                 ui.add_space(5.0);
             }
             ui.separator();
@@ -6911,13 +6938,17 @@ impl Studio {
             }
         }
         let actors: Vec<_> = script.characters.keys().cloned().collect();
+        let scene_duration = script
+            .scenes
+            .get(self.scene_index)
+            .map(|scene| scene.duration);
         let mut apply = false;
         let mut cancel = false;
         ui.add_space(10.0);
         section_label(
             ui,
             if self.inserting_event {
-                "NEW EVENT · UNSAVED DRAFT"
+                "UUSI TAPAHTUMA · TALLENTAMATON LUONNOS"
             } else {
                 "VALITTU TAPAHTUMA"
             },
@@ -6929,7 +6960,7 @@ impl Studio {
                     cancel = ui.button("Peru luonnos").clicked();
                 }
                 if let Some(draft) = &mut self.event_draft {
-                    apply = draft.ui(ui, &actors);
+                    apply = draft.ui(ui, &actors, scene_duration);
                 }
             },
         );
@@ -7114,6 +7145,34 @@ impl Studio {
         }
     }
 
+    /// Space: pause what plays; otherwise continue paused audio or start the
+    /// motion from the playhead, like the "Toista liike" button.
+    fn toggle_motion_playback(&mut self) {
+        if self.script.is_none() || self.busy || self.diagnostics_busy {
+            return;
+        }
+        if self.scene_playing() {
+            self.pause_scene();
+        } else if self.scene_audio_active && self.playback.is_some() {
+            self.resume_scene();
+        } else {
+            self.play_scene_motion();
+        }
+    }
+
+    /// Space outside text fields and focused widgets (the focused timeline
+    /// reads its own Space). True when the key was used.
+    fn space_toggles_playback(&mut self, ctx: &egui::Context) -> bool {
+        if ctx.wants_keyboard_input() || ctx.memory(|memory| memory.focused()).is_some() {
+            return false;
+        }
+        if !ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
+            return false;
+        }
+        self.toggle_motion_playback();
+        true
+    }
+
     fn resume_scene(&mut self) {
         self.sequence_panel.stop_transport();
         if self.scene_audio_active {
@@ -7256,13 +7315,7 @@ impl Studio {
                             .into();
                 }
             }
-            TimelineKey::TogglePlay => {
-                if self.scene_playing() {
-                    self.pause_scene();
-                } else {
-                    self.resume_scene();
-                }
-            }
+            TimelineKey::TogglePlay => self.toggle_motion_playback(),
             TimelineKey::Nudge(_) | TimelineKey::Delete => {}
         }
     }
@@ -7428,7 +7481,11 @@ impl Studio {
                     if ui.button("Jatka").clicked() {
                         self.resume_scene();
                     }
-                    if ui.button("Alkuun").clicked() {
+                    if ui
+                        .button("Alkuun")
+                        .on_hover_text("Pysäyttää toiston ja siirtää toistopään kohtauksen alkuun")
+                        .clicked()
+                    {
                         self.stop_playback();
                         self.seek_scene(0.0);
                     }
@@ -7585,7 +7642,7 @@ impl Studio {
                 at,
                 length,
                 lane,
-                format!("● {label}"),
+                format!("• {label}"),
                 egui::Color32::from_rgb(220, 70, 70),
             ));
         }
@@ -7901,7 +7958,7 @@ impl Studio {
                     painter.rect_filled(row, 0.0, ACCENT.gamma_multiply(0.08));
                     let x = x_at(time);
                     painter.line_segment([egui::pos2(x, top), egui::pos2(x, top + height)], egui::Stroke::new(2.0_f32, ACCENT));
-                    painter.text(egui::pos2(x + 4.0, top + 2.0), egui::Align2::LEFT_TOP, format!("{} → {actor} · {time:.2} s", block.label()), egui::FontId::proportional(11.0), ACCENT);
+                    painter.text(egui::pos2(x + 4.0, top + 2.0), egui::Align2::LEFT_TOP, format!("{} › {actor} · {time:.2} s", block.label()), egui::FontId::proportional(11.0), ACCENT);
                 }
             }
             if let (Some(block), Some(position)) = (
@@ -8070,7 +8127,7 @@ const ACCENT: egui::Color32 = egui::Color32::from_rgb(111, 219, 178);
 /// Accessible name of the timeline; it also lists its keyboard commands.
 /// Timeline bar ids from here up are the pending recorded take, not scene events.
 const TIMELINE_PENDING_BASE: usize = usize::MAX / 2;
-const TIMELINE_NAME: &str = "Aikajana. ←/→ siirtää toistopäätä ruudun (Shift: 10 ruutua), Home/End alkuun/loppuun, ↑/↓ valitsee edellisen/seuraavan tapahtuman, Shift+↑/↓ lisää sen valintaan, Cmd+A valitsee kaikki, Esc jättää vain yhden valituksi, Alt+←/→ siirtää valittuja tapahtumia, Delete poistaa ne vahvistuksen jälkeen, Cmd+= ja Cmd+- lähentävät ja loitontavat, Cmd+0 sovittaa koko kohtauksen, välilyönti toistaa tai pysäyttää.";
+const TIMELINE_NAME: &str = "Aikajana. Vasen- ja oikeanuoli siirtää toistopäätä ruudun (Shift: 10 ruutua), Home/End alkuun/loppuun, ylös- ja alasnuoli valitsee edellisen/seuraavan tapahtuman, Shift+ylös- tai alasnuoli lisää sen valintaan, Cmd+A valitsee kaikki, Esc jättää vain yhden valituksi, Alt+vasen- tai oikeanuoli siirtää valittuja tapahtumia, Delete poistaa ne vahvistuksen jälkeen, Cmd+= ja Cmd+- lähentävät ja loitontavat, Cmd+0 sovittaa koko kohtauksen, välilyönti toistaa tai pysäyttää.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum TimelineKey {
@@ -8130,7 +8187,7 @@ fn read_timeline_key(input: &mut egui::InputState) -> Option<TimelineKey> {
             return Some(command);
         }
     }
-    // Shift+↑/↓ before plain ↑/↓: plain shortcuts also match with Shift held.
+    // Shift+Up/Down before plain Up/Down: plain shortcuts also match with Shift held.
     if take(Modifiers::SHIFT, Key::ArrowUp) {
         return Some(TimelineKey::Extend { forward: false });
     }
@@ -8581,7 +8638,7 @@ impl Studio {
                     .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(str::to_owned))
                     .unwrap_or_else(|| "?".into());
                 let value = rule.value.as_deref().unwrap_or("*");
-                ui.label(format!("{name}: kun {:?} ({value}) → {effect}", rule.on));
+                ui.label(format!("{name}: kun {:?} ({value}) › {effect}", rule.on));
             }
             ui.weak("Muokkaa sääntöjä käsikirjoituksessa tai vihjesääntöeditorilla.");
         });
@@ -8711,6 +8768,16 @@ fn requires_composited_preview(art: &motion_art::Document, scene_id: &str, time:
                     || layer.blend != motion_art::BlendMode::Normal
                     || layer.bone.is_some())
         })
+}
+
+/// Status line for a failed or cancelled scene export, in Finnish. The worker's
+/// own message ("scene export cancelled") is English.
+fn export_failure_text(error: &str, user_cancelled: bool) -> String {
+    if user_cancelled || error.to_lowercase().contains("cancelled") {
+        "Kohtauksen vienti peruttiin.".into()
+    } else {
+        format!("Kohtauksen vienti epäonnistui: {error}")
+    }
 }
 
 /// Escape closes an open dropdown or combo menu first. The key is consumed
@@ -13154,6 +13221,92 @@ mod accessibility_tests {
             },
             |ctx| studio.workspace_ui(ctx),
         )
+    }
+
+    #[test]
+    fn space_toggles_motion_playback_when_nothing_is_focused() {
+        use egui::{Key, Modifiers};
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.validate();
+        let _ = frame(&ctx, &mut studio);
+        assert!(ctx.memory(|memory| memory.focused()).is_none());
+        assert!(!studio.scene_playing());
+        let _ = press(&ctx, &mut studio, Key::Space, Modifiers::NONE);
+        assert!(studio.scene_playing(), "Space starts the motion");
+        assert!(!studio.scene_audio_active, "motion only, no audio path");
+        let _ = press(&ctx, &mut studio, Key::Space, Modifiers::NONE);
+        assert!(!studio.scene_playing(), "Space pauses it again");
+    }
+
+    #[test]
+    fn space_in_a_text_field_does_not_start_playback() {
+        use egui::{Key, Modifiers};
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.editor_tab = true;
+        let _ = frame(&ctx, &mut studio);
+        // The screenplay editor owns the keyboard.
+        ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("screenplay_editor")));
+        let _ = frame(&ctx, &mut studio);
+        assert!(ctx.wants_keyboard_input(), "the editor really has focus");
+        let _ = press(&ctx, &mut studio, Key::Space, Modifiers::NONE);
+        assert!(!studio.scene_playing());
+    }
+
+    #[test]
+    fn a_cancelled_export_is_reported_in_finnish() {
+        assert_eq!(
+            export_failure_text("scene export cancelled", false),
+            "Kohtauksen vienti peruttiin."
+        );
+        assert_eq!(
+            export_failure_text("anything", true),
+            "Kohtauksen vienti peruttiin."
+        );
+        let failed = export_failure_text("levy täynnä", false);
+        assert!(
+            failed.starts_with("Kohtauksen vienti epäonnistui"),
+            "{failed}"
+        );
+    }
+
+    #[test]
+    fn the_stage_heading_shows_a_finnish_scene_name_not_the_internal_id() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.create_empty_scene();
+        studio.validate();
+        let id = studio.script.as_ref().unwrap().scenes[studio.scene_index]
+            .id
+            .clone();
+        assert_eq!(id, "scene_2");
+        let _ = frame(&ctx, &mut studio);
+        let output = frame(&ctx, &mut studio);
+        let drawn: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::epaint::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            drawn.iter().any(|text| text.contains("Kohtaus 2  /")),
+            "{drawn:?}"
+        );
+        assert!(
+            !drawn.iter().any(|text| text.contains("scene_2  /")),
+            "{drawn:?}"
+        );
+        assert!(
+            !drawn.iter().any(|text| text.starts_with("characters/")),
+            "{drawn:?}"
+        );
     }
 
     #[test]
