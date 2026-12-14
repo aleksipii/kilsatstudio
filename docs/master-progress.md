@@ -3253,3 +3253,35 @@ Oikean ikkunan testi (erä 4, kuvat `~/Desktop/Koeta-demo/testi-era4/`), origin/
 Yhä auki: tuore 1280×720-avaus (12 pt ylitys vain periytetyllä sijainnilla); käden esineiden
 lista ei ole aakkosjärjestyksessä; SVG-tuonnin valikko; tikku-ukkostudion kädet kasvojen takana;
 ääni, puhe, kamera ja VoiceOver testaamatta; suun ajoitusta ei ole mitattu oikeaa puhetta vastaan.
+
+## 2026-12-14 — studio-pro-aalto: PR #226 ja #227 yhdistetty
+
+Yhdistetty käyttäjän luvalla merge-committeina; CI oli vihreä molemmissa (rust macOS ja Ubuntu,
+gpu-contracts, media-encoding, g2-export-macos, apple-silicon-preview, library-macos,
+real-asset-pack, ipad-build, screen-slots-macos).
+
+- #226 (`f2cd77f`): "Tuo SVG nukeksi…" -painike hahmonrakentajan vieressä
+  (`svg_import_panel.rs`). Natiivi tiedostovalitsin taustasäikeellä (jono 1), suomenkieliset
+  virheet ja varoitukset, lepoasennon esikatselu ja "Lisää hahmoksi" yhtenä kumottavana
+  muutoksena jaetulla `add_character_to_source`-polulla. Käden esineiden lista on suomalaisessa
+  aakkosjärjestyksessä (tunnukset ennallaan). Valitsin on testeissä injektoitu, jotta
+  esteettömyystesti ei avaa oikeaa dialogia.
+- #227 (`6873bdb`): tikku-ukkostudion kädet piirtyvät kasvojen ja päähineiden eteen
+  (`scripts/stick_characters.py`; osajärjestys on piirtojärjestys). Paketti, kirjastohahmojen
+  manifestit ja Pasman mallilehden kuusi tiivistettä generoitu uudelleen; uudet Python-testit
+  pakettiin. Mallilehden pikseliero: 0 px (oletus, tikku, rubber_hose, geometric), 14 px
+  (flat_tv), 165 px (cutout), suurin kanavaero 15/255, vain reunoissa.
+
+Havaittu: kumpikin PR kaatui ensin oikeisiin testivirheisiin (kirjaston sha256-kiinnitykset,
+mallilehden tiivisteet, käden esineen indeksi, esteettömyystestin oikea dialogi). Jaettu
+`CARGO_TARGET_DIR` eri worktreiden välillä peitti viat paikallisessa ajossa; agenteille
+käytetään worktreekohtaista target-kansiota. #226:n alkuperäinen "526 läpi" oli osasumma;
+täysi ajo 1668 läpi, 0 virhettä, 14 ohitettu.
+
+Yhä auki: SVG-valikkoa ja natiivia dialogia ei ole ajettu ikkunassa; tikku-ukkojen sivu- ja
+selkänäkymiä ei ole katsottu (käsi näyttää kasvoilla tummalta läikältä; Veikon riippuva oikea
+käsi piirtyy nyt laukun päälle); `library/characters`, `cast/*.kilsat`, kilsat-season ja
+cutout-hahmot eivät ole muuttuneet ja voivat kärsiä samasta piirtojärjestyksestä; SVG-tuontia ei
+ole kokeiltu oikeilla Inkscape/Illustrator/Figma-tiedostoilla; `third_party_licenses.py --check`
+ei aja paikallisesti; tuore 1280×720-avaus; ääni, puhe, kamera ja VoiceOver testaamatta; suun
+ajoitusta ei ole mitattu oikeaa puhetta vastaan; Adobe-tiekartan kohdat 7–11.
