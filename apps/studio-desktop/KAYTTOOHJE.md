@@ -47,11 +47,11 @@ Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
 
 Aikajana näppäimistöllä: siirry aikajanalle Tab-näppäimellä tai napsauta sitä.
-Kohdistettu aikajana saa vihreän kehyksen. ←/→ siirtää toistopäätä yhden
-ruudun (Shift: 10 ruutua), Home ja End vievät alkuun ja loppuun, ↑/↓ valitsee
-edellisen tai seuraavan tapahtuman, Alt+←/→ siirtää valittua tapahtumaa ruudun
+Kohdistettu aikajana saa vihreän kehyksen. Vasen- ja oikeanuoli siirtää toistopäätä yhden
+ruudun (Shift: 10 ruutua), Home ja End vievät alkuun ja loppuun, ylös- ja alasnuoli valitsee
+edellisen tai seuraavan tapahtuman, Alt+vasen- tai oikeanuoli siirtää valittua tapahtumaa ruudun
 (Alt+Shift: 10 ruutua), Delete tai askelpalautin pyytää poistovahvistuksen
-tarkastimessa ja välilyönti toistaa tai pysäyttää. Esc peruu vedon.
+tarkastimessa ja välilyönti toistaa liikkeen tai pysäyttää sen (kun tekstikenttä ei ole kohdistettuna). Esc peruu vedon. Kaikki pikanäppäimet ovat osiossa 14.
 
 Zoomaus: Lähennä, Loitonna ja Sovita aikajanan yläpuolella, Cmd+vieritys tai
 nipistys ohjauslevyllä hiiren kohdalta, ja kohdistetulla aikajanalla Cmd+= ja
@@ -59,10 +59,10 @@ Cmd+- sekä Cmd+0 (koko kohtaus). Lähennettyä aikajanaa vieritetään sivuttai
 vierittämällä tai liukusäätimellä; toiston aikana näkymä seuraa toistopäätä.
 
 Monivalinta: Cmd-napsautus lisää tapahtuman valintaan tai poistaa sen,
-Shift-napsautus valitsee kaikki tapahtumat aikajärjestyksessä välillä, Shift+↑/↓
+Shift-napsautus valitsee kaikki tapahtumat aikajärjestyksessä välillä, Shift+ylös- tai alasnuoli
 laajentaa valintaa ja Cmd+A valitsee kohtauksen kaikki tapahtumat. Valittuja
-siirretään yhdessä vetämällä yhtä niistä tai Alt+←/→; ryhmä säilyttää välinsä ja
-pysyy kohtauksen sisällä. Delete pyytää vahvistuksen (Poista valitut → Vahvista
+siirretään yhdessä vetämällä yhtä niistä tai Alt+vasen- tai oikeanuoli; ryhmä säilyttää välinsä ja
+pysyy kohtauksen sisällä. Delete pyytää vahvistuksen (Poista valitut › Vahvista
 poisto). Siirto ja poisto ovat kumpikin yksi Kumoa-askel. Esc jättää valituksi vain
 tarkastimen tapahtuman. Päällekkäiset saman lajin palkit (esim. kaksi elettä)
 pinoutuvat omille riveilleen, jotta kaikkien nimet näkyvät.
@@ -93,7 +93,7 @@ Mukana on kuusi viiden sekunnin kohtausta taustoineen ja esineineen.
 Esimerkki on äänetön ja toimii ilman lisäresursseja tai puhemallia.
 
 Valitse vasemmalta kohtaus ja hahmo. Pysäytä toisto, siirrä aikajanan toistopää
-haluttuun aikaan ja vedä hahmoa näyttämöllä Hahmot-tilassa. Oikealla Muokkaa →
+haluttuun aikaan ja vedä hahmoa näyttämöllä Hahmot-tilassa. Oikealla Muokkaa ›
 Pään asento säätää päätä; Lisää pään avainruutu tallentaa asennon.
 Hahmorakenteen nivelten avainruudut -osiossa voit muokata muita niveliä.
 Kuvitus-tilassa valitset ja muokkaat taustojen ja esineiden tasoja.
@@ -105,7 +105,7 @@ anna tallennuspolku uudelleen tarvittaessa.
 
 Käsiesineet:
 
-Valitse näyttämön **Hahmot**-tila ja hahmo. Oikealla **Muokkaa → Esine käteen**
+Valitse näyttämön **Hahmot**-tila ja hahmo. Oikealla **Muokkaa › Esine käteen**
 avaa esineluettelon. Valitse esimerkiksi puhelin (näyttö, taka- tai vinonäkymä),
 kahvikuppi, kirja, avain, tabletti, kynä tai työkaluavain. Valitse **Vasen käsi**
 tai **Oikea käsi** ja paina **Kiinnitä käteen**. Esine seuraa käden, käsivarren,
@@ -123,7 +123,7 @@ ennen muokkausta. Yksi Kumoa peruu koko kiinnityksen, vaihdon tai poiston.
 
 Puhelimen näyttö: oma kuva tai video:
 
-Puhelimessa ja tabletissa on näyttöpaikka. **Muokkaa → Näyttö: kuva tai video
+Puhelimessa ja tabletissa on näyttöpaikka. **Muokkaa › Näyttö: kuva tai video
 puhelimessa** luettelee valitun kohtauksen näyttömuutokset (aika, hahmo.paikka,
 sisältö). Valitse näyttöpaikka ja paina **+ Uusi näyttömuutos toistopäähän**, tai
 napsauta olemassa olevaa muutosta muokataksesi sitä.
@@ -162,7 +162,7 @@ Käytä toistaiseksi `production_export`-esimerkkiä (ks. `docs/screen-slots.md`
 
 Kamera ja kuvakoko:
 
-**Muokkaa → Kamera ja kuvakoko** tarjoaa **Yleiskuva**, **Hahmot samaan kuvaan**,
+**Muokkaa › Kamera ja kuvakoko** tarjoaa **Yleiskuva**, **Hahmot samaan kuvaan**,
 **Puolikuva**, **Lähikuva** ja **Kädessä oleva esine** -painikkeet. Valitse hahmo
 ja vie toistopää haluttuun aikaan. Painike lisää tai korvaa kameran avainruudun
 tässä ajassa. Muut kameran avainruudut säilyvät; niiden väliin syntyy liike.
@@ -190,8 +190,8 @@ koostetussa esikatselussa valintakehys liikkuu vedon aikana ja hahmon kuva päiv
 vapautuksen jälkeen.
 
 Vaihtosarjat ja laukaisimet: valitse yläpalkista taso 2 · Visuaalinen ja avaa
-oikealla Muokkaa → Vaihtosarjat ja laukaisimet. Sido näppäin suun, käden, esineen
-tai asennon vaihtoon. Tallenna laukaisimet (⇧⌘R) kirjoittaa toiston aikana painetut
+oikealla Muokkaa › Vaihtosarjat ja laukaisimet. Sido näppäin suun, käden, esineen
+tai asennon vaihtoon. Tallenna laukaisimet (Cmd+Shift+R) kirjoittaa toiston aikana painetut
 näppäimet aikajanalle ruudun tarkkuudella; näyttämön kulmassa näkyy pieni
 näppäinselite, joka väistää hahmojen kasvoja.
 
@@ -214,8 +214,8 @@ Paina lopuksi Lisää pään avainruutu. Kaappaus ei muuta animaatiota automaatt
 Tämä ei ole jatkuva liikkeenseuranta. Fyysisen kameran ja rigien suuntakalibrointi
 on vielä varmistettava oikealla Macilla.
 
-Jos kamera ei avaudu, tarkista macOS:n Järjestelmäasetukset → Tietosuoja ja suojaus
-→ Kamera. Kaappaus tarvitsee paketoidun Mac-sovelluksen aputyökaluineen.
+Jos kamera ei avaudu, tarkista macOS:n Järjestelmäasetukset › Tietosuoja ja suojaus
+› Kamera. Kaappaus tarvitsee paketoidun Mac-sovelluksen aputyökaluineen.
 
 ## 6. Käsikirjoituksesta animaatioksi
 
@@ -260,7 +260,7 @@ Sen avulla voit kokeilla toistoa ja vientiä ilman mallin lataamista.
 
 ## 8. Kuvitus ja resurssit
 
-Tallenna projekti ensin .kilsat-muodossa. Vasemman Projektin lisätyökalut → Resurssit -osion kautta tuot
+Tallenna projekti ensin .kilsat-muodossa. Vasemman Projektin lisätyökalut › Resurssit -osion kautta tuot
 paikallisen PNG/JPEG-kuvan tai muun tiedoston projektin kansioon. Anna resurssin
 tunnus sekä tuotavan tiedoston koko polku.
 
@@ -327,7 +327,7 @@ PCM16 -WAVin. Tyhjä polku käyttää hahmon paikallista puheääntä. Anna ensi
 olemassa oleva projektikansio; mitatut äänet tallentuvat sen assets-kansioon.
 Kumoa palauttaa lähteen mutta ei poista tuotettuja WAV-tiedostoja.
 
-Suomen puhetta varten valitse oikealta Puhe → hahmon puheääni → Piper, kieli
+Suomen puhetta varten valitse oikealta Puhe › hahmon puheääni › Piper, kieli
 fi-fi ja asennetun profiilin tunnus, esimerkiksi piper_harri. Anna Piperin
 asetustiedoston koko polku samalle välilehdelle. Uuden profiilin voit luoda siellä
 valitsemalla asennetun Piper-ohjelman, ONNX-mallin, mallin JSON-asetukset ja
@@ -342,7 +342,7 @@ julkaisuääneksi. Tarkista valitun mallin ja tuotannon käyttöoikeudet eriksee
 Automaattinen suun liike on myös suomeksi nimetty arvio; se ei ole mitattu
 äänikohdistus.
 
-Kun ohjaus on valmis, avaa Vie video → Koko projekti / kohtauskooste ja
+Kun ohjaus on valmis, avaa Vie video › Koko projekti / kohtauskooste ja
 valmistele kooste. MP4 Full HD · suoratoisto käyttää enintään 1920×1080 /
 24 fps / {{STREAM_SECONDS}} sekuntia ja kirjoittaa videota ilman PNG-välitiedostoja.
 Kuvakokoa tai ruutunopeutta ei pienennetä automaattisesti. Viennin
@@ -351,7 +351,7 @@ videoon -putken kesto on mitattava erikseen.
 
 ## 12. Kameranauhoitus
 
-Valitse mukautettu hahmo, jolla on head-nivel, ja avaa Muokkaa → Webkamera.
+Valitse mukautettu hahmo, jolla on head-nivel, ja avaa Muokkaa › Webkamera.
 Käynnistä paikallinen seuranta erillisellä painikkeella. Kun tuore mittaus näkyy,
 aloita nauhoitus, liikuta päätä ja pysäytä. Tarkista tulos ja lisää nauhoitus
 erillisellä Käytä-painikkeella: pysäyttäminen ei vielä muuta animaatiota.
@@ -380,7 +380,7 @@ Palikat: aikajanan vasemmalla puolella on valmiita liikkeitä, eleitä ja
 asentoja. Vedä palikka hahmon raidalle. Pudotus lisää tavallisia
 MotionScript-tapahtumia, joita voi muokata ja kumota.
 
-Onion skin näyttää näyttämöllä hahmojen asennot ennen (punainen) ja jälkeen
+Haamuruudut (onion skin) näyttävät näyttämöllä hahmojen asennot ennen (punainen) ja jälkeen
 (vihreä) toistopään, ruuduittain tai avainruuduittain.
 
 Luo animaatio käsikirjoituksesta (Claude / ChatGPT): paina Kopioi ohje
@@ -392,3 +392,8 @@ Sovellus ei itse ota yhteyttä tekoälypalveluun.
 No AI estää yläpalkista kaikki mallit: puhesynteesin, puheentunnistukseen
 perustuvan kohdistuksen, kameran kasvonseurannan ja mallien latauksen.
 Valinta tallentuu vain .kilsat-projektiin.
+
+## 14. Pikanäppäimet
+
+Tämä luettelo on sama kuin sovelluksen käyttämät näppäimet. Aikajanan näppäimet toimivat, kun aikajana on kohdistettuna; välilyönti toimii myös silloin, kun mikään tekstikenttä ei ole kohdistettuna.
+{{SHORTCUTS}}

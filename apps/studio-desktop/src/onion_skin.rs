@@ -122,8 +122,8 @@ impl OnionSkin {
     pub(crate) fn ui(&mut self, ui: &mut egui::Ui) -> bool {
         let before = self.clone();
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut self.enabled, "Onion skin").on_hover_text(
-                "Näyttää hahmojen asennot ennen (punainen) ja jälkeen (vihreä) toistopään.",
+            ui.checkbox(&mut self.enabled, "Haamuruudut").on_hover_text(
+                "Haamuruudut (englanniksi onion skin) näyttävät hahmojen asennot ennen (punainen) ja jälkeen (vihreä) toistopään.",
             );
             ui.add_enabled_ui(self.enabled, |ui| {
                 ui.label("ennen");

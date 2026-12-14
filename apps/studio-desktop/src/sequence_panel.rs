@@ -498,7 +498,7 @@ impl Panel {
                             ui.weak("Yksi paneeli otosta kohden: kuva, kuvakoko, repliikit, toiminta, tila ja muistiinpano. Avaa storyboard.html selaimessa; tulostus vaakasuuntaan A4:lle.");
                         }
                         ExportChoice::Animatic => {
-                            ui.weak("Jokainen otos näytetään paneelikuvana koko kestonsa ajan oikean äänen kanssa. Puolikas koko (1920×1080 → 960×540), enintään 10 min.");
+                            ui.weak("Jokainen otos näytetään paneelikuvana koko kestonsa ajan oikean äänen kanssa. Puolikas koko (1920×1080 › 960×540), enintään 10 min.");
                         }
                         _ => {}
                     }
