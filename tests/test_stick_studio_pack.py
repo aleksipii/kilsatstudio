@@ -327,5 +327,41 @@ class StickPackTests(unittest.TestCase):
                     packer.validate_video(directory,Path('/ffmpeg'),Path('/ffprobe'),directory)
 
 
+class CommittedPackTests(unittest.TestCase):
+    PACK = ROOT/'examples/stick-studio'
+
+    def test_manifest_digests_match_the_committed_files(self):
+        manifest = json.loads((self.PACK/'manifest.json').read_text())
+        self.assertEqual(manifest['starter_sha256'],packer.file_hash(self.PACK/manifest['starter_project']))
+        self.assertEqual(manifest['hand_props_sha256'],packer.file_hash(self.PACK/manifest['hand_props_catalog']))
+        for item in manifest['items']:
+            with self.subTest(item=item['id']):
+                self.assertEqual(item['project_sha256'],packer.file_hash(self.PACK/item['project']))
+
+    def test_library_character_manifests_pin_the_committed_project_bytes(self):
+        manifests = sorted((self.PACK/'library/characters').glob('character.stick_studio.*.json'))
+        self.assertEqual(len(manifests),6)
+        for path in manifests:
+            geometry = json.loads(path.read_text())['geometry']
+            with self.subTest(manifest=path.name):
+                self.assertEqual(geometry['sha256'],packer.file_hash(self.PACK/geometry['path']))
+
+    def test_arms_and_hands_draw_after_the_head_and_before_held_props(self):
+        with mock.patch.object(sys,'path',[str(ROOT/'scripts'),*sys.path]):
+            from stick_characters import characters
+            definitions = characters()
+        self.assertEqual(len(definitions),6)
+        for identifier, character in definitions.items():
+            parts = character['rig']['parts']
+            order = {part['id']: index for index, part in enumerate(parts)}
+            for part in parts:
+                with self.subTest(character=identifier,part=part['id']):
+                    if part['joint'] == 'head':
+                        for limb in ('upper_arm_l','forearm_l','hand_l','upper_arm_r','forearm_r','hand_r'):
+                            self.assertGreater(order[limb],order[part['id']])
+                    if part['joint'] in ('hand_l','hand_r') and part['id'] not in ('hand_l','hand_r'):
+                        self.assertGreater(order[part['id']],order[part['joint']])
+
+
 if __name__ == '__main__':
     unittest.main()
