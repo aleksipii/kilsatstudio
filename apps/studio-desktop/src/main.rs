@@ -60,6 +60,7 @@ mod status;
 mod stick_studio;
 mod story_import;
 mod studio_help;
+mod svg_import_panel;
 mod swap_triggers;
 mod timeline_edit;
 mod timeline_view;
@@ -109,6 +110,7 @@ fn main() -> eframe::Result {
             studio_theme(&cc.egui_ctx);
             let mut studio = Studio::default();
             studio.file_picker = file_dialog::native();
+            studio.svg_picker = svg_import_panel::native();
             studio.use_bundled_speech();
             if let Some(path) = std::env::args().nth(1) {
                 studio.script_path = path;
@@ -232,6 +234,7 @@ struct Studio {
     gpu_check: gpu_check_panel::Panel,
     model_sheet: model_sheet_panel::Panel,
     character_builder: character_builder_panel::Panel,
+    svg_import: svg_import_panel::Panel,
     sequence_panel: sequence_panel::Panel,
     shot_board: shot_board::ShotBoard,
     /// Onion-skin settings; UI state only.
@@ -324,6 +327,7 @@ struct Studio {
     recovery: recovery::Recovery,
     /// Native file panel; `None` in tests and where the platform has none.
     file_picker: Option<file_dialog::Picker>,
+    svg_picker: Option<svg_import_panel::Picker>,
     ffmpeg_path: String,
     export_progress: Option<motion_export::Progress>,
     selected_actor: Option<String>,
@@ -440,6 +444,7 @@ impl Default for Studio {
             gpu_check: Default::default(),
             model_sheet: Default::default(),
             character_builder: Default::default(),
+            svg_import: Default::default(),
             sequence_panel: Default::default(),
             shot_board: Default::default(),
             onion_skin: Default::default(),
@@ -593,6 +598,7 @@ impl Default for Studio {
             unsaved: Default::default(),
             recovery: Default::default(),
             file_picker: None,
+            svg_picker: None,
             ffmpeg_path: String::new(),
             export_progress: None,
         }
@@ -2874,6 +2880,34 @@ impl Studio {
             None => {}
         }
     }
+    fn svg_import_ui(&mut self, ctx: &egui::Context) {
+        let editable = self.editing_idle() && self.script.is_some() && !self.scene_playing();
+        if let Some(svg_import_panel::Action::Add) = self.svg_import.ui(ctx, editable) {
+            let Some((draft, path)) = self.svg_import.ready() else {
+                return;
+            };
+            match svg_import_panel::add_puppet(&self.source, draft, path, self.scene_index) {
+                Ok((source, id)) => {
+                    self.apply_structure(Ok(source));
+                    if self
+                        .script
+                        .as_ref()
+                        .is_some_and(|s| s.characters.contains_key(&id))
+                    {
+                        self.selected_actor = Some(id.clone());
+                        self.svg_import.added(&id);
+                        self.set_status(
+                            format!("Nukke {id} lisättiin hahmoksi. Kumoa poistaa sen."),
+                            status::Severity::Success,
+                        );
+                    } else {
+                        self.svg_import.add_failed(self.status.clone());
+                    }
+                }
+                Err(error) => self.svg_import.add_failed(error),
+            }
+        }
+    }
     fn dress_built_character(
         &mut self,
         id: &str,
@@ -2944,6 +2978,9 @@ impl Studio {
                 if ui.button("Hahmonrakentaja")
                     .on_hover_text("Rakenna oma hahmo vartalosta, päästä, hiuksista, vaatteista ja väreistä.")
                     .clicked() { self.character_builder.open = true; }
+                if ui.button("Tuo SVG nukeksi…")
+                    .on_hover_text("Tuo kerroksellinen SVG-kuvitus muokattavaksi nukeksi. Ryhmien nimet kertovat osat.")
+                    .clicked() { self.svg_import.choose(self.svg_picker); }
             });
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
@@ -3167,9 +3204,7 @@ impl Studio {
             if remove {
                 hand_props::remove(&self.source, actor, self.hand_props.hand)
             } else {
-                let catalog = hand_props::catalog()?;
-                let item = catalog
-                    .items
+                let item = *hand_props::sorted_items()?
                     .get(self.hand_props.item_index)
                     .ok_or("Valitse esine.")?;
                 hand_props::attach(
@@ -3190,8 +3225,8 @@ impl Studio {
     fn hand_props_ui(&mut self, ui: &mut egui::Ui) {
         ui.separator();
         ui.label(egui::RichText::new("Esine käteen").strong());
-        let catalog = match hand_props::catalog() {
-            Ok(catalog) => catalog,
+        let items = match hand_props::sorted_items() {
+            Ok(items) => items,
             Err(error) => {
                 ui.colored_label(
                     egui::Color32::LIGHT_RED,
@@ -3224,13 +3259,12 @@ impl Studio {
         ui.add_enabled_ui(enabled, |ui| {
             egui::ComboBox::from_id_salt("hand_prop_item")
                 .selected_text(
-                    catalog
-                        .items
+                    items
                         .get(self.hand_props.item_index)
                         .map_or("Valitse esine", |i| i.name.as_str()),
                 )
                 .show_ui(ui, |ui| {
-                    for (i, item) in catalog.items.iter().enumerate() {
+                    for (i, item) in items.iter().enumerate() {
                         ui.selectable_value(&mut self.hand_props.item_index, i, &item.name);
                     }
                 })
@@ -8598,6 +8632,7 @@ impl eframe::App for Studio {
         }
         self.workspace_ui(ctx);
         self.character_builder_ui(ctx);
+        self.svg_import_ui(ctx);
         self.unsaved_ui(ctx);
         self.recovery_ui(ctx);
         if self.character_drag.is_none() {
@@ -12705,7 +12740,11 @@ mod hand_prop_workflow_tests {
         let before = studio.snapshot();
         let art = studio.project_document.as_ref().unwrap().art.clone();
         studio.hand_props.hand = hand_props::Hand::Left;
-        studio.hand_props.item_index = 0;
+        studio.hand_props.item_index = hand_props::sorted_items()
+            .unwrap()
+            .iter()
+            .position(|i| i.id == "puhelin")
+            .expect("puhelin on luettelossa");
         studio.apply_hand_prop(false);
         assert_ne!(studio.source, before.source, "{}", studio.status);
         assert_eq!(studio.selected_actor.as_deref(), Some("VEIKKO"));

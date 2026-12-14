@@ -67,6 +67,20 @@ pub(crate) fn catalog() -> Result<&'static Catalog, String> {
         .map_err(Clone::clone)
 }
 
+/// The catalog items in Finnish alphabetical order of their display name (the
+/// order the stage prop list uses). Ids are unchanged; the list picker's
+/// `item_index` refers to this order.
+pub(crate) fn sorted_items() -> Result<&'static [&'static Item], String> {
+    static SORTED: OnceLock<Vec<&'static Item>> = OnceLock::new();
+    let catalog = catalog()?;
+    Ok(SORTED.get_or_init(|| {
+        let mut items: Vec<&Item> = catalog.items.iter().collect();
+        items
+            .sort_by_cached_key(|i| (crate::set_dressing::finnish_sort_key(&i.name), i.id.clone()));
+        items
+    }))
+}
+
 pub(crate) fn hand_problem(rig: &RigDefinition, hand: Hand) -> Option<String> {
     motion_rig::hand_availability(rig, hand.side())
         .err()
@@ -129,6 +143,26 @@ mod tests {
     fn source() -> String {
         crate::stick_studio::load().unwrap().source
     }
+    #[test]
+    fn hand_items_are_listed_in_finnish_order_with_unchanged_ids() {
+        let sorted = sorted_items().unwrap();
+        let keys: Vec<_> = sorted
+            .iter()
+            .map(|i| crate::set_dressing::finnish_sort_key(&i.name))
+            .collect();
+        assert!(keys.windows(2).all(|w| w[0] <= w[1]), "unsorted");
+        let mut ids: Vec<_> = sorted.iter().map(|i| i.id.as_str()).collect();
+        let mut expected: Vec<_> = catalog()
+            .unwrap()
+            .items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect();
+        ids.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(ids, expected);
+    }
+
     #[test]
     fn actual_catalog_attach_replace_remove_preserves_other_hand_and_source_data() {
         let before = source();
