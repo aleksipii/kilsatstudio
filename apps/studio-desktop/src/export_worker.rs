@@ -132,7 +132,10 @@ impl Worker {
                     request.captions,
                 ),
             }
-            .map_err(|error| error.to_string())
+            .map_err(|error| match error {
+                motion_export::Error::Cancelled => "Kohtauksen vienti peruttiin".to_string(),
+                other => other.to_string(),
+            })
         })
     }
 

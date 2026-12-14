@@ -2092,7 +2092,7 @@ impl Studio {
                 let configured = std::fs::canonicalize(&self.project_root)
                     .map_err(|e| format!("projektikansio: {}", file_dialog::io_error(&e)))?;
                 if root != configured {
-                    return Err("Tallenna .kilsat asetettuun projektikansioon, jotta resurssien ja äänten suhteelliset polut säilyvät. Kopioi resurssit ennen projektin siirtämistä.".into());
+                    return Err("Tallenna .kilsat asetettuun projektikansioon, jotta resurssien ja äänten suhteelliset polut säilyvät. Aseta Projektikansio (Luo animaatio vuorosanoista -osio) tallennuskansioksi tai kopioi resurssit ensin uuteen kansioon.".into());
                 }
                 let mut doc = self.project_document.clone().unwrap_or(
                     motion_project::ProjectDocument::new(self.source.clone())
