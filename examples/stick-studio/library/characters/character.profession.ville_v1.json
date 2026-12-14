@@ -34,7 +34,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/ville.kilsat",
-    "sha256": "3859a51f8506c32b969070052ea6cf63e286a61f1df72512382fe0deda79824c"
+    "sha256": "18ce0ed03d55cb89a75446725d829f5369dd47f945435f3185d6d26ffc7ad035"
   },
   "character": {
     "id": "VILLE",

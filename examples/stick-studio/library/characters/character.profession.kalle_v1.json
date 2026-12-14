@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/kalle.kilsat",
-    "sha256": "86a5c62a47bfc16c2cb4fa5449ce30bbad35ebf841b490d20782d35661931e12"
+    "sha256": "120be9ddf303b2bb515a0ef33672d18963d62e1715f516c8d1a81140919e1384"
   },
   "character": {
     "id": "KALLE",

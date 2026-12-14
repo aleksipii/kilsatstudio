@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/hilkka.kilsat",
-    "sha256": "88ad47394ddd72487bf5a58e52fcd706740bcba540e001ee314c0c07ea1645a5"
+    "sha256": "b2b302dcc93f4e742db60841f4e725d990d0c19e8d6c7ed6451c5aa283a28cc9"
   },
   "character": {
     "id": "HILKKA",

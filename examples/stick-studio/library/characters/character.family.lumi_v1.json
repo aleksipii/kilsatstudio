@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/lumi.kilsat",
-    "sha256": "5717bea570a841cd49b81a7386edd0192b06269dc1a7ef63a365063e756fc2b4"
+    "sha256": "e602ff04b2abe015b6605b0ab95ccc32597513188314b33b7f2c82c30b75aab4"
   },
   "character": {
     "id": "LUMI",

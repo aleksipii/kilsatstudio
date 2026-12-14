@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/emil.kilsat",
-    "sha256": "9e75a5edac5b4b656e8cb878b8b402703f5509eb24f5b9dbd4ab5a8b998a4370"
+    "sha256": "aabd1bbd4b2378e59cca61e77a96dcd55fdd3e45486176a1a72d1a61c20a5d3d"
   },
   "character": {
     "id": "EMIL",

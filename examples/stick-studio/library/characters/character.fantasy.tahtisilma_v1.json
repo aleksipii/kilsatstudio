@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/tahtisilma.kilsat",
-    "sha256": "e14dece3e2f2eae0e01da04276549031ae2ef22208d2257e46f212d1f8e1e1e9"
+    "sha256": "27157208d57dc854ec40a7d90591c962bd9acaebb37e17f15f1773c8cbf9710c"
   },
   "character": {
     "id": "TAHTISILMA",

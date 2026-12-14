@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/leena.kilsat",
-    "sha256": "dd8ece91c0f5024203ab582ef4c52a057a55837b6336601e66816fb07d9633fd"
+    "sha256": "6d588eb2c13b303c635cd44550c3434cab4bd231c6a7475b75ea8ff0364ef899"
   },
   "character": {
     "id": "LEENA",

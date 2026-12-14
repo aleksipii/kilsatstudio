@@ -21,26 +21,26 @@ pub const SCENE_ID: &str = "g2_min";
 
 /// SHA-256 of the `.kilsat` file the hashes below were recorded from.
 pub const G2_SCENE_SHA256: &str =
-    "0c20a1ada584a8556f7ee0e3a3892bad3e643ea0aa53a674571dcdb90d355d49";
+    "5d8f3ca66cb519107a8567a68bbbb4be62b60f1ea95fe3b43aaa2a42f1dc5dc9";
 /// Regression hashes for the G2 SVG export at 1920x1080 (`sequence_digest` over the
 /// 96 per-frame SHA-256 values). SVG text is platform independent; CI checks it on
 /// macOS and Ubuntu. This file is the only copy: the test, the `g2_export` command and the
 /// `Export QA` workflow all read these values. A PR that changes the G2 scene
 /// updates them here, and A10 reviews that change.
 pub const G2_SVG_SEQUENCE_SHA256: &str =
-    "1de95277c7718eb151cbf3ef57043814df2e44dd7f685aea0ba617838fe8e481";
+    "39306be76a132d404eaf8f434202f36c3d73eaebd722fcc2b49545fa77eee304";
 /// SVG frames 24 (wide) and 72 (close-up), the A08 reference frames.
 pub const G2_SVG_F024_SHA256: &str =
-    "5f8f2ffc832fa87bca76c7009a432fa9a9770710ae463188cf65c89f47507c8f";
+    "eea22efc92d9c936dad4798ebda7355807a535bdc5f0035c5a8506bc1f1ef06e";
 pub const G2_SVG_F072_SHA256: &str =
-    "08394cfaf48232eafa2dc03b9828f4814302f278381c82e897892e77f1efe08e";
+    "9e21f92c5cd45e952fb5024f593cc5feb3894bf986876f586cfb368b23aa03ea";
 /// PNG frames from resvg/tiny-skia. Equal to the A08 export hashes in
 /// `docs/evidence/g2-render/README.md`. Asserted on Apple Silicon macOS only:
 /// floating-point rasterization is not claimed to be identical on other targets.
 pub const G2_PNG_WIDE_SHA256: &str =
-    "8bee3aa180d1041408a9e04e4d5fe2ef31215f2f47df040db8b7389a52edc658";
+    "ceaf92a069ad7e0eb0196ca1c5b14c35e8e5625ac89e4115f5b852d361beabea";
 pub const G2_PNG_CLOSE_SHA256: &str =
-    "85c0e33ec5cf848f0c21bcf17c245eb929da4623d776b7868eb575a6bece7f23";
+    "aa6fbe0fe4d3dfb5677b8ba155891c564e4b8f919b4f36023ab0013e19af0bb2";
 
 pub fn scene_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/g2-minimal-scene/scene.kilsat")

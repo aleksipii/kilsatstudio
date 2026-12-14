@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/erkki.kilsat",
-    "sha256": "16bb3abc7932a443184b9612daa1c54ccfef47a549987086e1587bd198da676b"
+    "sha256": "d45c4dcf7cfc00c5d1407e05a3d3b0b8adc348341d5754c0e93892bd10a2d48c"
   },
   "character": {
     "id": "ERKKI",

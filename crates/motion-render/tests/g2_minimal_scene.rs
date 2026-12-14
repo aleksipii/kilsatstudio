@@ -30,8 +30,8 @@ const PHONE_PLACEMENT: GripPlacement = GripPlacement {
 };
 const PHONE_PREFIX: &str = "heldprop_r_puhelin_";
 
-const WIDE_SVG_SHA256: &str = "6f6b2cd6ca918ac5c8969a25ba19f7de76d58952876bea58c154b561a7e4dde7";
-const CLOSE_SVG_SHA256: &str = "5de41ad65eee7b6c9c5a690173b0984edc696605526097bd640c9bfac742c0f6";
+const WIDE_SVG_SHA256: &str = "ad03fdc13b211a1d5c839106c046044e1da71c66f40c013e340866d59b60a54d";
+const CLOSE_SVG_SHA256: &str = "739e626eff474cf7db96f496b7f87d912b0f35d32c8627adaf6b90cf7a6d5926";
 
 fn load() -> (motion_script::Script, motion_art::Document) {
     let path =

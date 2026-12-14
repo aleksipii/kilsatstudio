@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/ronja.kilsat",
-    "sha256": "e6e19737798dc63aa7192819a474bb73848cd637a872be3f37658916ea46b292"
+    "sha256": "429b8ef6ef6196084f3050db7f48a2966e556e85118690fe4c948b1c862d7e89"
   },
   "character": {
     "id": "RONJA",

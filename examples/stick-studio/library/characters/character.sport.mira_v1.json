@@ -31,7 +31,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/mira.kilsat",
-    "sha256": "d7df4859e1d55eeb842269221f52ae74790738320240b2b05ce8f37739417edb"
+    "sha256": "eb4cafe00cdc67056fbf32c5a5d706010943caf49e5151741d10c34c3ec57329"
   },
   "character": {
     "id": "MIRA",
