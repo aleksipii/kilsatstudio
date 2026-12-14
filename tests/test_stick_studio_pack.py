@@ -338,6 +338,14 @@ class CommittedPackTests(unittest.TestCase):
             with self.subTest(item=item['id']):
                 self.assertEqual(item['project_sha256'],packer.file_hash(self.PACK/item['project']))
 
+    def test_library_character_manifests_pin_the_committed_project_bytes(self):
+        manifests = sorted((self.PACK/'library/characters').glob('character.stick_studio.*.json'))
+        self.assertEqual(len(manifests),6)
+        for path in manifests:
+            geometry = json.loads(path.read_text())['geometry']
+            with self.subTest(manifest=path.name):
+                self.assertEqual(geometry['sha256'],packer.file_hash(self.PACK/geometry['path']))
+
     def test_arms_and_hands_draw_after_the_head_and_before_held_props(self):
         with mock.patch.object(sys,'path',[str(ROOT/'scripts'),*sys.path]):
             from stick_characters import characters
