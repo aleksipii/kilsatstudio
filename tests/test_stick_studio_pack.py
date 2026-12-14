@@ -1,7 +1,9 @@
 import copy
 import importlib.util
 import json
+import os
 from pathlib import Path
+import shutil
 import struct
 import sys
 import tempfile
@@ -361,6 +363,46 @@ class CommittedPackTests(unittest.TestCase):
                             self.assertGreater(order[limb],order[part['id']])
                     if part['joint'] in ('hand_l','hand_r') and part['id'] not in ('hand_l','hand_r'):
                         self.assertGreater(order[part['id']],order[part['joint']])
+
+
+class CastDrawOrderTests(unittest.TestCase):
+    """Part order is draw order: raised hands must cover the head, not hide behind it."""
+    LIMBS = ('upper_arm_l','forearm_l','hand_l','upper_arm_r','forearm_r','hand_r')
+
+    def assert_limbs_after_head_parts(self, name, parts):
+        order = {part['id']: index for index, part in enumerate(parts)}
+        for limb in self.LIMBS:
+            self.assertIn(limb,order,name)
+        last_head_part = max(index for index, part in enumerate(parts) if part['joint'] == 'head')
+        for limb in self.LIMBS:
+            self.assertGreater(order[limb],last_head_part,f'{name}: {limb} is drawn before a head part')
+        for part in parts:
+            if part['joint'] in ('hand_l','hand_r') and part['id'] not in ('hand_l','hand_r'):
+                self.assertGreater(order[part['id']],order[part['joint']],f'{name}: {part["id"]} must follow its hand')
+            if part['id'].startswith(('sleeve_','cuff_')):
+                self.assertGreater(order[part['id']],order[part['joint']],f'{name}: {part["id"]} must follow its arm stick')
+
+    def test_generated_cast_draws_arms_and_hands_after_every_head_part(self):
+        with mock.patch.object(sys,'path',[str(ROOT/'scripts'),*sys.path]):
+            import generate_character_library as library
+            catalog = library.CATALOG
+            self.assertEqual(len(catalog),39)
+            for index, spec in enumerate(catalog):
+                with self.subTest(character=spec['slug']):
+                    rig = library.build_rig(spec,index)['rig']
+                    self.assert_limbs_after_head_parts(spec['slug'],rig['parts'])
+
+    @unittest.skipUnless(shutil.which('cargo') or os.environ.get('KOETA_FORMAT_SCRIPT'),'MotionScript YAML reader needs cargo')
+    def test_committed_cast_projects_draw_arms_and_hands_after_every_head_part(self):
+        with mock.patch.object(sys,'path',[str(ROOT/'scripts'),*sys.path]):
+            import motion_source
+            files = sorted((ROOT/'examples/stick-studio/cast').glob('*.kilsat'))
+            self.assertEqual(len(files),39)
+            for path in files:
+                with self.subTest(project=path.name):
+                    source = json.loads(path.read_text(encoding='utf-8'))['source']
+                    for identifier, character in motion_source.loads(source)['characters'].items():
+                        self.assert_limbs_after_head_parts(identifier,character['rig']['parts'])
 
 
 if __name__ == '__main__':

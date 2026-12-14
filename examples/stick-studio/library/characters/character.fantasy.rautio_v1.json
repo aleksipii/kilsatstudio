@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/rautio.kilsat",
-    "sha256": "7d619684c4eb5d250b56ef16f474b4f9b6e08b5b7e11f133aedf928039e9b627"
+    "sha256": "c782eb9d2f04ccdddc86ee676edd776f25224547277f20f87d424ea03ea6bbb4"
   },
   "character": {
     "id": "RAUTIO",

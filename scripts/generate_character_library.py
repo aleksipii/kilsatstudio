@@ -882,9 +882,13 @@ def build_rig(spec, index):
         face[0] = poly("face", "head", rounded_rect(-41, -41, 41, 41, 14, 4), face[0]["color"], 0, 2.2)
     face = face[:1] + under + face[1:-1] + before_mouth + face[-1:]
     hands = [part for item in spec["hands"] for part in hand_item(item)]
+    # Draw order is part order: the arms, sleeves and hands follow the face, hair
+    # and headwear so a raised hand covers the head instead of vanishing behind
+    # it. Hand-held items stay last, in the grip over the hand.
     parts = (torso_behind + top_behind + b.legs() + bottoms(b, *spec["bottom"]) + b.spine()
-             + garment + top_details + torso_front + b.arms() + sleeves(b, sleeve, color)
-             + hat_behind + hair_behind + face + over + hair_front + hat_front + hands)
+             + garment + top_details + torso_front
+             + hat_behind + hair_behind + face + over + hair_front + hat_front
+             + b.arms() + sleeves(b, sleeve, color) + hands)
     covered = bool(spec["hat"]) and spec["hat"][0] in COVERING_HATS
     hair_views(parts, cover_back=not covered, nape=44.0 if spec["hair"][0] in FULL_BACK else 24.0)
     headwear_views(parts)

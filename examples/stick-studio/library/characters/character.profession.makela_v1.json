@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/makela.kilsat",
-    "sha256": "635d1db7883b231ad2337410e44d8c37218ef64a62d5a3cb205b6446778bbfb9"
+    "sha256": "267f7eb683d16062466e0aabf488479d051a8851f1277918802c8bdd830e7ecc"
   },
   "character": {
     "id": "MAKELA",

@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/toivo.kilsat",
-    "sha256": "fbb54d8046e259013270800a96dc03e0d70a635d157107ad3025c152f30e1638"
+    "sha256": "38ca1a8c7276a4f1deb79019d25592911b8b50e8ee6750324e0487ee6e68e47a"
   },
   "character": {
     "id": "TOIVO",

@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/ruuvi.kilsat",
-    "sha256": "9983d0852e1720a9ef625782374a5204035b46de03703c31da8bd91d77020653"
+    "sha256": "de60665f6e5a1f5703db782a3fd76b5567696b9614f1948b2746598aa00ff86f"
   },
   "character": {
     "id": "RUUVI",

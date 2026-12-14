@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/riitta.kilsat",
-    "sha256": "ce93a6dcfcb7810fb92540bee5a54abebcee457898a0e252610292b51b659b64"
+    "sha256": "d549e5526d92b02d0ee604ad67abca36b3677aedc2e4648a926dd83d09ea7ad9"
   },
   "character": {
     "id": "RIITTA",

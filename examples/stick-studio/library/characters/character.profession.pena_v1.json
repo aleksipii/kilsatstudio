@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/pena.kilsat",
-    "sha256": "d1ceae8fdb16639eec6c3cca1cf57d32c896cbbaca2eb9cf91f5af0f0789d6bd"
+    "sha256": "06a9c210052e2c700bfe906a2edf109a02ca686648d6fb4b487ba813095d7526"
   },
   "character": {
     "id": "PENA",

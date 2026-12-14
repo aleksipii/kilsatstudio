@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/antti.kilsat",
-    "sha256": "d98e3c0ce8c567e8820bea6d9a924bb127f816a1c8e7664ba9ef6d541e12d8a4"
+    "sha256": "396dd7d7f080ad9ab793a80eb566fd9dc176d64dc0a971b6261a1a4920cfcd26"
   },
   "character": {
     "id": "ANTTI",

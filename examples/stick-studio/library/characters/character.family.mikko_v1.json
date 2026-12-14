@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/mikko.kilsat",
-    "sha256": "db344ffb97983eca42616e0294f7a8180b6bb6c350b527d6332472ebe49f00d7"
+    "sha256": "0578b6699408e17e382db6ce9c7308ca8b346fead3005eeba0cdd7bfdfd1d367"
   },
   "character": {
     "id": "MIKKO",

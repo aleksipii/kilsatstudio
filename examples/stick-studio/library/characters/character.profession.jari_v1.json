@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/jari.kilsat",
-    "sha256": "c17bf1d992a327e55465ac3ff2709ce8666c5afdea6e2d637678b916772528bf"
+    "sha256": "1cc94781a06345e335b281b38860f54c5b2de10cb45b93ade72ce0a3ca41cc94"
   },
   "character": {
     "id": "JARI",

@@ -34,7 +34,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/helmi.kilsat",
-    "sha256": "4fcc19f5fb9b44fd68949a5e9894bfc0935d42f997086ba095c55f125542113b"
+    "sha256": "a3ac063debc32b2de07289e971fada2a2eb6a618966cb64d9db4a6d4c396d84b"
   },
   "character": {
     "id": "HELMI",

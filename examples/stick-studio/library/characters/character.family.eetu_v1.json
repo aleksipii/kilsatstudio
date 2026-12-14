@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/eetu.kilsat",
-    "sha256": "ecf1199006c7dc2fb9422436add692617df71fc9064217fb5dc23e9f2d30a7ba"
+    "sha256": "d74f7e63db0203dbbab84f7e2d175d86ee7dbb11bc6e0dca800921ccd9fa1ae6"
   },
   "character": {
     "id": "EETU",
