@@ -81,27 +81,27 @@ fn posed(r: &RigDefinition, offsets: &[(&str, f64)]) -> Vec<motion_rig::Evaluate
 const PASMA_SHEETS: [(&str, &str); 6] = [
     (
         "default",
-        "8e4e44e70d7c7133a5201fe1b9e8eba906c901eda4f91f67b63d83c7a5ff38da",
+        "1be0d629e4fc9172d19ae8986abc3534be0193fb4e2061de103a7af506a77d06",
     ),
     (
         "stick",
-        "c8d59c92af52ec23e1ef2893fb136d2b9eb117882993a0449dac3a46a286c149",
+        "a1733f78c96361b5aa431fc8e4409e06620daef5e96441994cd88af84fc4c06e",
     ),
     (
         "rubber_hose",
-        "4ae07b05528945ab4f376c2de60dc122874293159e517879c1580c87f7449da0",
+        "d8e6b5db7fd7c75fc15548bdc9f95de8bee8167f606ddc7bb9bb9e563f3344d8",
     ),
     (
         "flat_tv",
-        "bdf9f54af30b512f95e26d8be9b8e22c8215b974f662d628c9a8b76cbaf4f390",
+        "cdc7cff61ec94372319990b23c422ef8acf312e98a4d1c5337a9731cb975aa9b",
     ),
     (
         "geometric",
-        "fdaefa60758f5eeea8b6e0454e2acf92b9cdc4884b7e183e0cfb2230b73c96c7",
+        "931111c3c5fdf76267dbae184435247ff2f9ca6fa806768421ed92cbbf6102e6",
     ),
     (
         "cutout",
-        "2e6221f32b7353412bb82804ff34adb3a938b156881fbf25b683cf6e1ffb4133",
+        "5796999c2de57837e01071d3c3b193a562d3c8e89b7927a2b5ffef4e13009810",
     ),
 ];
 
