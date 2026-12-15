@@ -93,7 +93,7 @@ opus_configure="--prefix=$prefix --disable-shared --enable-static --disable-doc 
     || { tail -30 "$work/opus.log" >&2; exit 1; }
 
 tar -xJf "$cache/ffmpeg-$FFMPEG_VERSION.tar.xz" -C "$work"
-ffmpeg_configure="--prefix=$prefix --pkg-config-flags=--static --enable-gpl --enable-libx264 --enable-libvpx --enable-libopus \
+ffmpeg_configure="--prefix=$prefix --pkg-config-flags=--static --enable-gpl --enable-libx264 --enable-libvpx --enable-libopus --enable-zlib \
 --disable-shared --enable-static --disable-autodetect --enable-videotoolbox --enable-audiotoolbox \
 --disable-ffplay --disable-doc --disable-network --disable-debug \
 --extra-cflags=-mmacosx-version-min=$MIN_MACOS --extra-ldflags=-mmacosx-version-min=$MIN_MACOS"
@@ -115,6 +115,8 @@ for tool in ffmpeg ffprobe; do
 done
 "$output/bin/ffmpeg" -hide_banner -encoders 2>/dev/null | grep -q ' libx264 ' || { echo "libx264 missing" >&2; exit 1; }
 "$output/bin/ffmpeg" -hide_banner -encoders 2>/dev/null | grep -q ' prores_ks ' || { echo "prores_ks missing" >&2; exit 1; }
+# --disable-autodetect drops zlib, and with it the PNG codec the app feeds FFmpeg.
+"$output/bin/ffmpeg" -hide_banner -decoders 2>/dev/null | grep -q ' png ' || { echo "png decoder missing" >&2; exit 1; }
 for encoder in libvpx-vp9 libopus gif; do
     "$output/bin/ffmpeg" -hide_banner -encoders 2>/dev/null | grep -q " $encoder " || { echo "$encoder missing" >&2; exit 1; }
 done
