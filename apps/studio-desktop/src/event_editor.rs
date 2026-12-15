@@ -22,8 +22,26 @@ impl Draft {
         })
     }
 
+    /// Finnish message when the event's duration cannot be applied: it must
+    /// be finite, positive and fit inside the scene.
+    pub fn duration_problem(&self, scene_duration: f64) -> Option<String> {
+        let (Event::Move { duration, .. } | Event::Gesture { duration, .. }) = &self.event else {
+            return None;
+        };
+        let fits = duration.is_finite()
+            && *duration > 0.0
+            && scene_duration.is_finite()
+            && *duration <= scene_duration;
+        (!fits).then(|| "Keston on oltava positiivinen ja mahduttava kohtaukseen.".to_owned())
+    }
+
     /// Return true only when the user requests validation and application.
-    pub fn ui(&mut self, ui: &mut egui::Ui, actors: &[String]) -> bool {
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        actors: &[String],
+        scene_duration: Option<f64>,
+    ) -> bool {
         let (at, actor) = match &mut self.event {
             Event::Move { at, actor, .. }
             | Event::Speak { at, actor, .. }
@@ -43,6 +61,7 @@ impl Draft {
             })
             .named("Hahmo");
         number(ui, "Alku (s)", at);
+        let problem = scene_duration.and_then(|scene| self.duration_problem(scene));
         match &mut self.event {
             Event::Move {
                 x,
@@ -55,6 +74,7 @@ impl Draft {
                 number(ui, "X", x);
                 number(ui, "Y", y);
                 number(ui, "Kesto (s)", duration);
+                duration_hint(ui, problem.as_deref());
                 let current = gait.as_deref().unwrap_or("walk").to_owned();
                 egui::ComboBox::from_label("Askellaji")
                     .selected_text(gait_label(&current))
@@ -154,6 +174,7 @@ impl Draft {
                         }
                     });
                 number(ui, "Kesto (s)", duration);
+                duration_hint(ui, problem.as_deref());
             }
             Event::Speak {
                 text,
@@ -196,7 +217,13 @@ impl Draft {
             }
         }
         ui.small("Kun käytät muutoksia, koko käsikirjoitus tarkistetaan. YAML-muotoilu yhtenäistetään ja kommentit poistetaan. Kumoa palauttaa edellisen lähteen.");
-        ui.button("Käytä").clicked()
+        ui.add_enabled(problem.is_none(), egui::Button::new("Käytä"))
+            .clicked()
+    }
+}
+fn duration_hint(ui: &mut egui::Ui, problem: Option<&str>) {
+    if let Some(problem) = problem {
+        ui.colored_label(egui::Color32::LIGHT_RED, problem);
     }
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
@@ -309,5 +336,75 @@ pub(crate) fn facing_label(value: &str) -> &str {
         "right" => "Profiili oikealle",
         "back" => "Selkä katsojaan",
         _ => value,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn move_draft(duration: f64) -> Draft {
+        let script =
+            motion_script::parse(include_str!("../../../examples/hello-emma.yaml")).unwrap();
+        let mut draft = Draft::new(&script, 0, 0).unwrap();
+        let Event::Move { duration: d, .. } = &mut draft.event else {
+            panic!("first event is a move");
+        };
+        *d = duration;
+        draft
+    }
+
+    #[test]
+    fn duration_must_be_positive_finite_and_fit_the_scene() {
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, 12.5] {
+            let message = move_draft(bad).duration_problem(12.0).expect("rejected");
+            assert_eq!(
+                message,
+                "Keston on oltava positiivinen ja mahduttava kohtaukseen."
+            );
+        }
+        assert_eq!(move_draft(2.0).duration_problem(12.0), None);
+        assert_eq!(move_draft(12.0).duration_problem(12.0), None);
+    }
+
+    #[test]
+    fn events_without_a_duration_have_no_duration_problem() {
+        let script =
+            motion_script::parse(include_str!("../../../examples/hello-emma.yaml")).unwrap();
+        let speak = script.scenes[0]
+            .events
+            .iter()
+            .position(|event| matches!(event, Event::Speak { .. }))
+            .unwrap();
+        let draft = Draft::new(&script, 0, speak).unwrap();
+        assert_eq!(draft.duration_problem(12.0), None);
+    }
+
+    #[test]
+    fn the_apply_button_is_disabled_while_the_duration_is_invalid() {
+        let ctx = egui::Context::default();
+        let mut draft = move_draft(0.0);
+        let mut applied = true;
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                applied = draft.ui(ui, &["EMMA".to_owned()], Some(12.0));
+            });
+        });
+        assert!(!applied);
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                draft.ui(ui, &["EMMA".to_owned()], Some(12.0));
+            });
+        });
+        let shown: String = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::epaint::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+            .join("|");
+        assert!(shown.contains("Keston on oltava positiivinen"), "{shown}");
     }
 }

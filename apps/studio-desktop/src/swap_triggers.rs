@@ -41,6 +41,8 @@ pub struct State {
     new_set_name: String,
     new_set_kind: usize,
     new_variant: BTreeMap<String, String>,
+    /// Why the last "Lisää sarja" / "Lisää vaihtoehto" did nothing.
+    name_error: Option<String>,
 }
 
 struct Draft {
@@ -272,7 +274,7 @@ impl State {
                     key: key.to_owned(),
                     at: time,
                 });
-                self.last = Some(format!("{actor} · {key} → {}", trigger_label(trigger)));
+                self.last = Some(format!("{actor} · {key} › {}", trigger_label(trigger)));
             }
             self.revision = self.revision.wrapping_add(1);
         }
@@ -332,11 +334,11 @@ impl State {
             return Vec::new();
         }
         let header = if self.armed && playing {
-            format!("● TALLENNETAAN · {} painallusta", self.take.len())
+            format!("• TALLENNETAAN · {} painallusta", self.take.len())
         } else if self.armed {
             "Tallennus valmis: toista ja paina".into()
         } else {
-            "Laukaisimet · ⇧⌘R tallentaa".into()
+            "Laukaisimet · Cmd+Shift+R tallentaa".into()
         };
         let single_actor = triggers.iter().all(|(actor, _)| *actor == triggers[0].0);
         let mut variants = Vec::new();
@@ -449,7 +451,7 @@ impl State {
         source: &str,
         selected_actor: Option<&str>,
     ) -> Option<Option<SwapSets>> {
-        ui.checkbox(&mut self.armed, "Tallenna laukaisimet (⇧⌘R)")
+        ui.checkbox(&mut self.armed, "Tallenna laukaisimet (Cmd+Shift+R)")
             .on_hover_text(
                 "Kun näyttämö toistuu, laukaisinnäppäimet kirjoittavat tapahtumia ruudun tarkkuudella. Otto näkyy aikajanalla merkittynä esikatseluna heti ja kirjoitetaan tapahtumiksi, kun toisto pysähtyy; Kumoa poistaa koko oton ja palauttaa korvatut tapahtumat.",
             );
@@ -517,9 +519,14 @@ impl State {
                                 .desired_width(120.0),
                         )
                         .named("Uuden vaihtoehdon nimi");
-                        if ui.button("Lisää vaihtoehto").clicked() && !entry.trim().is_empty() {
-                            add_variant(set, entry.trim(), rig);
-                            entry.clear();
+                        if ui.button("Lisää vaihtoehto").clicked() {
+                            match add_variant_checked(set, entry, rig) {
+                                Ok(()) => {
+                                    entry.clear();
+                                    self.name_error = None;
+                                }
+                                Err(error) => self.name_error = Some(error),
+                            }
                         }
                     });
                     if ui.button(format!("Poista sarja {name}")).clicked() {
@@ -546,18 +553,19 @@ impl State {
                 })
                 .response
                 .named("Uuden sarjan laji");
-            let name = self.new_set_name.trim().to_owned();
-            if ui.button("Lisää sarja").clicked()
-                && !name.is_empty()
-                && !draft.swaps.sets.contains_key(&name)
-            {
-                draft
-                    .swaps
-                    .sets
-                    .insert(name, new_set(KINDS[self.new_set_kind].0));
-                self.new_set_name.clear();
+            if ui.button("Lisää sarja").clicked() {
+                match add_set_checked(&mut draft.swaps, &self.new_set_name, self.new_set_kind) {
+                    Ok(()) => {
+                        self.new_set_name.clear();
+                        self.name_error = None;
+                    }
+                    Err(error) => self.name_error = Some(error),
+                }
             }
         });
+        if let Some(error) = &self.name_error {
+            ui.colored_label(egui::Color32::LIGHT_RED, error);
+        }
         // Triggers.
         ui.label(egui::RichText::new("Laukaisimet").strong());
         let targets = trigger_targets(&draft.swaps);
@@ -695,6 +703,43 @@ fn new_set(kind: &str) -> SwapSet {
             variants: BTreeMap::new(),
         },
     }
+}
+
+/// Adds a swap set. A missing or taken name is reported in Finnish instead
+/// of being ignored.
+fn add_set_checked(swaps: &mut SwapSets, name: &str, kind: usize) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Anna sarjalle nimi ennen lisäämistä.".into());
+    }
+    if swaps.sets.contains_key(name) {
+        return Err(format!(
+            "Sarja nimeltä \"{name}\" on jo olemassa. Valitse toinen nimi."
+        ));
+    }
+    swaps
+        .sets
+        .insert(name.to_owned(), new_set(KINDS[kind.min(KINDS.len() - 1)].0));
+    Ok(())
+}
+
+/// Adds a variant; an empty or already used name is a Finnish error.
+fn add_variant_checked(
+    set: &mut SwapSet,
+    name: &str,
+    rig: Option<&motion_rig::RigDefinition>,
+) -> Result<(), String> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err("Anna vaihtoehdolle nimi ennen lisäämistä.".into());
+    }
+    if set.variant_names().contains(&name) {
+        return Err(format!(
+            "Vaihtoehto nimeltä \"{name}\" on jo tässä sarjassa. Valitse toinen nimi."
+        ));
+    }
+    add_variant(set, name, rig);
+    Ok(())
 }
 
 fn add_variant(set: &mut SwapSet, name: &str, rig: Option<&motion_rig::RigDefinition>) {
@@ -1093,7 +1138,7 @@ impl crate::Studio {
                 .header_response
                 .on_hover_text(
                     "Vaihda suuta, käsiä, esineitä tai asentoa näppäimellä toiston aikana. \
-                     ⇧⌘R kytkee tallennuksen; otto tulee aikajanalle yhtenä Kumoa-askeleena.",
+                     Cmd+Shift+R kytkee tallennuksen; otto tulee aikajanalle yhtenä Kumoa-askeleena.",
                 );
         });
         if let Some(swaps) = apply {
@@ -1103,6 +1148,41 @@ impl crate::Studio {
             let result = motion_script::apply_swaps(&self.source, &actor, swaps);
             self.apply_structure(result);
         }
+    }
+}
+
+#[cfg(test)]
+mod name_error_tests {
+    use super::*;
+
+    #[test]
+    fn a_taken_set_name_is_reported_in_finnish_and_changes_nothing() {
+        let mut swaps = SwapSets::default();
+        assert_eq!(add_set_checked(&mut swaps, " hattu ", 1), Ok(()));
+        assert!(swaps.sets.contains_key("hattu"));
+        let error = add_set_checked(&mut swaps, "hattu", 0).unwrap_err();
+        assert!(
+            error.contains("jo olemassa") && error.contains("hattu"),
+            "{error}"
+        );
+        assert_eq!(swaps.sets.len(), 1);
+        assert_eq!(
+            swaps.sets["hattu"].kind(),
+            "parts",
+            "the existing set is untouched"
+        );
+        assert!(add_set_checked(&mut swaps, "  ", 0)
+            .unwrap_err()
+            .contains("nimi"));
+    }
+
+    #[test]
+    fn a_taken_variant_name_is_reported() {
+        let mut set = new_set("expression");
+        assert_eq!(add_variant_checked(&mut set, "iloinen", None), Ok(()));
+        let error = add_variant_checked(&mut set, "iloinen", None).unwrap_err();
+        assert!(error.contains("jo tässä sarjassa"), "{error}");
+        assert_eq!(set.variant_names().len(), 1);
     }
 }
 
@@ -1160,7 +1240,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut studio = demo_studio();
         let before = studio.source.clone();
-        // ⇧⌘R arms recording.
+        // Cmd+Shift+R arms recording.
         frame(
             &ctx,
             &mut studio,

@@ -66,7 +66,7 @@ const EDGE_GRAB: f32 = 5.0;
 const INSERT_FRAMES: u64 = 2;
 const RATE: f64 = DIALOGUE_SAMPLE_RATE as f64;
 
-const LANE_NAME: &str = "Suun muodot (viseemit). ←/→ valitsee edellisen tai seuraavan muodon, ↑/↓ vaihtaa repliikkiä, Alt+←/→ siirtää muotoa ruudun (Alt+Shift: 10 ruutua), Shift+←/→ siirtää loppureunaa ja Cmd+Shift+←/→ alkureunaa ruudun, V ja Shift+V vaihtavat muodon, S jakaa toistopäästä, Enter lisää muodon toistopäähän, Delete poistaa, Esc peruu vedon. Muokattu ajoitus on käsin tehty, ei pakotettu kohdistus. Kumoa palauttaa jokaisen muutoksen yhdellä askeleella.";
+const LANE_NAME: &str = "Suun muodot (viseemit). Vasen- ja oikeanuoli valitsee edellisen tai seuraavan muodon, ylös- ja alasnuoli vaihtaa repliikkiä, Alt+vasen- tai oikeanuoli siirtää muotoa ruudun (Alt+Shift: 10 ruutua), Shift+vasen- tai oikeanuoli siirtää loppureunaa ja Cmd+Shift+vasen- tai oikeanuoli alkureunaa ruudun, V ja Shift+V vaihtavat muodon, S jakaa toistopäästä, Enter lisää muodon toistopäähän, Delete poistaa, Esc peruu vedon. Muokattu ajoitus on käsin tehty, ei pakotettu kohdistus. Kumoa palauttaa jokaisen muutoksen yhdellä askeleella.";
 
 /// A bar on a line: `line` indexes the scene's dialogue clips, `bar` its bars.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -224,7 +224,7 @@ pub(crate) enum LaneKey {
     Cancel,
 }
 
-fn read_lane_key(input: &mut egui::InputState) -> Option<LaneKey> {
+pub(crate) fn read_lane_key(input: &mut egui::InputState) -> Option<LaneKey> {
     use egui::{Key, Modifiers};
     let mut take = |modifiers, key| input.consume_key(modifiers, key);
     let arrows = [(Key::ArrowLeft, -1i64), (Key::ArrowRight, 1)];

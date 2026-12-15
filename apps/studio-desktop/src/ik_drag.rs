@@ -30,7 +30,7 @@ const LABEL_WIDTH: f32 = 112.0;
 /// Keys closer than this are the same key.
 const SAME_TIME: f64 = 1e-6;
 
-const LANES_NAME: &str = "IK-raidat. ←/→ valitsee edellisen tai seuraavan avaimen, ↑/↓ vaihtaa raitaa, Alt+←/→ siirtää avainta ruudun (Alt+Shift: 10 ruutua), Enter lisää avaimen toistopäähän nykyisestä asennosta, Delete poistaa avaimen, Esc peruu vedon. Kumoa palauttaa jokaisen muutoksen yhdellä askeleella.";
+const LANES_NAME: &str = "IK-raidat. Vasen- ja oikeanuoli valitsee edellisen tai seuraavan avaimen, ylös- ja alasnuoli vaihtaa raitaa, Alt+vasen- tai oikeanuoli siirtää avainta ruudun (Alt+Shift: 10 ruutua), Enter lisää avaimen toistopäähän nykyisestä asennosta, Delete poistaa avaimen, Esc peruu vedon. Kumoa palauttaa jokaisen muutoksen yhdellä askeleella.";
 
 /// Finnish name of a hand or foot.
 pub fn effector_label(effector: &str) -> &'static str {
@@ -876,7 +876,7 @@ fn nearest(track: &IkTrack, time: f64) -> Option<f64> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum LaneKey {
+pub(crate) enum LaneKey {
     Select { forward: bool },
     Row { down: bool },
     Nudge(i32),
@@ -885,7 +885,7 @@ enum LaneKey {
     Cancel,
 }
 
-fn read_lane_key(input: &mut egui::InputState) -> Option<LaneKey> {
+pub(crate) fn read_lane_key(input: &mut egui::InputState) -> Option<LaneKey> {
     use egui::{Key, Modifiers};
     let mut take = |modifiers, key| input.consume_key(modifiers, key);
     for (modifiers, frames) in [(Modifiers::ALT | Modifiers::SHIFT, 10), (Modifiers::ALT, 1)] {
