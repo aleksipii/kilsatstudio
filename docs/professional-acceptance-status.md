@@ -10,11 +10,11 @@ mittausta, tila on EI TESTATTU.
 
 | Tunniste | Tila | Peruste |
 | --- | --- | --- |
-| AC-1.1 | EI TESTATTU | Käyttäjä raportoi yhden M1-ajon (2026-10-16, kaksi ääntä); korpusajoa 10 lauseella ei ole tallennettu |
+| AC-1.1 | LÄPI (osittain) | 2026-12-15: 40/40 englanninkielistä lausetta (20 x 2 ääntä) syntyi offline CPU:lla, 24 kHz, 2,1-3,9 s, verkko estetty; kriteeri vaatii 3 ääntä (tehty 2) eikä korvakuuntelua ole tehty. [Mittaus](lipsync-measurement-2026-12.md) |
 | AC-1.2 | EI TESTATTU | Piper on bundlessa; korpusmittausta ei ole |
 | AC-1.3 | EI TESTATTU | Yksikkötestit olemassa; vaatii tämän kriteerin rajaaman tarkistuksen |
-| AC-1.4 | EI TESTATTU | Rhubarb (x86_64) ei ajettu; arm64-tietue puuttuu |
-| AC-1.5 | EI TESTATTU | `lipsync-timing-evaluation.md` mittaa vain konsistenssia arvioiden välillä, ei totuutta vastaan |
+| AC-1.4 | EI TESTATTU | Rhubarb 1.14.0 ladattu ja tarkistettu, mutta binääri on x86_64 eikä koneella ole Rosettaa: ei ajettavissa. arm64-versiota ei ole julkaistu |
+| AC-1.5 | EI TESTATTU | Siirtymäkohtaista mittausta ei ole. Alustava: lausuman alun virhe vs. mallin sanaleimat p50 37 / p95 60 ms (40 lausumaa), mutta Kokoron leimat poikkeavat äänen lopusta +288 ms, joten ne eivät kelpaa referenssiksi. Katso mittausdokumentti |
 | AC-1.6 | EI TESTATTU | Yksikkötestejä on; kattavuutta rajaa vasten ei ole arvioitu |
 | AC-1.7 | EI TESTATTU | - |
 | AC-1.8 | EI TESTATTU | Export-acceptance Kokoro/tuodulla dialogilla avoin master-progressin mukaan |
