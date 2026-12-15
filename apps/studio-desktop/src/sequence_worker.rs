@@ -131,11 +131,11 @@ impl Task {
             } => Update::Frame {
                 generation: *generation,
                 sample_frame: *sample_frame,
-                result: Err("Project frame worker panicked".into()),
+                result: Err("Projektin kuvatyö kaatui".into()),
             },
             Self::Export { generation, .. } => Update::Exported {
                 generation: *generation,
-                result: Err("Project export worker panicked".into()),
+                result: Err("Projektin vientityö kaatui".into()),
             },
         }
     }
@@ -241,7 +241,7 @@ fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
             result: prepared
                 .preview
                 .render_frame_captions(sample_frame, 512, &cancel, captions)
-                .map_err(|e| e.to_string()),
+                .map_err(|e| crate::fi_errors::localize(&e.to_string())),
         },
         Task::Export {
             generation,
@@ -348,7 +348,7 @@ fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
             };
             Update::Exported {
                 generation,
-                result: result.map_err(|e| e.to_string()),
+                result: result.map_err(|e| crate::fi_errors::localize(&e.to_string())),
             }
         }
     }
@@ -357,7 +357,10 @@ fn prepare(
     request: PrepareRequest,
     progress: &(impl Fn(Update) + Sync),
 ) -> Result<Prepared, String> {
-    request.cancel.check().map_err(|e| e.to_string())?;
+    request
+        .cancel
+        .check()
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if request.alignments.len() > 100_000 {
         return Err("Projektin ajoitusten JSON ylittää 100 kt".into());
     }
@@ -365,9 +368,10 @@ fn prepare(
         BTreeMap::new()
     } else {
         serde_json::from_str(&request.alignments)
-            .map_err(|e| format!("Project alignment JSON: {e}"))?
+            .map_err(|e| format!("Projektin kohdistus-JSON: {e}"))?
     };
-    let timeline = SequenceTimeline::compile(&request.script).map_err(|e| e.to_string())?;
+    let timeline = SequenceTimeline::compile(&request.script)
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     let source = timeline
         .spans()
         .iter()
@@ -379,13 +383,15 @@ fn prepare(
                 .into(),
         );
     }
-    let jobs =
-        motion_voice::dialogue_jobs(&request.script, &request.root).map_err(|e| e.to_string())?;
+    let jobs = motion_voice::dialogue_jobs(&request.script, &request.root)
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if jobs.len() > 10_000 {
         return Err("Projektin dialogityön raja ylittyi".into());
     }
     if let Some(id) = inputs.keys().find(|id| !jobs.iter().any(|j| j.id == **id)) {
-        return Err(format!("Unknown project alignment dialogue ID {id}"));
+        return Err(format!(
+            "Projektin kohdistuksessa on tuntematon vuorosanan tunnus {id}"
+        ));
     }
     let provider = crate::scene_worker::speech_provider(
         request.policy,
@@ -412,7 +418,10 @@ fn prepare(
         PREPARE_WORKERS,
         progress,
     )?;
-    request.cancel.check().map_err(|e| e.to_string())?;
+    request
+        .cancel
+        .check()
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     let script = Arc::new(request.script);
     let art = Arc::new(request.art);
     let rendered = Arc::new(rendered);
@@ -422,7 +431,7 @@ fn prepare(
         Some(art.clone()),
         &request.cancel,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     Ok(Prepared {
         script,
         art,
@@ -482,7 +491,10 @@ fn run_stages(
         let (completed, scene_id) = (&completed, scene.id.as_str());
         graph
             .add(&name, &[], move |_| {
-                request.cancel.check().map_err(|e| e.to_string())?;
+                request
+                    .cancel
+                    .check()
+                    .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
                 let local = inputs
                     .iter()
                     .filter(|(id, _)| jobs.iter().any(|j| j.scene == scene_id && j.id == **id))
@@ -510,11 +522,11 @@ fn run_stages(
                     &request.cancel,
                     |p| report(p.completed),
                 )
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
                 report(prepared.prepared.clips.len());
                 Ok(Stage::Scene(prepared))
             })
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
         scene_names.push(name);
     }
     let deps: Vec<&str> = scene_names.iter().map(String::as_str).collect();
@@ -529,9 +541,9 @@ fn run_stages(
                 .collect();
             motion_voice::sequence::mix_sequence(timeline, &rendered, &request.cancel)
                 .map(Stage::Mix)
-                .map_err(|e| e.to_string())
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     graph
         .add("peaks", &["mix"], |mix| {
             let Stage::Mix(audio) = mix[0].as_ref() else {
@@ -539,12 +551,12 @@ fn run_stages(
             };
             motion_audio::waveform_peaks(audio, audio.frames().div_ceil(700).max(1))
                 .map(Stage::Peaks)
-                .map_err(|e| e.to_string())
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))
         })
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     let results = graph
         .run(workers, || request.cancel.is_cancelled())
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
 
     let mut stages = Vec::with_capacity(results.len());
     for (_, outcome) in results {
@@ -561,7 +573,7 @@ fn run_stages(
                     .cancel
                     .check()
                     .err()
-                    .map(|e| e.to_string())
+                    .map(|e| crate::fi_errors::localize(&e.to_string()))
                     .unwrap_or_else(|| "Puheen tuottaminen peruttiin".into()))
             }
             // The failed dependency itself precedes its dependants in registration order.
@@ -577,7 +589,7 @@ fn run_stages(
     let mut alignment_statuses = BTreeMap::new();
     for scene_index in 0..request.script.scenes.len() {
         let Some(stage) = stages.next() else {
-            return Err("Project preparation lost a scene result".into());
+            return Err("Projektin valmistelu menetti kohtaustuloksen".into());
         };
         let Ok(Stage::Scene(scene)) = Arc::try_unwrap(stage) else {
             return Err("Projektin valmistelun kohtaustulos on yhä jaettu".into());
@@ -594,7 +606,7 @@ fn run_stages(
         rendered.push(scene_render);
     }
     let (Some(mix), Some(peaks)) = (stages.next(), stages.next()) else {
-        return Err("Project preparation lost its mix result".into());
+        return Err("Projektin valmistelu menetti miksaustuloksen".into());
     };
     let (Ok(Stage::Mix(audio)), Ok(Stage::Peaks(peaks))) =
         (Arc::try_unwrap(mix), Arc::try_unwrap(peaks))
@@ -612,7 +624,7 @@ fn run_stages(
                     scene.audio.frames() as u64,
                     scene.audio.channels,
                 )
-                .map_err(|e| e.to_string())?,
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?,
         );
     }
     reservations.push(
@@ -622,7 +634,7 @@ fn run_stages(
                 audio.frames() as u64,
                 audio.channels,
             )
-            .map_err(|e| e.to_string())?,
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?,
     );
     Ok(Stages {
         rendered,
@@ -849,7 +861,10 @@ mod tests {
         let mut rendered = Vec::new();
         let mut statuses = BTreeMap::new();
         for index in 0..request.script.scenes.len() {
-            request.cancel.check().map_err(|e| e.to_string())?;
+            request
+                .cancel
+                .check()
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
             let prepared = motion_voice::scene_audio::prepare_scene_with_alignment_inputs(
                 &request.script,
                 index,
@@ -860,14 +875,14 @@ mod tests {
                 &request.cancel,
                 |_| {},
             )
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
             statuses.extend(prepared.alignment_statuses);
             rendered.push(prepared.prepared.rendered);
         }
         let audio = motion_voice::sequence::mix_sequence(timeline, &rendered, &request.cancel)
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
         let peaks = motion_audio::waveform_peaks(&audio, audio.frames().div_ceil(700).max(1))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
         Ok(Stages {
             rendered,
             alignment_statuses: statuses,

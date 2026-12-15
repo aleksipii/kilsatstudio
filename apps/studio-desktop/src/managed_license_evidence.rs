@@ -9,22 +9,25 @@ fn digest(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 fn read(path: &Path, limit: u64) -> Result<Vec<u8>, String> {
-    let file = File::open(path).map_err(|e| format!("Missing managed evidence: {e}"))?;
-    let metadata = file.metadata().map_err(|e| e.to_string())?;
+    let file = File::open(path).map_err(|e| format!("Lisenssiaineisto puuttuu: {e}"))?;
+    let metadata = file
+        .metadata()
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if !metadata.is_file() || metadata.len() > limit {
         return Err("Lisenssiaineisto ylittää kokorajan tai ei ole tiedosto".into());
     }
     let mut bytes = Vec::new();
     file.take(limit + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if bytes.len() as u64 > limit {
         return Err("Lisenssiaineisto ylittää kokorajan".into());
     }
     Ok(bytes)
 }
 fn checked_json(bytes: &[u8]) -> Result<Value, String> {
-    serde_json::from_slice(bytes).map_err(|e| format!("Invalid managed evidence JSON: {e}"))
+    serde_json::from_slice(bytes)
+        .map_err(|e| format!("Lisenssiaineiston JSON on virheellinen: {e}"))
 }
 
 pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
@@ -35,7 +38,9 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
     if reference.is_null() {
         return Ok(());
     }
-    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let root = root
+        .canonicalize()
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     let expected = root.join("evidence/index.json");
     let path = Path::new(
         reference["path"]
@@ -43,15 +48,17 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
             .ok_or("Lisenssiaineiston polku puuttuu")?,
     );
     if reference["schema_version"].as_u64() != Some(1) || !path.is_absolute() {
-        return Err("Invalid managed evidence reference".into());
+        return Err("Lisenssiaineiston viittaus on virheellinen".into());
     }
-    let path = path.canonicalize().map_err(|e| e.to_string())?;
+    let path = path
+        .canonicalize()
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if path != expected || !path.starts_with(&root) {
         return Err("Lisenssiaineiston polku on kansionsa ulkopuolella".into());
     }
     let raw = read(&path, MIB)?;
     if reference["sha256"].as_str() != Some(digest(&raw).as_str()) {
-        return Err("Managed evidence index hash mismatch".into());
+        return Err("Lisenssiaineiston hakemiston tiiviste ei täsmää".into());
     }
     let index = checked_json(&raw)?;
     let revision = profile["revision"]
@@ -61,19 +68,19 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
         || index["revision"].as_str() != Some(revision)
         || index["distribution_approved"].as_bool() != Some(false)
     {
-        return Err("Managed evidence revision/schema/approval mismatch".into());
+        return Err("Lisenssiaineiston versio, skeema tai hyväksyntä ei täsmää".into());
     }
     let model_revision = index["setup_manifest"]["model_revision"]
         .as_str()
         .filter(|s| !s.is_empty())
         .ok_or("Asennusluettelon versiotunnus puuttuu")?;
     if !revision.starts_with(&format!("{model_revision}:")) {
-        return Err("Managed evidence manifest revision mismatch".into());
+        return Err("Lisenssiaineiston luettelon versio ei täsmää".into());
     }
     let files = index["files"]
         .as_array()
         .filter(|f| f.len() == 2)
-        .ok_or("Managed evidence file set mismatch")?;
+        .ok_or("Lisenssiaineiston tiedostot eivät täsmää")?;
     let directory = path.parent().ok_or("Lisenssiaineiston kansio puuttuu")?;
     let mut freeze = None;
     let mut distributions = None;
@@ -84,12 +91,12 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
         let limit = match name {
             "freeze.txt" if freeze.is_none() => MIB,
             "distributions.json" if distributions.is_none() => 8 * MIB,
-            _ => return Err("Managed evidence file set mismatch".into()),
+            _ => return Err("Lisenssiaineiston tiedostot eivät täsmää".into()),
         };
         let selected = directory
             .join(name)
             .canonicalize()
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
         if selected.parent() != Some(directory) {
             return Err("Lisenssiaineiston tiedosto on kansion ulkopuolella".into());
         }
@@ -97,7 +104,7 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
         if item["size_bytes"].as_u64() != Some(bytes.len() as u64)
             || item["sha256"].as_str() != Some(digest(&bytes).as_str())
         {
-            return Err("Managed evidence file size/hash mismatch".into());
+            return Err("Lisenssiaineiston tiedoston koko tai tiiviste ei täsmää".into());
         }
         if name == "freeze.txt" {
             freeze = Some(bytes);
@@ -108,7 +115,7 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
     let freeze = freeze.ok_or("Pakettiluettelo (freeze) puuttuu")?;
     std::str::from_utf8(&freeze).map_err(|_| "Pakettiluettelo (freeze) ei ole UTF-8-muotoinen")?;
     if !revision.ends_with(&format!(":{}", digest(&freeze))) {
-        return Err("Managed freeze revision mismatch".into());
+        return Err("Pakettiluettelon (freeze) versio ei täsmää".into());
     }
     let distributions = checked_json(&distributions.ok_or("Jakelupakettien aineisto puuttuu")?)?;
     if distributions["schema_version"].as_u64() != Some(1)
@@ -116,7 +123,7 @@ pub fn validate(root: &Path, profile: &Value) -> Result<(), String> {
             .as_array()
             .is_none_or(|a| a.len() > 2000)
     {
-        return Err("Invalid installed distribution evidence".into());
+        return Err("Asennetun jakelun todiste on virheellinen".into());
     }
     Ok(())
 }

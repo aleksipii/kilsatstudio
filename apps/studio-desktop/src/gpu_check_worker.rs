@@ -50,7 +50,7 @@ impl Worker {
         let cancel = Arc::new(AtomicBool::new(false));
         self.tasks
             .try_send((helper, output, cancel.clone()))
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
         self.cancel = Some(cancel);
         self.busy = true;
         Ok(())
@@ -82,7 +82,7 @@ pub fn bundled_helper() -> Result<PathBuf, String> {
             "Metal-tarkistus vaatii paketoidun macOS-sovelluksen fyysisellä Macilla.".into(),
         );
     }
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let exe = std::env::current_exe().map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     let macos = exe.parent().ok_or("Missing app executable directory")?;
     if macos.file_name().and_then(|s| s.to_str()) != Some("MacOS") {
         return Err(
@@ -98,7 +98,7 @@ pub fn bundled_helper() -> Result<PathBuf, String> {
         .file_type()
         .is_symlink()
     {
-        return Err("Symlinked GPU helper refused".into());
+        return Err("GPU-apuohjelma on symbolinen linkki; sitä ei käytetä".into());
     }
     if !helper.is_file() {
         return Err("Sovelluksen GPU-apuohjelma puuttuu".into());
@@ -116,7 +116,7 @@ fn run(helper: &Path, output: &Path, cancel: &AtomicBool) -> Result<Evidence, St
         return Err("Tuloskansion yläkansion on oltava olemassa".into());
     }
     if cancel.load(Ordering::Relaxed) {
-        return Err("Cancelled".into());
+        return Err("Peruttu".into());
     }
     let mut child = Command::new(helper)
         .arg("--metal")
@@ -142,24 +142,26 @@ fn run(helper: &Path, output: &Path, cancel: &AtomicBool) -> Result<Evidence, St
 }
 fn bounded(path: &Path, max: u64) -> Result<Vec<u8>, String> {
     use std::io::Read;
-    let metadata = std::fs::symlink_metadata(path).map_err(|e| e.to_string())?;
+    let metadata =
+        std::fs::symlink_metadata(path).map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if !metadata.is_file() || metadata.len() > max {
         return Err("GPU-tulostiedosto on virheellinen tai liian suuri".into());
     }
     let mut bytes = Vec::new();
     std::fs::File::open(path)
-        .map_err(|e| e.to_string())?
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?
         .take(max + 1)
         .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if bytes.len() as u64 > max {
-        return Err("GPU evidence grew beyond limit".into());
+        return Err("GPU-todiste kasvoi sallitun rajan yli".into());
     }
     Ok(bytes)
 }
 fn validate(output: &Path) -> Result<Evidence, String> {
     let bytes = bounded(&output.join("report.json"), 65536)?;
-    let report: serde_json::Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let report: serde_json::Value =
+        serde_json::from_slice(&bytes).map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
     if report["schema_version"] != 1
         || report["fixture"] != "original-offscreen-v1"
         || report["backend"] != "Metal"
@@ -182,10 +184,10 @@ fn validate(output: &Path) -> Result<Evidence, String> {
     }
     let rgba = bounded(&output.join("fixture.rgba"), 256 * 256 * 4)?;
     if rgba.len() != 256 * 256 * 4 {
-        return Err("GPU raw image has incorrect size".into());
+        return Err("GPU-raakakuvan koko on väärä".into());
     }
     Ok(Evidence {
-        report: String::from_utf8(bytes).map_err(|e| e.to_string())?,
+        report: String::from_utf8(bytes).map_err(|e| crate::fi_errors::localize(&e.to_string()))?,
         rgba,
     })
 }

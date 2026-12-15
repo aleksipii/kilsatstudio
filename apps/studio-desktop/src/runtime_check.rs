@@ -78,7 +78,7 @@ fn output_dir() -> Result<OutputDir, String> {
 fn read_output(path: &PathBuf) -> Result<String, String> {
     let mut text = String::new();
     File::open(path)
-        .map_err(|e| e.to_string())?
+        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?
         .take(LIMIT + 1)
         .read_to_string(&mut text)
         .map_err(|e| format!("Virheellinen esitarkistuksen tulos: {e}"))?;
@@ -112,8 +112,8 @@ fn run(request: Request, timeout: Duration, stop: &AtomicBool) -> Result<String,
         .env("TRANSFORMERS_OFFLINE", "1")
         .stdin(Stdio::null());
     command
-        .stdout(File::create(&stdout).map_err(|e| e.to_string())?)
-        .stderr(File::create(&stderr).map_err(|e| e.to_string())?);
+        .stdout(File::create(&stdout).map_err(|e| crate::fi_errors::localize(&e.to_string()))?)
+        .stderr(File::create(&stderr).map_err(|e| crate::fi_errors::localize(&e.to_string()))?);
     let mut child = command.spawn().map_err(|e| {
         format!("Asetettua Pythonia ei voi käynnistää: {e}. Valitse asennettu Python-ohjelma.")
     })?;
@@ -138,7 +138,7 @@ fn run(request: Request, timeout: Duration, stop: &AtomicBool) -> Result<String,
             Err(e) => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("Cannot monitor preflight: {e}"));
+                return Err(format!("Esitarkistuksen seuranta epäonnistui: {e}"));
             }
         }
     };
@@ -154,7 +154,9 @@ fn summarize(output: &str, code: Option<i32>, stderr: &str) -> Result<String, St
         )
     })?;
     if report["schema_version"] != 1 || !report["ok"].is_boolean() || !report["errors"].is_array() {
-        return Err("Unsupported preflight report; update doctor.py beside runtime.py.".into());
+        return Err(
+            "Esitarkistuksen raporttia ei tueta; päivitä doctor.py runtime.py:n viereen.".into(),
+        );
     }
     if code == Some(0)
         && report["ok"] == true

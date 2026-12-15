@@ -165,9 +165,12 @@ mod macos {
             frame: u64,
             paused: bool,
         ) -> Result<Self, String> {
-            audio.validate().map_err(|e| e.to_string())?;
+            audio
+                .validate()
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
             let base = frame.min(audio.frames() as u64);
-            let sink = Sink::try_new(handle).map_err(|e| format!("Create audio sink: {e}"))?;
+            let sink =
+                Sink::try_new(handle).map_err(|e| format!("Äänilähdön luonti epäonnistui: {e}"))?;
             sink.pause();
             sink.append(PcmSource {
                 index: base as usize * audio.channels as usize,
