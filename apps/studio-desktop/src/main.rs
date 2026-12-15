@@ -248,6 +248,9 @@ struct Studio {
     last_stage_rect: Option<egui::Rect>,
     /// The export buttons are drawn under the inspector body, not inside it.
     export_pinned: bool,
+    /// Where the keyboard focus was in the previous frame.
+    previous_focus: Option<(egui::Id, egui::Rect)>,
+    project_region: egui::Rect,
     /// The macOS Quit menu item has been pointed at the window close.
     quit_menu_ready: bool,
     /// Roving focus of the motion block palette.
@@ -559,6 +562,8 @@ impl Default for Studio {
             last_rects: None,
             last_stage_rect: None,
             export_pinned: false,
+            previous_focus: None,
+            project_region: egui::Rect::NOTHING,
             quit_menu_ready: false,
             palette_cursor: 0,
             palette_focus: None,
@@ -5498,6 +5503,7 @@ impl Studio {
                     self.dock_tabs_ui(ui, tabs);
                 }
                 if let Some(rect) = rects.left {
+                    self.project_region = rect;
                     region(ui, rect, "dock_project", side, 8.0, |ui| {
                         self.project_ui(ui)
                     });
@@ -5507,7 +5513,10 @@ impl Studio {
                         egui::ScrollArea::vertical()
                             .id_salt("viewport_scroll")
                             .auto_shrink([false, false])
-                            .show(ui, |ui| self.scene_ui(ui));
+                            .show(ui, |ui| {
+                                self.reveal_focus(ui, rect);
+                                self.scene_ui(ui);
+                            });
                     });
                 }
                 if let Some(rect) = rects.right {
@@ -5523,6 +5532,10 @@ impl Studio {
                 region(ui, rects.status, "dock_status", side, 3.0, |ui| {
                     self.status_bar_ui(ui)
                 });
+                self.previous_focus = ui
+                    .ctx()
+                    .memory(|m| m.focused())
+                    .and_then(|id| ui.ctx().read_response(id).map(|r| (id, r.rect)));
                 // Draggable gaps between the regions of the full layout.
                 if let (Some(left), Some(stage), Some(right), Some(timeline)) =
                     (rects.left, rects.stage, rects.right, rects.timeline)
@@ -5647,6 +5660,33 @@ impl Studio {
         }
     }
 
+    /// Keyboard focus that lands on a control scrolled out of sight scrolls it
+    /// back into view. egui does not do this itself, so a long Tab chain would
+    /// leave the focus ring off screen. Called inside a scroll area's content
+    /// for the region `region`: a focus change is attributed to that region
+    /// when the control sits in its columns and either is partly clipped by it
+    /// or follows a control that was inside it.
+    fn reveal_focus(&mut self, ui: &mut egui::Ui, region: egui::Rect) {
+        let ctx = ui.ctx().clone();
+        let Some(focused) = ctx.memory(|m| m.focused()) else {
+            return;
+        };
+        if self.previous_focus.is_some_and(|(id, _)| id == focused) {
+            return;
+        }
+        let Some(rect) = ctx.read_response(focused).map(|r| r.rect) else {
+            return;
+        };
+        let columns = rect.center().x >= region.left() && rect.center().x <= region.right();
+        let previous_inside = self
+            .previous_focus
+            .is_some_and(|(_, previous)| region.contains_rect(previous));
+        let clipped = region.intersects(rect) && !region.contains_rect(rect);
+        if columns && (clipped || (previous_inside && !region.contains_rect(rect))) {
+            ui.scroll_to_rect(rect, None);
+        }
+    }
+
     /// The tab row of the compact layout.
     fn dock_tabs_ui(&mut self, ui: &mut egui::Ui, rect: egui::Rect) {
         ui.painter().rect_filled(rect, 0.0, ui.visuals().panel_fill);
@@ -5699,6 +5739,7 @@ impl Studio {
             .id_salt(("inspector_scroll", self.inspector_tab))
             .auto_shrink([false, false])
             .show(&mut body_ui, |ui| {
+                self.reveal_focus(ui, body);
                 if short {
                     self.inspector_header_ui(ui);
                 }
@@ -5904,6 +5945,8 @@ impl Studio {
         }
         ui.separator();
         egui::ScrollArea::vertical().id_salt("project_scroll").show(ui, |ui| {
+            let region = self.project_region;
+            self.reveal_focus(ui, region);
             if self.editor_tab {
                 ui.weak("MotionScript: englanninkielinen YAML. Paina Tarkista muokkauksen jälkeen.");
                 ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
