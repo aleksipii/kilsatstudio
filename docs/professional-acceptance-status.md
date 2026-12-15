@@ -64,3 +64,18 @@ mittausta, tila on EI TESTATTU.
 LÄPI: 1 (AC-3.1, mitattu ennen aaltoa 2C). KAATUI: 20. EI TESTATTU: 27. Yhteensä 48 kriteeriä.
 Ei yhtään kriteeriä ole vielä todennettu ammattitasolle; sovellusta ei pidä
 kutsua ammattitasoiseksi ennen kuin taulukko on päivitetty mittauksilla.
+
+## V1-esiselvitys (2026-12-15, tämän koneen tila)
+
+Haettu: `ffmpeg`/`ffprobe` löytyvät (`/opt/homebrew/bin`). Ei löytynyt: `rhubarb`,
+`piper`, Kokoro-mallipaino (`*.pth`), Piper-ääni `fi_FI-harri*`, ONNX-tiedostot tai
+asennettu puhepaketti (`~/Library/Application Support/` ei sisällä Koeta/Kilsat-
+kansiota; repossa on vain `services/speech-bundle/manifest.json`). Siksi AC-1.1,
+AC-1.2, AC-1.4 ja AC-1.5 ovat EI TESTATTU, eikä mitään ladattu.
+
+Käyttäjän päätettävä, jotta mittaus voidaan ajaa: (1) hyväksyykö hän Kokoro-82M:n
+ja ääniasetusten sekä Rhubarbin (arm64) latauksen hallitun asennuksen kautta
+(`docs/managed-kokoro.md`), TAI (2) toimittaako hän omat WAV-tiedostonsa ja
+transkriptionsa, jolloin riittää Rhubarb (arm64). Mittauksen ajaa
+`scripts/measure_lipsync_quality.py` yhdessä
+`crates/motion-lipsync/examples/lipsync_compare.rs`:n kanssa.
