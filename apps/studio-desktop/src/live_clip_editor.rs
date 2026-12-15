@@ -345,7 +345,7 @@ impl State {
                         .iter()
                         .any(|instance| instance.id == draft.id)));
         if !valid {
-            ui.colored_label(egui::Color32::LIGHT_RED, "Valitse olemassa oleva katkelma ja yksilöllinen tunnus. Ajoituksen tulee olla äärellinen ja kohtauksen sisällä. Painojen tulee olla väliltä 0–1, eivätkä häivytykset saa mennä päällekkäin. Avainruutujen aikojen tulee kasvaa viittauksen sisällä. Avainruutuja saa olla enintään 256 viittausta kohden, 8192 kohtausta kohden ja 65536 projektia kohden. Normalisoitu ryhmä koostuu yhden hahmon peräkkäisistä korvaavista riveistä ja tarvitsee kelvollisen ryhmätunnuksen.");
+            ui.colored_label(crate::settings::error_color(ui.visuals()), "Valitse olemassa oleva katkelma ja yksilöllinen tunnus. Ajoituksen tulee olla äärellinen ja kohtauksen sisällä. Painojen tulee olla väliltä 0–1, eivätkä häivytykset saa mennä päällekkäin. Avainruutujen aikojen tulee kasvaa viittauksen sisällä. Avainruutuja saa olla enintään 256 viittausta kohden, 8192 kohtausta kohden ja 65536 projektia kohden. Normalisoitu ryhmä koostuu yhden hahmon peräkkäisistä korvaavista riveistä ja tarvitsee kelvollisen ryhmätunnuksen.");
         }
         if ui
             .add_enabled(valid, egui::Button::new("Käytä suora katkelmaviittaus"))
@@ -524,7 +524,10 @@ fn easing_label(easing: ActorEasing) -> &'static str {
 
 fn number_field(ui: &mut egui::Ui, name: &str, value: &mut f64) -> bool {
     if !value.is_finite() {
-        ui.colored_label(egui::Color32::LIGHT_RED, value.to_string());
+        ui.colored_label(
+            crate::settings::error_color(ui.visuals()),
+            value.to_string(),
+        );
         return false;
     }
     let mut edited = *value;

@@ -57,6 +57,10 @@ impl UiLevel {
             Self::Deep => 3,
         }
     }
+    /// The level with this number (1 to 3); anything else is `None`.
+    pub fn from_number(number: u8) -> Option<Self> {
+        Self::ALL.into_iter().find(|level| level.number() == number)
+    }
     pub fn label(self) -> &'static str {
         match self {
             Self::Script => "1 · Käsikirjoitus",
@@ -94,8 +98,10 @@ pub fn level_picker(ui: &mut egui::Ui, level: &mut UiLevel) -> bool {
     let before = *level;
     ui.label("Taso");
     for choice in UiLevel::ALL {
-        ui.selectable_value(level, choice, choice.label())
+        let response = ui
+            .selectable_value(level, choice, choice.label())
             .on_hover_text(choice.summary());
+        crate::a11y::radio(response, *level == choice);
     }
     before != *level
 }

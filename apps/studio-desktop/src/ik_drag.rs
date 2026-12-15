@@ -1177,7 +1177,7 @@ pub(crate) fn lanes_ui(
                 egui::pos2(x_at(drag.proposed) + 8.0, rect.top() + 1.0),
                 egui::Align2::LEFT_TOP,
                 format!("{:.3} s · vapauta siirtääksesi", drag.proposed),
-                egui::FontId::monospace(10.0),
+                egui::FontId::monospace(11.0),
                 ACCENT,
             );
         }

@@ -57,6 +57,7 @@ mod script_editor;
 mod sequence_panel;
 mod sequence_worker;
 mod set_dressing;
+mod settings;
 mod shortcuts;
 mod shot_board;
 mod status;
@@ -94,14 +95,20 @@ use std::{
 };
 
 fn main() -> eframe::Result {
+    // Settings first: the remembered window size and position decide how the
+    // window opens. A damaged file only yields defaults and a notice.
+    let settings_path = settings::default_path();
+    let loaded = settings_path.as_deref().map(settings::load);
+    let (saved_settings, settings_notice) = match loaded {
+        Some(loaded) => (loaded.settings, loaded.notice),
+        None => (settings::Settings::default(), None),
+    };
     eframe::run_native(
         brand::APP_NAME,
         eframe::NativeOptions {
             viewport: {
-                let viewport = egui::ViewportBuilder::default()
-                    .with_title(brand::APP_NAME)
-                    .with_inner_size([1440.0, 900.0])
-                    .with_min_inner_size([1000.0, 700.0]);
+                let viewport =
+                    settings::viewport_builder(&saved_settings).with_title(brand::APP_NAME);
                 match brand::window_icon() {
                     Some(icon) => viewport.with_icon(icon),
                     None => viewport,
@@ -110,8 +117,14 @@ fn main() -> eframe::Result {
             ..Default::default()
         },
         Box::new(|cc| {
-            studio_theme(&cc.egui_ctx);
+            settings::apply(&cc.egui_ctx, &saved_settings);
             let mut studio = Studio::default();
+            if let Some(level) = ui_levels::UiLevel::from_number(saved_settings.ui_level) {
+                studio.ui_level = level;
+            }
+            if let Some(path) = settings_path {
+                studio.settings.enable(path, saved_settings);
+            }
             studio.file_picker = file_dialog::native();
             studio.svg_picker = svg_import_panel::native();
             studio.use_bundled_speech();
@@ -123,6 +136,9 @@ fn main() -> eframe::Result {
                 studio.mark_saved();
             }
             studio.recovery.enable();
+            if let Some(notice) = settings_notice {
+                studio.status = notice;
+            }
             Ok(Box::new(studio))
         }),
     )
@@ -328,6 +344,7 @@ struct Studio {
     drag_recorder: ui_levels::DragRecorder,
     unsaved: unsaved_guard::Guard,
     recovery: recovery::Recovery,
+    settings: settings::Store,
     /// Native file panel; `None` in tests and where the platform has none.
     file_picker: Option<file_dialog::Picker>,
     svg_picker: Option<svg_import_panel::Picker>,
@@ -600,6 +617,7 @@ impl Default for Studio {
             drag_recorder: Default::default(),
             unsaved: Default::default(),
             recovery: Default::default(),
+            settings: Default::default(),
             file_picker: None,
             svg_picker: None,
             ffmpeg_path: String::new(),
@@ -738,7 +756,7 @@ impl Studio {
                     }
                 }
                 if let Some((scene, id, source)) = self.lifecycle_delete.clone() {
-                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Poistetaanko {}?", if scene { format!("{} tapahtumineen", direct_manipulation::scene_heading(&id).to_lowercase()) } else { format!("hahmo {id}") }));
+                    ui.colored_label(settings::error_color(ui.visuals()), format!("Poistetaanko {}?", if scene { format!("{} tapahtumineen", direct_manipulation::scene_heading(&id).to_lowercase()) } else { format!("hahmo {id}") }));
                     ui.weak("Käytössä olevaa hahmoa ei voi poistaa. Kumoa palauttaa tehdyt muutokset.");
                     if ui.button("Vahvista poisto").clicked() {
                         self.lifecycle_delete = None;
@@ -893,7 +911,10 @@ impl Studio {
             self.apply_settings_draft();
         }
         if let Some(error) = &self.settings_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+            ui.colored_label(
+                settings::error_color(ui.visuals()),
+                format!("Virhe: {error}"),
+            );
         }
     }
     fn apply_voice_draft(&mut self) {
@@ -1025,7 +1046,10 @@ impl Studio {
             self.apply_voice_draft();
         }
         if let Some(error) = &self.voice_edit_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+            ui.colored_label(
+                settings::error_color(ui.visuals()),
+                format!("Virhe: {error}"),
+            );
         }
     }
     fn begin_event_draft(&mut self, kind: Option<event_factory::Kind>) {
@@ -2337,12 +2361,15 @@ impl Studio {
                 ));
             }
             for message in &preview.diagnostics {
-                ui.colored_label(egui::Color32::YELLOW, message);
+                ui.colored_label(settings::warning_color(ui.visuals()), message);
             }
         }
         ui.label("Yhteinen äänikello ohjaa kaikkien hahmojen suun liikkeitä. Tekstistä tehty ajoitus on arvio. Äänen ja kuvan yhteistoiminta on tarkistettava oikealla Macilla.");
         if let Some(error) = &self.playback_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+            ui.colored_label(
+                settings::error_color(ui.visuals()),
+                format!("Virhe: {error}"),
+            );
         }
     }
     fn eligible_alignment_preview(&self) -> Option<&Preview> {
@@ -2853,14 +2880,14 @@ impl Studio {
                     if review.is_empty() {
                         ui.label("Leikkaustarkastus: ei automaattisesti havaittuja ongelmia. Katso ja kuuntele silti valmis animaatio.");
                     } else {
-                        ui.colored_label(egui::Color32::from_rgb(220, 170, 80), format!("Leikkaustarkastus: {} huomiota", review.len()));
+                        ui.colored_label(settings::warning_color(ui.visuals()), format!("Leikkaustarkastus: {} huomiota", review.len()));
                         for note in review.iter().take(20) {
                             ui.label(egui::RichText::new(note).small());
                         }
                     }
                 }
                 if !self.story_issues.is_empty() {
-                    ui.colored_label(egui::Color32::from_rgb(220, 120, 90), "Korjattavaa:");
+                    ui.colored_label(settings::error_color(ui.visuals()), "Korjattavaa:");
                     for issue in self.story_issues.iter().take(20) {
                         ui.label(egui::RichText::new(issue.to_string()).small());
                     }
@@ -3241,7 +3268,7 @@ impl Studio {
             Ok(items) => items,
             Err(error) => {
                 ui.colored_label(
-                    egui::Color32::LIGHT_RED,
+                    settings::error_color(ui.visuals()),
                     format!("Esineluetteloa ei voitu avata: {error}"),
                 );
                 return;
@@ -3835,10 +3862,13 @@ impl Studio {
             None
         };
         for line in self.screen_videos.status(&screen_keys) {
-            ui.colored_label(egui::Color32::from_rgb(220, 180, 90), line);
+            ui.colored_label(settings::warning_color(ui.visuals()), line);
         }
         if let Some(error) = &canvas.error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+            ui.colored_label(
+                settings::error_color(ui.visuals()),
+                format!("Virhe: {error}"),
+            );
             if ui.button("Yritä esikatselua uudelleen").clicked() {
                 canvas.failed = None;
                 canvas.last_requested = None;
@@ -3944,10 +3974,14 @@ impl Studio {
         });
         ui.horizontal(|ui| {
             let before = self.character_mode;
-            ui.selectable_value(&mut self.character_mode, true, "Hahmot")
+            let r = ui
+                .selectable_value(&mut self.character_mode, true, "Hahmot")
                 .on_hover_text("Hahmotila: valitse ja vedä hahmoja ja niiden raajoja näyttämöllä");
-            ui.selectable_value(&mut self.character_mode, false, "Kuvitus")
+            a11y::tab(r, self.character_mode);
+            let r = ui
+                .selectable_value(&mut self.character_mode, false, "Kuvitus")
                 .on_hover_text("Kuvitustila: piirrä ja muokkaa taustojen ja esineiden tasoja");
+            a11y::tab(r, !self.character_mode);
             if before != self.character_mode {
                 self.character_drag = None;
                 self.art_editor.reset();
@@ -4071,7 +4105,7 @@ impl Studio {
                     }
                 }
                 Err(error) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, error.to_string());
+                    ui.colored_label(settings::error_color(ui.visuals()), error.to_string());
                 }
             }
         } else {
@@ -5136,7 +5170,10 @@ impl Studio {
             mouth_preview(ui, mouth);
             ui.label("macOS-toisto käyttää äänen toistokohtaa suun esikatselussa. Viive ja havaittu huulisynkka on tarkistettava Macilla. MP4-vienti tarvitsee paikallisen FFmpeg-ohjelman.");
             if let Some(error) = &self.playback_error {
-                ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+                ui.colored_label(
+                    settings::error_color(ui.visuals()),
+                    format!("Virhe: {error}"),
+                );
             }
             ui.label(alignment_status_text(preview.alignment_status));
             ui.label(mouth_source_text(preview.clip.mouth_source()));
@@ -5171,7 +5208,7 @@ impl Studio {
             .min_height(48.0)
             .frame(
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(25, 29, 36))
+                    .fill(toolbar_fill(&ctx.style().visuals))
                     .inner_margin(10.0),
             )
             .show(ctx, |ui| {
@@ -5248,6 +5285,7 @@ impl Studio {
                         }
                     });
                     if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
+                    if ui.button("Asetukset").on_hover_text("Teema, tekstikoko, zoom, korkea kontrasti ja vähennetty liike · Cmd+,").clicked() { self.settings.window_open = true; }
                     ui.separator();
                     self.level_and_policy_ui(ui);
                     // On narrow windows the right-aligned label would draw over the
@@ -5277,12 +5315,16 @@ impl Studio {
                     ui.painter().circle_filled(
                         dot.center(),
                         4.0,
-                        if let Some(color) = self.status_tracker.severity(&self.status).color() {
+                        if let Some(color) = self
+                            .status_tracker
+                            .severity(&self.status)
+                            .color(ui.visuals())
+                        {
                             color
                         } else if self.script.is_some() {
                             ACCENT
                         } else {
-                            egui::Color32::from_rgb(238, 185, 107)
+                            settings::warning_color(ui.visuals())
                         },
                     );
                     // Long jobs report and cancel here, so the toolbar never reflows.
@@ -5292,7 +5334,7 @@ impl Studio {
                     ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
                         let severity = self.status_tracker.severity(&self.status);
                         let mut text = egui::RichText::new(&self.status);
-                        if let Some(color) = severity.color() {
+                        if let Some(color) = severity.color(ui.visuals()) {
                             text = text.color(color);
                         }
                         // Colour is not the only cue: the hover text and the
@@ -5366,7 +5408,7 @@ impl Studio {
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::new()
-                    .fill(egui::Color32::from_rgb(16, 19, 25))
+                    .fill(canvas_fill(&ctx.style().visuals))
                     .inner_margin(18.0),
             )
             .show(ctx, |ui| {
@@ -5377,6 +5419,7 @@ impl Studio {
                     });
             });
         studio_help::show(ctx, &mut self.help_open, &mut self.help_topic);
+        self.app_settings_ui(ctx);
     }
 
     fn start_asset(&mut self, operation: asset_worker::Operation) {
@@ -5554,8 +5597,10 @@ impl Studio {
     fn project_ui(&mut self, ui: &mut egui::Ui) {
         let previous_tab = self.editor_tab;
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.editor_tab, false, "Projekti");
-            ui.selectable_value(&mut self.editor_tab, true, "MotionScript");
+            let r = ui.selectable_value(&mut self.editor_tab, false, "Projekti");
+            a11y::tab(r, !self.editor_tab);
+            let r = ui.selectable_value(&mut self.editor_tab, true, "MotionScript");
+            a11y::tab(r, self.editor_tab);
         });
         if previous_tab != self.editor_tab {
             self.flush_text_edit();
@@ -5648,7 +5693,7 @@ impl Studio {
                 })
             }) {
                 ui.add_space(8.0);
-                ui.colored_label(egui::Color32::from_rgb(238, 185, 107), "SYNTEETTINEN ÄÄNIESIMERKKI");
+                ui.colored_label(settings::warning_color(ui.visuals()), "SYNTEETTINEN ÄÄNIESIMERKKI");
                 ui.weak("Esimerkki käyttää testiääniä ja havainnollista suun ajoitusta. Kopioi väliaikaiset resurssit ennen pysyvän projektin tallentamista.");
             }
         });
@@ -5723,7 +5768,10 @@ impl Studio {
                 },
             );
             if let Some(error) = &self.art_resources.error {
-                ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+                ui.colored_label(
+                    settings::error_color(ui.visuals()),
+                    format!("Virhe: {error}"),
+                );
             }
         }
         self.record_art_transaction();
@@ -6505,15 +6553,17 @@ impl Studio {
         let level = self.ui_level;
         ui.heading("Työkalut");
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.inspector_tab, InspectorTab::Edit, "Muokkaa");
-            ui.selectable_value(&mut self.inspector_tab, InspectorTab::Speech, "Puhe");
-            ui.selectable_value(&mut self.inspector_tab, InspectorTab::Export, "Vie video");
-            if level.shows(Tool::AdvancedTab) {
-                ui.selectable_value(
-                    &mut self.inspector_tab,
-                    InspectorTab::Advanced,
-                    "Lisäasetukset",
-                );
+            for (tab, label) in [
+                (InspectorTab::Edit, "Muokkaa"),
+                (InspectorTab::Speech, "Puhe"),
+                (InspectorTab::Export, "Vie video"),
+                (InspectorTab::Advanced, "Lisäasetukset"),
+            ] {
+                if tab == InspectorTab::Advanced && !level.shows(Tool::AdvancedTab) {
+                    continue;
+                }
+                let r = ui.selectable_value(&mut self.inspector_tab, tab, label);
+                a11y::tab(r, self.inspector_tab == tab);
             }
         });
         if self.inspector_tab == InspectorTab::Advanced && !level.shows(Tool::AdvancedTab) {
@@ -6677,7 +6727,7 @@ impl Studio {
                 });
                 if let Some(preview) = &self.scene_preview {
                     ui.colored_label(
-                        ACCENT,
+                        settings::accent_color(ui.visuals()),
                         format!(
                             "Ääni valmis · {} repliikkiä · {:.2} s",
                             preview.clips.len(),
@@ -6730,7 +6780,7 @@ impl Studio {
                                 ui.label(message);
                             }
                             Err(message) => {
-                                ui.colored_label(egui::Color32::LIGHT_RED, message);
+                                ui.colored_label(settings::error_color(ui.visuals()), message);
                             }
                         });
                 }
@@ -6974,7 +7024,10 @@ impl Studio {
             self.apply_event_draft();
         }
         if let Some(error) = &self.event_edit_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+            ui.colored_label(
+                settings::error_color(ui.visuals()),
+                format!("Virhe: {error}"),
+            );
         }
     }
 
@@ -7498,19 +7551,27 @@ impl Studio {
                     display_frame(self.playhead, fps),
                     self.playhead
                 ));
-                for (name, color) in [
-                    ("Puhe", SPEAK),
-                    ("Suunta", FACE),
-                    ("Ele", GESTURE),
-                    ("Ilme", EMOTION),
-                    ("Liike", MOVE),
-                ] {
-                    ui.colored_label(color, name);
+                for (name, marker, color) in KIND_LEGEND {
+                    // Colour is not the only cue: a letter marks the kind in the
+                    // legend and on every timeline bar. The label keeps the
+                    // theme's text colour so it reads in every theme.
+                    let response = ui
+                        .horizontal(|ui| {
+                            let (swatch, _) = ui
+                                .allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
+                            ui.painter().rect_filled(swatch, 2.0, color);
+                            ui.label(format!("{marker} {name}"));
+                        })
+                        .response;
+                    response.on_hover_text(format!("{name}: aikajanan palkeissa merkki {marker}"));
                 }
             });
         });
         if let Some(error) = &self.playback_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, format!("Virhe: {error}"));
+            ui.colored_label(
+                settings::error_color(ui.visuals()),
+                format!("Virhe: {error}"),
+            );
         }
         self.timeline_tools_ui(ui);
         let Some(script) = &self.script else {
@@ -7769,7 +7830,7 @@ impl Studio {
                     egui::pos2(x, ruler.top() + 3.0),
                     align,
                     format!("{time:.decimals$}s"),
-                    egui::FontId::monospace(10.0),
+                    egui::FontId::monospace(11.0),
                     egui::Color32::from_gray(150),
                 );
                 tracks_painter.line_segment(
@@ -7921,13 +7982,13 @@ impl Studio {
                     // Pending take preview: translucent, dashed-look outline, no hit box.
                     bars.rect_filled(bar, 3.0, color.gamma_multiply(0.35));
                     bars.rect_stroke(bar, 3.0, egui::Stroke::new(1.5_f32, *color), egui::StrokeKind::Inside);
-                    if visible.width() > 38.0 { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(10.0), egui::Color32::WHITE); }
+                    if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0), egui::Color32::WHITE); }
                     continue;
                 }
                 let selected = selected_set.contains(index);
                 bars.rect_filled(bar, 3.0, color.gamma_multiply(if selected { 1.0 } else { 0.65 }));
                 if selected { bars.rect_stroke(bar, 3.0, egui::Stroke::new(if selected_set.len() > 1 { 2.0_f32 } else { 1.0_f32 }, egui::Color32::WHITE), egui::StrokeKind::Inside); }
-                if visible.width() > 38.0 { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(10.0), egui::Color32::WHITE); }
+                if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0), egui::Color32::WHITE); }
                 if bar.right() <= lanes_clip.right() + 0.5 { end_visible.push(*index); }
                 hit_boxes.push((*index, visible));
             }
@@ -8216,54 +8277,72 @@ fn document_shortcuts_enabled(ctx: &egui::Context) -> bool {
     focused == egui::Id::new("screenplay_editor")
         || egui::text_edit::TextEditState::load(ctx, focused).is_none()
 }
+/// Timeline event kinds: name, bar marker letter, colour. The marker is the
+/// second cue besides colour (MOVE/GESTURE and SPEAK/FACE look alike to
+/// people with red-green colour blindness). Listed right to left in the legend.
+const KIND_LEGEND: [(&str, &str, egui::Color32); 5] = [
+    ("Puhe", "P", SPEAK),
+    ("Suunta", "S", FACE),
+    ("Ele", "E", GESTURE),
+    ("Ilme", "I", EMOTION),
+    ("Liike", "L", MOVE),
+];
+/// Marker letter of an event bar colour.
+fn kind_marker(color: egui::Color32) -> &'static str {
+    KIND_LEGEND
+        .iter()
+        .find(|(_, _, kind)| *kind == color)
+        .map_or("", |(_, marker, _)| marker)
+}
+/// Text drawn on a timeline bar `width` points wide: marker and label when
+/// there is room, only the marker on narrow bars.
+fn bar_text(color: egui::Color32, label: &str, width: f32) -> Option<String> {
+    let marker = kind_marker(color);
+    if width > 38.0 {
+        Some(format!("{marker} {label}"))
+    } else if width >= 13.0 && !marker.is_empty() {
+        Some(marker.to_owned())
+    } else {
+        None
+    }
+}
 const MOVE: egui::Color32 = egui::Color32::from_rgb(91, 158, 226);
 const EMOTION: egui::Color32 = egui::Color32::from_rgb(208, 151, 93);
 const GESTURE: egui::Color32 = egui::Color32::from_rgb(162, 132, 216);
 const SPEAK: egui::Color32 = egui::Color32::from_rgb(71, 172, 152);
 const FACE: egui::Color32 = egui::Color32::from_rgb(222, 112, 150);
 
+/// Toolbar background: the designed dark shade, or the window colour in the
+/// other themes so text keeps its contrast.
+fn toolbar_fill(visuals: &egui::Visuals) -> egui::Color32 {
+    if visuals.dark_mode && visuals.panel_fill != egui::Color32::BLACK {
+        egui::Color32::from_rgb(25, 29, 36)
+    } else {
+        visuals.window_fill
+    }
+}
+/// Background of the central work area, behind the stage and its labels.
+fn canvas_fill(visuals: &egui::Visuals) -> egui::Color32 {
+    if visuals.dark_mode && visuals.panel_fill != egui::Color32::BLACK {
+        egui::Color32::from_rgb(16, 19, 25)
+    } else {
+        visuals.extreme_bg_color
+    }
+}
 fn section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(
         egui::RichText::new(text)
             .small()
             .strong()
-            .color(egui::Color32::from_gray(150)),
+            .color(ui.visuals().weak_text_color()),
     );
     ui.add_space(4.0);
 }
+#[cfg(test)]
 fn studio_theme(ctx: &egui::Context) {
-    // `set_visuals`/`set_style` only change the *active* theme. Without pinning
-    // the preference, a Mac in light mode switches egui to its stock light
-    // visuals on the first frame, which leaves the dark toolbar's title and
-    // labels unreadable. The studio has one designed (dark) theme.
-    ctx.set_theme(egui::ThemePreference::Dark);
-    let mut visuals = egui::Visuals::dark();
-    visuals.panel_fill = egui::Color32::from_rgb(27, 31, 39);
-    visuals.window_fill = egui::Color32::from_rgb(30, 35, 43);
-    visuals.extreme_bg_color = egui::Color32::from_rgb(18, 22, 29);
-    visuals.faint_bg_color = egui::Color32::from_rgb(33, 39, 48);
-    visuals.selection.bg_fill = egui::Color32::from_rgb(39, 89, 76);
-    visuals.selection.stroke = egui::Stroke::new(1.0_f32, ACCENT);
-    visuals.widgets.active.bg_fill = egui::Color32::from_rgb(40, 95, 80);
-    visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(49, 62, 70);
-    // Weak help text is derived from this colour; keep it readable (WCAG 4.5:1).
-    visuals.widgets.noninteractive.fg_stroke.color = egui::Color32::from_gray(248);
-    ctx.set_visuals(visuals);
-    let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = egui::vec2(8.0, 7.0);
-    style.spacing.button_padding = egui::vec2(9.0, 5.0);
-    // Every button, field, checkbox row and combo box is at least 24 points tall.
-    style.spacing.interact_size.y = a11y::MIN_TARGET;
-    style
-        .text_styles
-        .insert(egui::TextStyle::Body, egui::FontId::proportional(13.0));
-    style
-        .text_styles
-        .insert(egui::TextStyle::Button, egui::FontId::proportional(13.0));
-    style
-        .text_styles
-        .insert(egui::TextStyle::Heading, egui::FontId::proportional(17.0));
-    ctx.set_style(style);
+    // The designed default: dark, normal contrast, 100 % text and zoom. The
+    // user's own choices are applied from `settings` (see `settings::apply`).
+    settings::apply(ctx, &settings::Settings::default());
 }
 
 /// All timeline gestures quantize to the same 24 kHz source clock as playback.
@@ -8572,6 +8651,7 @@ impl Studio {
     }
     fn level_and_policy_ui(&mut self, ui: &mut egui::Ui) {
         if ui_levels::level_picker(ui, &mut self.ui_level) {
+            self.remember_level();
             if !self.ui_level.shows(ui_levels::Tool::AdvancedTab)
                 && self.inspector_tab == InspectorTab::Advanced
             {
@@ -8648,6 +8728,7 @@ impl Studio {
 impl eframe::App for Studio {
     // Also runs when macOS quits the app without a window close request.
     fn on_exit(&mut self, _: Option<&eframe::glow::Context>) {
+        self.settings.flush(false, true);
         self.write_recovery();
     }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
@@ -10510,6 +10591,64 @@ mod scene_preview_tests {
             visuals.widgets.noninteractive.fg_stroke.color,
             egui::Color32::from_gray(248)
         );
+    }
+
+    #[test]
+    fn timeline_kinds_have_a_second_cue_besides_colour() {
+        let markers: Vec<_> = KIND_LEGEND.iter().map(|(_, marker, _)| *marker).collect();
+        for (i, a) in markers.iter().enumerate() {
+            assert!(!a.is_empty());
+            for b in &markers[i + 1..] {
+                assert_ne!(a, b, "two kinds share a marker");
+            }
+        }
+        // The pairs that look alike with red-green colour blindness.
+        assert_ne!(kind_marker(MOVE), kind_marker(GESTURE));
+        assert_ne!(kind_marker(SPEAK), kind_marker(FACE));
+        // Wide bars show marker and name, narrow bars the marker alone.
+        assert_eq!(
+            bar_text(GESTURE, "Vilkutus", 80.0).as_deref(),
+            Some("E Vilkutus")
+        );
+        assert_eq!(bar_text(SPEAK, "Hei", 20.0).as_deref(), Some("P"));
+        assert_eq!(bar_text(SPEAK, "Hei", 6.0), None);
+    }
+
+    #[test]
+    fn timeline_legend_names_every_kind_with_its_marker() {
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        let mut studio = Studio::default();
+        studio.validate();
+        let mut texts = String::new();
+        for time in [0.0, 0.1] {
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1408.0, 744.0),
+                    )),
+                    time: Some(time),
+                    ..Default::default()
+                },
+                |ctx| studio.workspace_ui(ctx),
+            );
+            texts = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::epaint::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("|");
+        }
+        for (name, marker, _) in KIND_LEGEND {
+            assert!(
+                texts.contains(&format!("{marker} {name}")),
+                "legend lacks {marker} {name}"
+            );
+        }
     }
 
     #[test]
@@ -13964,8 +14103,11 @@ mod timeline_selection_and_status_tests {
         let mut studio = studio();
         studio.set_error("Tarinan puhe: malli ei vastaa");
         assert_eq!(
-            studio.status_tracker.severity(&studio.status).color(),
-            status::Severity::Error.color()
+            studio
+                .status_tracker
+                .severity(&studio.status)
+                .color(&egui::Visuals::dark()),
+            status::Severity::Error.color(&egui::Visuals::dark())
         );
         // A frame passes, then the document changes without a new message.
         studio.refresh_status();

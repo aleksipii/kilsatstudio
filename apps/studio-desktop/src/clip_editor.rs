@@ -79,7 +79,7 @@ impl Draft {
         let valid = self.valid();
         if !valid {
             ui.colored_label(
-                egui::Color32::LIGHT_RED,
+                crate::settings::error_color(ui.visuals()),
                 "Jokaisen voimakkuuden tulee olla äärellinen luku väliltä 0–1 ennen käyttämistä.",
             );
         }
@@ -261,7 +261,7 @@ impl TrackDraft {
         let valid = self.valid();
         if !valid {
             ui.colored_label(
-                egui::Color32::LIGHT_RED,
+                crate::settings::error_color(ui.visuals()),
                 "Korjaa avainruutujen ajat ja voimakkuudet ennen käyttämistä. Avainruutuja saa olla enintään 256.",
             );
         }

@@ -326,7 +326,7 @@ impl CurveEditor {
                 egui::pos2(x + 2.0, view.rect.bottom()),
                 egui::Align2::LEFT_BOTTOM,
                 format!("{second:.0} s"),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(11.0),
                 visuals.weak_text_color(),
             );
             second += 1.0;

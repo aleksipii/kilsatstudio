@@ -512,7 +512,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
             panel.error = None;
         }
         if let Some(error) = &panel.error {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(crate::settings::error_color(ui.visuals()), error);
         }
         ui.separator();
         ui.label("Tuo video (.mp4, .mov, .m4v) projektin kansioon assets/screens");
@@ -530,7 +530,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
         ui.small("Tuonti kopioi videon, lukee kuvanopeuden ja keston ffprobella ja lisää videomuutoksen valittuun näyttöpaikkaan toistopään kohdalle.");
     });
     for line in view.decode_status {
-        ui.colored_label(egui::Color32::from_rgb(220, 180, 90), line);
+        ui.colored_label(crate::settings::warning_color(ui.visuals()), line);
     }
     if view.has_failures && ui.button("Yritä videon purkua uudelleen").clicked() {
         action = Some(Action::RetryDecode);

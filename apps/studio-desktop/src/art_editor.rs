@@ -516,7 +516,7 @@ fn motion_key_controls(
         }
     }
     if let Some(error) = ui.data_mut(|data| data.get_temp::<String>(error_id)) {
-        ui.colored_label(egui::Color32::LIGHT_RED, error);
+        ui.colored_label(crate::settings::error_color(ui.visuals()), error);
     }
     ui.data_mut(|data| data.insert_temp(id, draft));
 }
@@ -841,7 +841,7 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
             }
         }
         if let Some(error) = ui.data(|data| data.get_temp::<String>(error_id)) {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(crate::settings::error_color(ui.visuals()), error);
         }
         ui.data_mut(|data| data.insert_temp(id, draft));
     }
@@ -876,7 +876,7 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
                     *points = next;
                 }
                 Err(error) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, error);
+                    ui.colored_label(crate::settings::error_color(ui.visuals()), error);
                 }
             }
         }
@@ -923,7 +923,7 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
             }
         }
         if let Some(error) = ui.data_mut(|data| data.get_temp::<String>(error_id)) {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(crate::settings::error_color(ui.visuals()), error);
         }
         ui.data_mut(|data| data.insert_temp(id, draft));
     }
@@ -1026,14 +1026,14 @@ impl Editor {
         });
     let mut timed=layer.active.is_some();
     if ui.checkbox(&mut timed,"Näkyvissä aikavälillä").changed(){layer.active=timed.then_some(TimeRange{start:0.0,end:scene.duration});}
-    if let Some(active)=&mut layer.active {ui.horizontal(|ui|{ui.label("Alku (s)");ui.add(egui::DragValue::new(&mut active.start).speed(0.1)).named("Näkyvyyden alku (s)");ui.label("Loppu (s)");ui.add(egui::DragValue::new(&mut active.end).speed(0.1)).named("Näkyvyyden loppu (s)");});ui.weak(format!("Kohtaus: {:.2} s. Alkuhetki kuuluu aikaväliin, loppuhetki ei.",scene.duration));if !active.start.is_finite() || !active.end.is_finite() || active.start<0.0 || active.end<=active.start || active.end>scene.duration {ui.colored_label(egui::Color32::LIGHT_RED,"Käytä aikoja 0 ≤ alku < loppu ≤ kohtauksen kesto.");}}
+    if let Some(active)=&mut layer.active {ui.horizontal(|ui|{ui.label("Alku (s)");ui.add(egui::DragValue::new(&mut active.start).speed(0.1)).named("Näkyvyyden alku (s)");ui.label("Loppu (s)");ui.add(egui::DragValue::new(&mut active.end).speed(0.1)).named("Näkyvyyden loppu (s)");});ui.weak(format!("Kohtaus: {:.2} s. Alkuhetki kuuluu aikaväliin, loppuhetki ei.",scene.duration));if !active.start.is_finite() || !active.end.is_finite() || active.start<0.0 || active.end<=active.start || active.end>scene.duration {ui.colored_label(crate::settings::error_color(ui.visuals()),"Käytä aikoja 0 ≤ alku < loppu ≤ kohtauksen kesto.");}}
 
     ui.add(egui::Slider::new(&mut layer.opacity,0.0..=1.0).text("Peittävyys"));
     if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
     let follow_before = (layer.attachment.clone(), layer.bone.clone());
     egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for (actor, _) in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
     if let Some(warning) = missing_actor_warning(layer, actors) {
-        let colour = crate::status::Severity::Error.color().unwrap_or(egui::Color32::LIGHT_RED);
+        let colour = crate::status::Severity::Error.color(ui.visuals()).unwrap_or(egui::Color32::LIGHT_RED);
         ui.colored_label(colour, format!("{}: {warning}", crate::status::Severity::Error.label()));
     }
     bone_picker(ui, layer, actors);
@@ -1063,7 +1063,7 @@ impl Editor {
    }
    ui.weak("Kumoa / Tee uudelleen käyttää yläpalkin yhteistä projektihistoriaa.");
    if self.dirty {ui.label("Kuvituksessa on tallentamattomia muutoksia");}
-   if let Some(error)=&self.error{ui.colored_label(egui::Color32::LIGHT_RED,error);}
+   if let Some(error)=&self.error{ui.colored_label(crate::settings::error_color(ui.visuals()),error);}
   });
     }
     fn group_controls(&mut self, ui: &mut egui::Ui, document: &mut Document, scene_id: &str) {
@@ -1466,7 +1466,7 @@ fn asset_thumbnail(ui: &mut egui::Ui, texture: Option<&egui::TextureHandle>) {
             rect.center(),
             egui::Align2::CENTER_CENTER,
             "Esikatselu puuttuu",
-            egui::FontId::proportional(10.0),
+            egui::FontId::proportional(11.0),
             ui.visuals().weak_text_color(),
         );
         response.on_hover_text("Esikatselu on kesken tai puuttuu. Tarkista resurssien latausvirheet; kuvan latautumista ei ole vielä vahvistettu.");

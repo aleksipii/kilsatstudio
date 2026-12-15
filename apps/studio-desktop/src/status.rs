@@ -18,10 +18,10 @@ pub enum Severity {
 
 impl Severity {
     /// Text colour of the message; `None` keeps the theme colour.
-    pub fn color(self) -> Option<egui::Color32> {
+    pub fn color(self, visuals: &egui::Visuals) -> Option<egui::Color32> {
         match self {
-            Severity::Error => Some(egui::Color32::from_rgb(255, 118, 110)),
-            Severity::Warning => Some(egui::Color32::from_rgb(238, 185, 107)),
+            Severity::Error => Some(crate::settings::error_color(visuals)),
+            Severity::Warning => Some(crate::settings::warning_color(visuals)),
             Severity::Info | Severity::Success => None,
         }
     }
@@ -205,10 +205,10 @@ mod tests {
         assert_eq!(classify("Aikajanan muokkaus peruttiin."), Severity::Warning);
         assert_eq!(classify("Projekti tallennettu."), Severity::Info);
         assert_eq!(
-            Severity::Error.color(),
-            Some(egui::Color32::from_rgb(255, 118, 110))
+            Severity::Error.color(&crate::settings::visuals_for(true, false, false)),
+            Some(egui::Color32::from_rgb(255, 130, 130))
         );
-        assert_eq!(Severity::Info.color(), None);
+        assert_eq!(Severity::Info.color(&egui::Visuals::dark()), None);
     }
 
     #[test]

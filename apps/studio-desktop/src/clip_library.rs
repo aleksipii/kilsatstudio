@@ -122,7 +122,7 @@ impl State {
             let (scenes, instances) = reference_counts(script, &self.name);
             if instances > 0 {
                 ui.colored_label(
-                    egui::Color32::YELLOW,
+                    crate::settings::warning_color(ui.visuals()),
                     format!("Katkelman korvaaminen vaikuttaa {instances} suoraan viittaukseen {scenes} kohtauksessa. Korvaavan katkelman tulee sopia kaikkiin viittauksiin."),
                 );
             }
@@ -227,7 +227,7 @@ impl State {
             });
             if !fits {
                 ui.colored_label(
-                    egui::Color32::LIGHT_RED,
+                    crate::settings::error_color(ui.visuals()),
                     if self.retime {
                         "Alkuajan tulee olla äärellinen ja vähintään nolla. Keston tulee olla positiivinen, ja loppuhetken tulee mahtua kohtaukseen."
                     } else {
@@ -417,7 +417,10 @@ fn reference_counts(script: &Script, name: &str) -> (usize, usize) {
 /// Nonfinite drafts remain visible and invalid rather than silently becoming valid.
 fn time_field(ui: &mut egui::Ui, name: &str, value: &mut f64) -> bool {
     if !value.is_finite() {
-        ui.colored_label(egui::Color32::LIGHT_RED, value.to_string());
+        ui.colored_label(
+            crate::settings::error_color(ui.visuals()),
+            value.to_string(),
+        );
         return false;
     }
     let mut edited = *value;

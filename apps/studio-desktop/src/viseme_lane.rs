@@ -525,7 +525,7 @@ pub(crate) fn lane_ui(
             egui::pos2(rect.left() + 8.0, top + LANE / 2.0),
             track_left,
             format!("Suu {} · {}", row.actor, source_label(row)),
-            egui::FontId::proportional(10.5),
+            egui::FontId::proportional(11.0),
             if stale {
                 egui::Color32::from_rgb(230, 170, 90)
             } else {
@@ -570,7 +570,7 @@ pub(crate) fn lane_ui(
                     shape.left_center() + egui::vec2(3.0, 0.0),
                     egui::Align2::LEFT_CENTER,
                     viseme_short(bar.viseme),
-                    egui::FontId::monospace(9.5),
+                    egui::FontId::monospace(11.0),
                     egui::Color32::WHITE,
                 );
             }
@@ -684,7 +684,7 @@ pub(crate) fn lane_ui(
                         (row.start + bar.start) as f64 / RATE,
                         (row.start + bar.end) as f64 / RATE
                     ),
-                    egui::FontId::monospace(10.0),
+                    egui::FontId::monospace(11.0),
                     ACCENT,
                 );
             }
