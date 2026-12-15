@@ -221,6 +221,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("track needs 1..=4096 strictly increasing finite nonnegative keys with valid transforms", "raidalla täytyy olla 1-4096 kasvavaa, äärellistä, ei-negatiivista avainta kelvollisilla muunnoksilla"),
     ("rig needs 1..=256 unique named joints in parent-before-child order with finite transforms", "hahmorakenteessa täytyy olla 1-256 yksilöllistä niveltä vanhempi ennen lasta ja äärelliset muunnokset"),
     ("custom rig requires version 1, unique stable IDs, valid parent references, bounded rigid polygon attachments and consistent variant, viseme, expression and eye references", "oma hahmorakenne vaatii version 1, yksilölliset tunnukset, kelvolliset vanhempiviittaukset, rajatut kiinnitykset ja yhtenäiset vaihtoehto-, suu-, ilme- ja silmäviittaukset"),
+    ("Speech generation cancelled", "puheen tuottaminen peruttu"),
     // I/O words
     ("{}: No such file or directory (os error 2)", "{0}: tiedostoa tai kansiota ei löydy"),
     ("No such file or directory (os error 2)", "tiedostoa tai kansiota ei löydy"),

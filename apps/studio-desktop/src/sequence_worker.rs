@@ -758,7 +758,7 @@ mod tests {
             panic!("wrong update")
         };
         assert_eq!(generation, 99);
-        assert!(result.err().unwrap().contains("cancelled"));
+        assert!(result.err().unwrap().contains("peruttu"));
         worker
             .submit(Task::Prepare(Box::new(request(100))))
             .unwrap();
@@ -1061,6 +1061,6 @@ mod tests {
         let error = graph_stages(&request, 3, &Mutex::new(Vec::new()))
             .err()
             .unwrap();
-        assert!(error.contains("cancelled"), "{error}");
+        assert!(error.contains("peruttu"), "{error}");
     }
 }
