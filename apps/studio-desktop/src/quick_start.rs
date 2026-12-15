@@ -118,6 +118,19 @@ mod tests {
     const SOURCE: &str = include_str!("../../../examples/hello-emma.yaml");
 
     #[test]
+    fn the_default_example_has_a_finnish_title_and_keeps_its_english_voices() {
+        let script = motion_script::parse(SOURCE).unwrap();
+        assert!(
+            script.project.title.starts_with("Hei Emma"),
+            "{}",
+            script.project.title
+        );
+        assert!(script.project.title.contains("esimerkki englanniksi"));
+        // Spoken lines and voices stay English: the Kokoro voices are English.
+        assert!(SOURCE.contains("preset: af_heart") && SOURCE.contains("language: en-us"));
+    }
+
+    #[test]
     fn appends_editable_scene_without_replacing_existing_work() {
         let (source, selected) = append_scene(SOURCE, &Draft::default()).unwrap();
         let script = motion_script::parse(&source).unwrap();

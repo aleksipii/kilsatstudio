@@ -275,7 +275,7 @@ pub(crate) fn gesture_label(value: &str) -> &str {
         "nod" => "Nyökkäys",
         "shrug" => "Olankohautus",
         "shake_head" => "Päänpudistus",
-        "facepalm" => "Facepalm",
+        "facepalm" => "Kämmen otsalle",
         "arms_crossed" => "Kädet puuskassa",
         "thumbs_up" => "Peukku ylös",
         "bow" => "Kumarrus",
@@ -342,6 +342,31 @@ pub(crate) fn facing_label(value: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_gesture_is_labelled_in_finnish_not_with_an_english_name() {
+        for key in [
+            "wave",
+            "point",
+            "nod",
+            "shrug",
+            "shake_head",
+            "facepalm",
+            "arms_crossed",
+            "thumbs_up",
+            "bow",
+            "jump",
+            "clap",
+            "think",
+            "stumble",
+            "laugh",
+        ] {
+            let label = gesture_label(key);
+            assert_ne!(label.to_lowercase().replace(' ', "_"), key, "{key}");
+            assert!(!label.eq_ignore_ascii_case("facepalm"), "{key}");
+        }
+        assert_eq!(gesture_label("facepalm"), "Kämmen otsalle");
+    }
 
     fn move_draft(duration: f64) -> Draft {
         let script =
