@@ -1,0 +1,66 @@
+# Ammattitason hyväksyntä: nykytila
+
+Kriteerit: [professional-acceptance.md](professional-acceptance.md). Tila on LÄPI,
+KAATUI tai EI TESTATTU. Päivitetty: 2026-12-15 (V0, vain dokumentit; yhtään
+mittausta ei ajettu tämän PR:n yhteydessä).
+
+Lähteet: `docs/master-progress.md`, UX-auditointiraportti (era 8, paikallinen),
+tunnetut tulokset tehtävänannossa. Mitään ei ole keksitty; jos lähde ei kerro
+mittausta, tila on EI TESTATTU.
+
+| Tunniste | Tila | Peruste |
+| --- | --- | --- |
+| AC-1.1 | EI TESTATTU | Käyttäjä raportoi yhden M1-ajon (2026-10-16, kaksi ääntä); korpusajoa 10 lauseella ei ole tallennettu |
+| AC-1.2 | EI TESTATTU | Piper on bundlessa; korpusmittausta ei ole |
+| AC-1.3 | EI TESTATTU | Yksikkötestit olemassa; vaatii tämän kriteerin rajaaman tarkistuksen |
+| AC-1.4 | EI TESTATTU | Rhubarb (x86_64) ei ajettu; arm64-tietue puuttuu |
+| AC-1.5 | EI TESTATTU | `lipsync-timing-evaluation.md` mittaa vain konsistenssia arvioiden välillä, ei totuutta vastaan |
+| AC-1.6 | EI TESTATTU | Yksikkötestejä on; kattavuutta rajaa vasten ei ole arvioitu |
+| AC-1.7 | EI TESTATTU | - |
+| AC-1.8 | EI TESTATTU | Export-acceptance Kokoro/tuodulla dialogilla avoin master-progressin mukaan |
+| AC-1.9 | EI TESTATTU | - |
+| AC-2.1 | EI TESTATTU | Käyttäjäkoetta ei ole tehty |
+| AC-2.2 | KAATUI | Era 8: 1280x720 näyttämö ~650x200 pt, Vie video vierityksen alla; 1368x741 leikkautuu osin |
+| AC-2.3 | EI TESTATTU | Zoomia ei ole (UX-02); aalto 2C (#233) käsittelee |
+| AC-2.4 | KAATUI | 207/211 `#[error]`-viestiä englantia; englanninkielinen demo |
+| AC-2.5 | KAATUI | Sama |
+| AC-2.6 | KAATUI | About/versio/virheraportti puuttuvat |
+| AC-2.7 | KAATUI | Opastusta ei ole |
+| AC-2.8 | KAATUI | Tallenna-vaihtoehtoa ei ollut era 8:ssa (UX-05); aalto 1 (#231) voi korjata, ei varmistettu täällä |
+| AC-3.1 | LÄPI (era 8) | Tavallinen teksti 4,7-15,6:1; heikoin 4,72:1; mitattu ennen aaltoa 2C |
+| AC-3.2 | KAATUI | Reunat 1,1-1,5:1 (UX-03); aalto 2C käsittelee, ei vielä varmistettu |
+| AC-3.3 | EI TESTATTU | Tab-järjestystä ei testattu kattavasti |
+| AC-3.4 | EI TESTATTU | Kehys havaittu (u06), kontrastia ei mitattu |
+| AC-3.5 | KAATUI | Välilehdet ja Taso-valitsin CheckBox (UX-12) |
+| AC-3.6 | EI TESTATTU | VoiceOveria ei ole ajettu; vaatii ihmisen |
+| AC-3.7 | KAATUI | Machado-simulaatio: kohtalainen ongelma (UX-15); aalto 2C |
+| AC-3.8 | KAATUI | Ei asetusta (UX-02) |
+| AC-4.1 | EI TESTATTU | Raajan vapautus ei kytketty kohtausarviointiin (tunnettu puute) |
+| AC-4.2 | EI TESTATTU | Toinen agentti, haara `fix/spring-determinism` |
+| AC-4.3 | KAATUI | Easing-valintaa ei ole käyttöliittymässä |
+| AC-4.4 | KAATUI | Kopioi/liitä/nollaa pose puuttuu |
+| AC-4.5 | EI TESTATTU | Leikkekirjasto on; tallennus/toisto/uudelleenkäyttö -ketjua ei ole mitattu |
+| AC-4.6 | KAATUI | Säädintä ei löytynyt |
+| AC-4.7 | EI TESTATTU | Jalan lukitusta ei ole todennettu |
+| AC-4.8 | EI TESTATTU | - |
+| AC-4.9 | KAATUI | Fuzz-testiä ei ole (ei `proptest`/fuzz-tiedostoja repossa) |
+| AC-5.1 | KAATUI | Ominaisuutta ei ole |
+| AC-5.2 | KAATUI | Ominaisuutta ei ole |
+| AC-5.3 | KAATUI | Ominaisuutta ei ole |
+| AC-5.4 | KAATUI | motion-export:ssa ei GIF-tukea |
+| AC-5.5 | KAATUI | motion-export:ssa ei WebM-tukea |
+| AC-5.6 | KAATUI | Ominaisuutta ei ole |
+| AC-6.1 | EI TESTATTU | Pariteettitestejä on osittain (master-progress); bittitarkkaa 50 satunnaisaikaa ei ole ajettu |
+| AC-6.2 | EI TESTATTU | master-progress mainitsee 1080p24 45,6 s renderin, ei budjettimittausta; 1 mrd pikselin raja hylkäsi 30-60 s |
+| AC-6.3 | EI TESTATTU | - |
+| AC-6.4 | EI TESTATTU | - |
+| AC-6.5 | EI TESTATTU | Tässä PR:ssä vain dokumentteja; CI tarkistaa PR:n |
+| AC-6.6 | EI TESTATTU | Allekirjoitus ja notarisointi puuttuvat; vaatii Developer ID |
+| AC-6.7 | EI TESTATTU | GPL-lähdetarjous avoin |
+| AC-6.8 | EI TESTATTU | Tagi vaatii käyttäjän luvan |
+
+## Yhteenveto
+
+LÄPI: 1 (AC-3.1, mitattu ennen aaltoa 2C). KAATUI: 20. EI TESTATTU: 27. Yhteensä 48 kriteeriä.
+Ei yhtään kriteeriä ole vielä todennettu ammattitasolle; sovellusta ei pidä
+kutsua ammattitasoiseksi ennen kuin taulukko on päivitetty mittauksilla.
