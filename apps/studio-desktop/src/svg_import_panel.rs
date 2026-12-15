@@ -334,10 +334,10 @@ impl Panel {
         let mut open = true;
         let mut action = None;
         let red = status::Severity::Error
-            .color()
+            .color(&ctx.style().visuals)
             .unwrap_or(egui::Color32::RED);
         let amber = status::Severity::Warning
-            .color()
+            .color(&ctx.style().visuals)
             .unwrap_or(egui::Color32::YELLOW);
         crate::a11y::window(
             ctx,

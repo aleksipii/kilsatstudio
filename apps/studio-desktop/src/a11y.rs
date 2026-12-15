@@ -35,6 +35,30 @@ impl<R> Named for egui::InnerResponse<R> {
     }
 }
 
+/// Marks a selectable label as a tab of a tab strip. egui exposes it to
+/// screen readers as a button or check box; VoiceOver should say "tab, selected".
+pub(crate) fn tab(response: egui::Response, selected: bool) -> egui::Response {
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::Tab);
+        node.set_selected(selected);
+        node.clear_toggled();
+    });
+    response
+}
+
+/// Marks a selectable label as one choice of an exclusive group (radio button).
+pub(crate) fn radio(response: egui::Response, selected: bool) -> egui::Response {
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(egui::accesskit::Role::RadioButton);
+        node.set_toggled(if selected {
+            egui::accesskit::Toggled::True
+        } else {
+            egui::accesskit::Toggled::False
+        });
+    });
+    response
+}
+
 /// A floating window whose title bar has a close button with an accessible
 /// name ("Sulje <title>"); egui's own close button reaches VoiceOver unnamed.
 /// With `scroll` the body scrolls, so the window also works on short screens
@@ -111,6 +135,7 @@ pub(crate) fn interactive(role: egui::accesskit::Role) -> bool {
     matches!(
         role,
         Role::Button
+            | Role::Tab
             | Role::CheckBox
             | Role::ComboBox
             | Role::Slider
@@ -162,6 +187,42 @@ pub(crate) fn audit(output: &egui::FullOutput) -> (Vec<String>, Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tabs_and_radios_reach_accesskit_with_their_own_roles() {
+        use egui::accesskit::{Role, Toggled};
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut value = 1;
+        let output = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                ui.spacing_mut().interact_size = egui::vec2(MIN_TARGET, MIN_TARGET);
+                let a = ui.selectable_value(&mut value, 1, "Muokkaa");
+                tab(a, true);
+                let b = ui.selectable_value(&mut value, 2, "Puhe");
+                tab(b, false);
+                let c = ui.selectable_value(&mut value, 3, "Taso 1");
+                radio(c, true);
+            });
+        });
+        let update = output.platform_output.accesskit_update.unwrap();
+        let find = |label: &str| {
+            update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .map(|(_, node)| node.clone())
+                .unwrap_or_else(|| panic!("no node {label}"))
+        };
+        let (a, b, c) = (find("Muokkaa"), find("Puhe"), find("Taso 1"));
+        assert_eq!(a.role(), Role::Tab);
+        assert_eq!(a.is_selected(), Some(true));
+        assert_eq!(a.toggled(), None);
+        assert_eq!(b.role(), Role::Tab);
+        assert_eq!(b.is_selected(), Some(false));
+        assert_eq!(c.role(), Role::RadioButton);
+        assert_eq!(c.toggled(), Some(Toggled::True));
+    }
 
     #[test]
     fn named_controls_reach_accesskit_and_unnamed_ones_are_reported() {

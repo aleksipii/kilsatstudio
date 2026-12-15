@@ -398,7 +398,7 @@ impl State {
                 egui::StrokeKind::Inside,
             );
         }
-        let font = egui::FontId::monospace(10.0);
+        let font = egui::FontId::monospace(11.0);
         let max_width =
             (stage.width() - 2.0 * LEGEND_MARGIN - 2.0 * LEGEND_PAD.x).clamp(0.0, LEGEND_MAX_WIDTH);
         if max_width.is_nan() || max_width < 24.0 {
@@ -460,7 +460,10 @@ impl State {
         }
         ui.small("Uusi otto korvaa saman hahmon ja kohteen aiemmat tallennetut tapahtumat otoksen aikaväliltä; käsin lisätyt tapahtumat säilyvät.");
         for warning in motion_script::shared_keys(script) {
-            ui.colored_label(egui::Color32::YELLOW, fi_error(&warning));
+            ui.colored_label(
+                crate::settings::warning_color(ui.visuals()),
+                fi_error(&warning),
+            );
         }
         ui.small("Laukaisimet toimivat vain, kun mikään tekstikenttä ei ole aktiivinen.");
         let actors: Vec<&String> = script.characters.keys().collect();
@@ -564,7 +567,7 @@ impl State {
             }
         });
         if let Some(error) = &self.name_error {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(crate::settings::error_color(ui.visuals()), error);
         }
         // Triggers.
         ui.label(egui::RichText::new("Laukaisimet").strong());
@@ -644,7 +647,7 @@ impl State {
         // Validation and apply.
         let check = draft.swaps.validate_for(&draft.actor, character);
         if let Err(error) = &check {
-            ui.colored_label(egui::Color32::LIGHT_RED, fi_error(error));
+            ui.colored_label(crate::settings::error_color(ui.visuals()), fi_error(error));
         }
         let mut result = None;
         let mut discard = false;
@@ -902,7 +905,7 @@ fn set_ui(
         SwapSet::Parts { variants } => {
             let Some(rig) = rig else {
                 ui.colored_label(
-                    egui::Color32::LIGHT_RED,
+                    crate::settings::error_color(ui.visuals()),
                     "Osien vaihto tarvitsee hahmolle oman rakenteen (rig).",
                 );
                 return;

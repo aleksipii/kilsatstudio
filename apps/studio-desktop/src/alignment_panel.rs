@@ -195,7 +195,7 @@ impl Panel {
                     }
                 });
                 let valid = motion_lipsync::manual::validate_cues(&draft.cues, draft.original.frame_count);
-                if let Err(error) = &valid { ui.colored_label(egui::Color32::YELLOW, format!("Ajoitusta ei voi käyttää: {error}")); }
+                if let Err(error) = &valid { ui.colored_label(crate::settings::warning_color(ui.visuals()), format!("Ajoitusta ei voi käyttää: {error}")); }
                 if ui.add_enabled(can_run && valid.is_ok(), egui::Button::new("Tarkista käsin tehdyt muutokset")).clicked() {
                     action = Some(Action::Manual {
                         original: Box::new(draft.original.clone()),

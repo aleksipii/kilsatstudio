@@ -143,7 +143,7 @@ impl Studio {
             ui.heading("Tallentamattomia muutoksia");
             ui.label("Muutokset katoavat, jos jatkat tallentamatta.");
             if let Some(error) = &error {
-                ui.colored_label(egui::Color32::LIGHT_RED, error);
+                ui.colored_label(crate::settings::error_color(ui.visuals()), error);
             }
             ui.horizontal_wrapped(|ui| {
                 if ui
@@ -219,7 +219,11 @@ impl Studio {
             Choice::Discard => {
                 self.unsaved.pending = None;
                 self.unsaved.error = None;
-                self.discard_recovery();
+                if action == Action::Close {
+                    self.suppress_recovery();
+                } else {
+                    self.discard_recovery();
+                }
                 self.run_discard(action);
                 true
             }

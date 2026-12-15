@@ -515,7 +515,7 @@ impl Panel {
         self.poll();
         if let Some(session) = &self.session {
             ui.colored_label(
-                egui::Color32::YELLOW,
+                crate::settings::warning_color(ui.visuals()),
                 if self.recording() {
                     "Kamera käytössä · NAUHOITETAAN"
                 } else {

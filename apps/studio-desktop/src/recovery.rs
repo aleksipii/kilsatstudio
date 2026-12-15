@@ -32,6 +32,9 @@ pub(crate) struct Recovery {
     offered: Option<Box<Copy>>,
     written: String,
     checked: Option<Instant>,
+    /// Set when the user chose to discard changes and close: the exit hook
+    /// must not write the discarded changes back as a recovery copy.
+    suppressed: bool,
 }
 
 impl Recovery {
@@ -80,7 +83,16 @@ impl Studio {
                 .is_some_and(|d| !d.assets.is_empty())
     }
 
+    /// The user discarded the unsaved changes and is closing the app.
+    pub(crate) fn suppress_recovery(&mut self) {
+        self.recovery.suppressed = true;
+        self.discard_recovery();
+    }
+
     pub(crate) fn write_recovery(&mut self) {
+        if self.recovery.suppressed {
+            return;
+        }
         let Some(path) = self.recovery.path.clone() else {
             return;
         };
@@ -240,6 +252,32 @@ mod tests {
 
         next.load_sound_check();
         assert!(next.save_target_problem().is_some());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn discard_and_close_leaves_no_recovery_copy_but_a_crash_does() {
+        let folder =
+            std::env::temp_dir().join(format!("koeta-recovery-discard-{}", std::process::id()));
+        let path = folder.join("recovery.json");
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        studio.recovery.open(path.clone());
+        studio.source = format!("# edited\n{}", studio.source);
+        studio.write_recovery();
+        // Simulated crash: the copy stays for the next start.
+        assert!(path.exists());
+
+        studio.request_discard(crate::unsaved_guard::Action::Close);
+        assert!(studio.answer_guard(crate::unsaved_guard::Choice::Discard));
+        assert!(!path.exists());
+        // eframe's on_exit hook runs after the close; it must not rewrite it.
+        studio.write_recovery();
+        assert!(!path.exists());
+        let mut next = Studio::default();
+        next.recovery.open(path);
+        assert!(next.recovery.offered.is_none());
         let _ = std::fs::remove_dir_all(folder);
     }
 }

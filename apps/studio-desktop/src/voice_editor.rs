@@ -105,7 +105,7 @@ impl Draft {
             } else {
                 ui.label("Kieli: suomi (fi-fi)");
                 if voice.provider == "system" {
-                    ui.colored_label(egui::Color32::YELLOW,"Vain yksityinen esikatselu. Valitse asennettu ääni Puhe-välilehden hakutoiminnolla.");
+                    ui.colored_label(crate::settings::warning_color(ui.visuals()),"Vain yksityinen esikatselu. Valitse asennettu ääni Puhe-välilehden hakutoiminnolla.");
                 } else {
                     ui.weak("Anna Piper-asetustiedoston polku Puhe-välilehdellä. Sovellus ei lataa mallia eikä myönnä julkaisuoikeuksia.");
                 }

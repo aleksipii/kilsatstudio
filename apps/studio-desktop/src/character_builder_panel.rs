@@ -526,7 +526,7 @@ impl Panel {
             ui.weak("Piirretään…");
         }
         if !self.error.is_empty() {
-            ui.colored_label(egui::Color32::LIGHT_RED, &self.error);
+            ui.colored_label(crate::settings::error_color(ui.visuals()), &self.error);
         }
     }
 

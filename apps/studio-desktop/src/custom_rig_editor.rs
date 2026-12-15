@@ -214,7 +214,7 @@ impl Draft {
                     Ok(rig) => rig,
                     Err(error) => {
                         ui.colored_label(
-                            egui::Color32::LIGHT_RED,
+                            crate::settings::error_color(ui.visuals()),
                             format!("Korjaa YAML ennen säätimien käyttöä: {error}"),
                         );
                         return;
@@ -345,7 +345,7 @@ impl Draft {
                     }
                 }
                 if !self.notice.is_empty() {
-                    ui.colored_label(egui::Color32::LIGHT_RED, &self.notice);
+                    ui.colored_label(crate::settings::error_color(ui.visuals()), &self.notice);
                 }
                 let latest = serde_yaml::from_str::<RigDefinition>(&self.yaml).unwrap_or(rig);
                 let issues = edit::issues(&latest, images);
@@ -353,7 +353,7 @@ impl Draft {
                     ui.small("Tekstuurissa tai muodonmuutospainoissa ei löytynyt ongelmia. Käytä tarkistaa koko projektin uudelleen.");
                 }
                 for issue in issues {
-                    ui.colored_label(egui::Color32::LIGHT_RED, issue);
+                    ui.colored_label(crate::settings::error_color(ui.visuals()), issue);
                 }
             });
     }

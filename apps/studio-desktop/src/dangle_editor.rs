@@ -241,7 +241,7 @@ impl Draft {
                 }
                 if !dangle.is_valid() {
                     ui.colored_label(
-                        egui::Color32::LIGHT_RED,
+                        crate::settings::error_color(ui.visuals()),
                         "Kärjen etäisyys 1–10000 ja heilahdus 1–180°.",
                     );
                 }

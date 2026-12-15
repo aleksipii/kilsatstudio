@@ -164,7 +164,7 @@ impl State {
             match self.placement() {
                 Ok(next) => *placement = next,
                 Err(error) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, &error);
+                    ui.colored_label(crate::settings::error_color(ui.visuals()), &error);
                     return None;
                 }
             }

@@ -223,7 +223,7 @@ impl Draft {
 }
 fn duration_hint(ui: &mut egui::Ui, problem: Option<&str>) {
     if let Some(problem) = problem {
-        ui.colored_label(egui::Color32::LIGHT_RED, problem);
+        ui.colored_label(crate::settings::error_color(ui.visuals()), problem);
     }
 }
 fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
