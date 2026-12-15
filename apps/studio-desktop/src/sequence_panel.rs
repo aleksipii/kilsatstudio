@@ -479,8 +479,8 @@ impl Panel {
                     }
                     ui.label(format!(
                         "{:.3} / {:.3} s",
-                        self.desired as f64 / 24000.0,
-                        end as f64 / 24000.0
+                        crate::fmt_ui::Num(self.desired as f64 / 24000.0),
+                        crate::fmt_ui::Num(end as f64 / 24000.0)
                     ));
                     ui.label("Uuden tuloskansion koko polku");
                     ui.add(crate::a11y::line(&mut self.destination)).named("Uuden tuloskansion koko polku");

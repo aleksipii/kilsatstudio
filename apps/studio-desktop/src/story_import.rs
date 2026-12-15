@@ -230,23 +230,44 @@ fn furniture_layers(
 
 /// The user-facing Finnish text for an automatic editing check.
 pub(crate) fn review_text(note: &story::ReviewNote) -> String {
+    use crate::fmt_ui::Num;
     use story::ReviewNote::*;
     match note {
-        SpeakerOffScreen { scene, actor, at } => format!(
+        SpeakerOffScreen { scene, actor, at } => {
+            let at = Num(*at);
+            format!(
             "{scene} {at:.1} s: {actor} puhuu kuvan ulkopuolella. Rajaa puhujaan (on: {actor}) tai käytä two_shot-kuvaa."
-        ),
-        FlashCut { scene, at, seconds } => format!(
+        )
+        }
+        FlashCut { scene, at, seconds } => {
+            let (at, seconds) = (Num(*at), Num(*seconds));
+            format!(
             "{scene} {at:.1} s: otos kestää vain {seconds:.2} s (välähdys). Pidennä beatia tai poista kuvanvaihto."
-        ),
-        LongStaticShot { scene, at, seconds } => format!(
+        )
+        }
+        LongStaticShot { scene, at, seconds } => {
+            let (at, seconds) = (Num(*at), Num(*seconds));
+            format!(
             "{scene} {at:.1} s: liikkumaton otos {seconds:.1} s. Lisää leikkaus, reaktio tai camera: push_in."
-        ),
-        FastSpeech { scene, actor, at, chars_per_second } => format!(
+        )
+        }
+        FastSpeech {
+            scene,
+            actor,
+            at,
+            chars_per_second,
+        } => {
+            let (at, chars_per_second) = (Num(*at), Num(*chars_per_second));
+            format!(
             "{scene} {at:.1} s: {actor} puhuu nopeasti ({chars_per_second:.0} merkkiä/s). Lyhennä repliikkiä tai hidasta speed-arvoa."
-        ),
-        LongSilence { scene, at, seconds } => format!(
+        )
+        }
+        LongSilence { scene, at, seconds } => {
+            let (at, seconds) = (Num(*at), Num(*seconds));
+            format!(
             "{scene} {at:.1} s: {seconds:.1} s hiljaisuutta repliikkien välissä. Tarkista, onko tauko tarkoituksellinen."
-        ),
+        )
+        }
     }
 }
 

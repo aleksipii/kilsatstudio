@@ -131,46 +131,50 @@ impl Draft {
         let mut remove = None;
         for (index, key) in self.keys.iter_mut().enumerate() {
             ui.push_id(index, |ui| {
-                egui::CollapsingHeader::new(format!("Avainruutu {} · {:.3} s", index + 1, key.at))
-                    .default_open(true)
-                    .show(ui, |ui| {
-                        egui::Grid::new("key_fields").num_columns(2).show(ui, |ui| {
-                            for (label, value, speed) in [
-                                ("Aika (sekuntia)", &mut key.at, 0.05),
-                                ("X-siirtymä", &mut key.x, 1.0),
-                                ("Y-siirtymä", &mut key.y, 1.0),
-                                ("Kierto (radiaania)", &mut key.rotation, 0.01),
-                                ("X-mittakaava", &mut key.scale_x, 0.01),
-                                ("Y-mittakaava", &mut key.scale_y, 0.01),
-                            ] {
-                                ui.label(label);
-                                ui.add(egui::DragValue::new(value).speed(speed))
-                                    .named(label);
-                                ui.end_row();
-                            }
-                            ui.label("Siirtymätapa");
-                            egui::ComboBox::from_id_salt("easing")
-                                .selected_text(easing_label(key.easing))
-                                .show_ui(ui, |ui| {
-                                    for easing in [
-                                        ActorEasing::Linear,
-                                        ActorEasing::Smoothstep,
-                                        ActorEasing::Hold,
-                                    ] {
-                                        ui.selectable_value(
-                                            &mut key.easing,
-                                            easing,
-                                            easing_label(easing),
-                                        );
-                                    }
-                                })
-                                .named("Siirtymätapa");
+                egui::CollapsingHeader::new(format!(
+                    "Avainruutu {} · {:.3} s",
+                    index + 1,
+                    crate::fmt_ui::Num(key.at)
+                ))
+                .default_open(true)
+                .show(ui, |ui| {
+                    egui::Grid::new("key_fields").num_columns(2).show(ui, |ui| {
+                        for (label, value, speed) in [
+                            ("Aika (sekuntia)", &mut key.at, 0.05),
+                            ("X-siirtymä", &mut key.x, 1.0),
+                            ("Y-siirtymä", &mut key.y, 1.0),
+                            ("Kierto (radiaania)", &mut key.rotation, 0.01),
+                            ("X-mittakaava", &mut key.scale_x, 0.01),
+                            ("Y-mittakaava", &mut key.scale_y, 0.01),
+                        ] {
+                            ui.label(label);
+                            ui.add(egui::DragValue::new(value).speed(speed))
+                                .named(label);
                             ui.end_row();
-                        });
-                        if ui.button("Poista avainruutu").clicked() {
-                            remove = Some(index);
                         }
+                        ui.label("Siirtymätapa");
+                        egui::ComboBox::from_id_salt("easing")
+                            .selected_text(easing_label(key.easing))
+                            .show_ui(ui, |ui| {
+                                for easing in [
+                                    ActorEasing::Linear,
+                                    ActorEasing::Smoothstep,
+                                    ActorEasing::Hold,
+                                ] {
+                                    ui.selectable_value(
+                                        &mut key.easing,
+                                        easing,
+                                        easing_label(easing),
+                                    );
+                                }
+                            })
+                            .named("Siirtymätapa");
+                        ui.end_row();
                     });
+                    if ui.button("Poista avainruutu").clicked() {
+                        remove = Some(index);
+                    }
+                });
             });
         }
         if let Some(index) = remove {

@@ -114,7 +114,11 @@ pub fn speech_provider(
 ) -> Result<Box<dyn motion_tts::SpeechProvider>, String> {
     if policy.is_strict() {
         motion_voice::model_free::require_imported_audio(script, scene_index, root).map_err(
-            |e| format!("No AI -tila: jokaisella repliikillä on oltava tuotu WAV-tiedosto ({e})"),
+            |e| {
+                format!(
+                    "Ei tekoälyä -tila: jokaisella repliikillä on oltava tuotu WAV-tiedosto ({e})"
+                )
+            },
         )?;
         return Ok(Box::new(motion_tts::DisabledSpeechProvider));
     }
@@ -188,7 +192,7 @@ mod tests {
         let error = missing
             .err()
             .expect("strict path must reject a line without WAV");
-        assert!(error.contains("No AI"), "{error}");
+        assert!(error.contains("Ei tekoälyä"), "{error}");
         std::fs::write(root.join("line.wav"), b"placeholder").unwrap();
         let provider = speech_provider(
             ModelPolicy::Strict,

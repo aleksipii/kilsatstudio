@@ -214,9 +214,9 @@ impl Draft {
                 {
                     ui.weak(format!(
                         "ζ {:.2} · {:.1} Hz · asettuu noin {:.2} s",
-                        params.damping_ratio(),
-                        params.natural_frequency() / std::f64::consts::TAU,
-                        params.follow_window()
+                        crate::fmt_ui::Num(params.damping_ratio()),
+                        crate::fmt_ui::Num(params.natural_frequency() / std::f64::consts::TAU),
+                        crate::fmt_ui::Num(params.follow_window())
                     ));
                 }
                 ui.horizontal(|ui| {

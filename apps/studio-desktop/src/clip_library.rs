@@ -179,7 +179,7 @@ impl State {
             let key_count: usize = clip.bone_tracks.values().map(Vec::len).sum();
             ui.label(format!(
                 "{:.2} sekuntia · {} luuta · {key_count} avainruutua",
-                clip.duration,
+                crate::fmt_ui::Num(clip.duration),
                 clip.bone_tracks.len()
             ));
             if ui

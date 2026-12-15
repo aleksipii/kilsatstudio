@@ -83,7 +83,7 @@ impl CueDraft {
                     "Äänitehoste {} · {} · {:.3} s",
                     index + 1,
                     cue.id,
-                    cue.at
+                    crate::fmt_ui::Num(cue.at)
                 ))
                 .default_open(true)
                 .show(ui, |ui| {

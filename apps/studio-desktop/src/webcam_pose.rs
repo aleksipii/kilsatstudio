@@ -54,7 +54,7 @@ fn validate_angles(roll: f64, yaw: Option<f64>, pitch: Option<f64>) -> Result<()
 fn measured_angle(value: Option<f64>) -> String {
     value.map_or_else(
         || "ei mittausta".into(),
-        |v| format!("{:.1}°", v.to_degrees()),
+        |v| format!("{:.1}°", crate::fmt_ui::Num(v.to_degrees())),
     )
 }
 fn decode_pose(bytes: &[u8]) -> Result<f64, String> {
@@ -553,18 +553,18 @@ impl Panel {
                 if let Some(session)=&self.session {
                     if let Ok(state)=session.shared.lock() {
                         if let Some((pose,received))=&state.latest {
-                            ui.label(format!("Kallistus {:.1}° · yaw {} · pitch {}{}",pose.roll.to_degrees(),measured_angle(pose.yaw),measured_angle(pose.pitch),if received.elapsed()>FRESH {" · vanhentunut mittaus"} else {""}));
+                            ui.label(format!("Kallistus {:.1}° · yaw {} · pitch {}{}",crate::fmt_ui::Num(pose.roll.to_degrees()),measured_angle(pose.yaw),measured_angle(pose.pitch),if received.elapsed()>FRESH {" · vanhentunut mittaus"} else {""}));
                         }
                     }
                 }
             }
             ui.add_enabled_ui(!self.recording(),|ui| {ui.checkbox(&mut self.invert,"Käännä kallistuksen suunta");});
             if let Some(angle)=self.angle {
-                ui.label(format!("Kaapattu kallistus: {angle:.1}°"));
+                ui.label(format!("Kaapattu kallistus: {:.1}°", crate::fmt_ui::Num(angle)));
                 if ui.button("Kopioi kallistus luonnokseen").clicked() { self.requested=Some(if self.invert {-angle} else {angle}); }
             }
             if let Some(samples)=&self.draft {
-                ui.label(format!("Luonnos: {} näytettä · {:.2} s",samples.len(),samples.last().map_or(0.0,|s|s.seconds)));
+                ui.label(format!("Luonnos: {} näytettä · {:.2} s",samples.len(),crate::fmt_ui::Num(samples.last().map_or(0.0,|s|s.seconds))));
                 if ui.add_enabled(!self.recording(),egui::Button::new("Lisää nauhoitus animaatioon")).clicked() {
                     self.requested_recording=Some(samples.iter().map(|s|HeadSample {seconds:s.seconds,tilt_degrees:if self.invert {-s.tilt_degrees} else {s.tilt_degrees}}).collect());
                 }
@@ -612,7 +612,7 @@ mod tests {
     #[test]
     fn camera_protocol_is_bounded_and_angles_validated() {
         assert_eq!(measured_angle(None), "ei mittausta");
-        assert_eq!(measured_angle(Some(0.0)), "0.0°");
+        assert_eq!(measured_angle(Some(0.0)), "0,0°");
         assert!(
             (decode_pose(br#"{"roll":0.5,"yaw":null,"pitch":0.1}"#).unwrap()
                 - 0.5_f64.to_degrees())

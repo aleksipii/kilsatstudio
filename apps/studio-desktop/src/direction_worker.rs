@@ -469,9 +469,10 @@ fn prepare_story(
         let seconds = frames as f64 / auto_direction::SAMPLE_RATE as f64;
         if seconds > motion_script::story::MAX_LINE_SECONDS {
             return Err(format!(
-                "Repliikki {} ({}) kestää {seconds:.1} s; jaa se lyhyemmiksi repliikeiksi (enintään {} s)",
+                "Repliikki {} ({}) kestää {:.1} s; jaa se lyhyemmiksi repliikeiksi (enintään {} s)",
                 index + 1,
                 line.actor,
+                crate::fmt_ui::Num(seconds),
                 motion_script::story::MAX_LINE_SECONDS
             ));
         }

@@ -38,6 +38,11 @@ impl Guard {
     pub(crate) fn has_pending(&self) -> bool {
         self.pending.is_some()
     }
+
+    /// True once a close was approved (nothing to lose, or the user chose).
+    pub(crate) fn is_closing(&self) -> bool {
+        self.closing
+    }
 }
 
 /// True when both screenplays have the same spoken lines, in the same order, with

@@ -275,7 +275,7 @@ pub fn source_label(source: &ScreenSource) -> String {
         }
         ScreenSource::Video {
             asset, duration, ..
-        } => format!("video {asset} ({duration:.2} s)"),
+        } => format!("video {asset} ({})", crate::fmt_ui::sec(*duration, 2)),
     }
 }
 
@@ -317,7 +317,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                         selected,
                         format!(
                             "{:.2} s · {}.{} · {}",
-                            cue.at,
+                            crate::fmt_ui::Num(cue.at),
                             cue.actor,
                             cue.slot,
                             source_label(&cue.source)
