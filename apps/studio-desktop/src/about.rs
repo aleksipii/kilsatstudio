@@ -94,6 +94,7 @@ fn report_text_with(
 
 /// A licence file shipped beside the application: the bundle's
 /// `Contents/Resources`, or the repository root in a developer build.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn licence_file(name: &str) -> Option<PathBuf> {
     let exe = std::env::current_exe().ok();
     let bundled = exe

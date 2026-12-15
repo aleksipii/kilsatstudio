@@ -480,6 +480,7 @@ pub(crate) struct SystemAccessibility {
 
 /// `defaults read` prints `1` for an enabled switch; a missing key (error
 /// text, empty output) means the switch was never turned on.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn parse_defaults_flag(output: &str) -> bool {
     matches!(output.trim(), "1" | "true" | "yes")
 }
