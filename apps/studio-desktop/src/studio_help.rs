@@ -70,6 +70,20 @@ fn matching_topics(topics: &[(&str, &str)], query: &str) -> Vec<usize> {
         .collect()
 }
 
+/// Height of the topic list; the popup scrolls when the screen is shorter.
+/// Tall enough for every topic at the minimum target height.
+const TOPIC_LIST_HEIGHT: f32 = 560.0;
+
+/// The topic to show for the current search: the selected one while it still
+/// matches, otherwise the first match. `None` when nothing matches.
+fn topic_for_hits(hits: &[usize], current: usize) -> Option<usize> {
+    if hits.contains(&current) {
+        Some(current)
+    } else {
+        hits.first().copied()
+    }
+}
+
 fn sections() -> Vec<(&'static str, &'static str)> {
     guide()
         .split("\n## ")
@@ -106,9 +120,19 @@ pub fn show(ctx: &egui::Context, open: &mut bool, topic: &mut usize) {
             .named("Hae ohjeesta");
             let hits = matching_topics(&topics, &query);
             ui.data_mut(|data| data.insert_temp(query_id, query.clone()));
+            // A filter that drops the selected topic moves to the first match.
+            let shown = topic_for_hits(&hits, *topic);
+            if let Some(shown) = shown {
+                *topic = shown;
+            }
             egui::ComboBox::from_id_salt("help-topic")
-                .selected_text(topics[*topic].0)
+                .selected_text(if shown.is_some() {
+                    topics[*topic].0
+                } else {
+                    "Ei osumia"
+                })
                 .width(ui.available_width().min(440.0))
+                .height(TOPIC_LIST_HEIGHT)
                 .show_ui(ui, |ui| {
                     for index in &hits {
                         ui.selectable_value(topic, *index, topics[*index].0);
@@ -126,8 +150,15 @@ pub fn show(ctx: &egui::Context, open: &mut bool, topic: &mut usize) {
                 .id_salt(("help-body", *topic))
                 .max_height(580.0)
                 .show(ui, |ui| {
-                    ui.heading(topics[*topic].0);
-                    crate::help_markdown::show(ui, topics[*topic].1);
+                    if shown.is_some() {
+                        ui.heading(topics[*topic].0);
+                        crate::help_markdown::show(ui, topics[*topic].1);
+                    } else {
+                        ui.heading("Ei osumia");
+                        ui.label(
+                            "Mikään aihe ei vastaa hakua. Tyhjennä haku nähdäksesi kaikki aiheet.",
+                        );
+                    }
                 });
         },
     );
@@ -193,6 +224,76 @@ mod tests {
             assert!(open);
             assert_eq!(selected, index);
         }
+    }
+
+    #[test]
+    fn a_filter_that_drops_the_selected_topic_selects_the_first_match() {
+        assert_eq!(topic_for_hits(&[2, 5], 5), Some(5));
+        assert_eq!(topic_for_hits(&[2, 5], 0), Some(2));
+        assert_eq!(topic_for_hits(&[], 3), None);
+        let topics = sections();
+        let query = "pikanäppäimet";
+        let hits = matching_topics(&topics, query);
+        assert!(!hits.is_empty() && hits.len() < topics.len());
+        let wanted = hits[0];
+        let start = (0..topics.len())
+            .find(|index| !hits.contains(index))
+            .unwrap();
+        let ctx = egui::Context::default();
+        ctx.data_mut(|data| {
+            data.insert_temp(egui::Id::new("finnish-help-search"), query.to_owned())
+        });
+        let mut open = true;
+        let mut selected = start;
+        let mut last = None;
+        for _ in 0..2 {
+            last = Some(ctx.run(Default::default(), |ctx| {
+                show(ctx, &mut open, &mut selected)
+            }));
+        }
+        assert_eq!(selected, wanted, "filter kept the hidden topic");
+        let drawn = last.unwrap().shapes.iter().any(|shape| match &shape.shape {
+            egui::epaint::Shape::Text(text) => text.galley.text().contains(topics[wanted].0),
+            _ => false,
+        });
+        assert!(drawn, "first match not drawn");
+    }
+
+    #[test]
+    fn a_search_without_matches_says_so_instead_of_showing_another_topic() {
+        let topics = sections();
+        let ctx = egui::Context::default();
+        ctx.data_mut(|data| {
+            data.insert_temp(
+                egui::Id::new("finnish-help-search"),
+                "zzqqxx-ei-löydy".to_owned(),
+            )
+        });
+        let mut open = true;
+        let mut selected = 3;
+        let mut text = String::new();
+        for _ in 0..2 {
+            let output = ctx.run(Default::default(), |ctx| {
+                show(ctx, &mut open, &mut selected)
+            });
+            text = output
+                .shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::epaint::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+        }
+        assert!(text.contains("Ei osumia"), "{text}");
+        assert!(!text.contains(topics[3].0), "stale topic drawn");
+    }
+
+    #[test]
+    fn the_topic_list_is_tall_enough_for_every_topic() {
+        let rows = sections().len() as f32;
+        assert!(TOPIC_LIST_HEIGHT >= rows * crate::a11y::MIN_TARGET);
     }
 
     #[test]
