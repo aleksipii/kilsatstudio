@@ -18,6 +18,7 @@ mod gpu_parity_tests;
 #[cfg(test)]
 mod group_composition_tests;
 pub use frames::{ExportFrames, MAX_EXPORT_SECONDS};
+mod animated;
 #[cfg(test)]
 mod ik_parity_tests;
 #[cfg(test)]
@@ -48,6 +49,10 @@ mod storyboard;
 pub use storyboard::{export_storyboard, StoryboardReport, MAX_STORYBOARD_PANELS};
 mod sequence;
 mod streaming;
+pub use animated::{
+    encode_animated_frames, export_animated_sequence, AnimatedFormat, AnimatedFrames,
+    AnimatedOptions,
+};
 pub use color::ColorTag;
 pub use media::{export_mp4_scene, export_mp4_scene_with_art, export_mp4_scene_with_art_captions};
 use motion_lipsync::{AlignmentSource, Viseme};
