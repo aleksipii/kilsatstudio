@@ -87,11 +87,7 @@ impl Draft {
                             egui::ComboBox::from_id_salt("easing")
                                 .selected_text(easing_label(key.easing))
                                 .show_ui(ui, |ui| {
-                                    for easing in [
-                                        ActorEasing::Linear,
-                                        ActorEasing::Smoothstep,
-                                        ActorEasing::Hold,
-                                    ] {
+                                    for easing in SELECTABLE_EASINGS {
                                         ui.selectable_value(
                                             &mut key.easing,
                                             easing,
@@ -140,6 +136,17 @@ impl Draft {
     }
 }
 
+/// Easings the picker offers. `Back` and `Bezier` carry parameters and stay
+/// script-only until the picker has controls for them.
+const SELECTABLE_EASINGS: [ActorEasing; 6] = [
+    ActorEasing::Linear,
+    ActorEasing::Smoothstep,
+    ActorEasing::Hold,
+    ActorEasing::EaseIn,
+    ActorEasing::EaseOut,
+    ActorEasing::EaseInOut,
+];
+
 fn easing_label(easing: ActorEasing) -> &'static str {
     match easing {
         ActorEasing::Linear => "Tasainen",
@@ -155,6 +162,22 @@ fn easing_label(easing: ActorEasing) -> &'static str {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn picker_offers_every_parameterless_easing_with_distinct_labels() {
+        let labels: std::collections::BTreeSet<_> = SELECTABLE_EASINGS
+            .iter()
+            .map(|e| easing_label(*e))
+            .collect();
+        assert_eq!(labels.len(), SELECTABLE_EASINGS.len());
+        for easing in [
+            ActorEasing::EaseIn,
+            ActorEasing::EaseOut,
+            ActorEasing::EaseInOut,
+        ] {
+            assert!(SELECTABLE_EASINGS.contains(&easing));
+        }
+    }
+
     use super::*;
     fn scene() -> Scene {
         let script = motion_script::parse("project:\n  title: Keys\ncharacters:\n  EMMA:\n    asset: characters/emma\nscenes:\n  - id: intro\n    duration: 5\n    events: []\n").unwrap();
