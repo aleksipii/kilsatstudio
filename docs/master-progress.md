@@ -3285,3 +3285,41 @@ cutout-hahmot eivät ole muuttuneet ja voivat kärsiä samasta piirtojärjestyks
 ole kokeiltu oikeilla Inkscape/Illustrator/Figma-tiedostoilla; `third_party_licenses.py --check`
 ei aja paikallisesti; tuore 1280×720-avaus; ääni, puhe, kamera ja VoiceOver testaamatta; suun
 ajoitusta ei ole mitattu oikeaa puhetta vastaan; Adobe-tiekartan kohdat 7–11.
+
+## 2026-12-15 — studio-pro-aalto: PR #229, #230 ja #231 yhdistetty, erän 6–9 ikkunatestit
+
+Yhdistetty käyttäjän luvalla merge-committeina; CI vihreä (macOS-työt kaatuivat toistuvasti
+GitHubin "job was not acquired by Runner" -virheeseen ja ajettiin uudelleen, ei ohitettu).
+
+- #229 (`c919e27`): Tallenna nimellä sitoo ladatun, resurssittoman projektin valittuun kansioon
+  (aiemmin tikku-ukkostudion tallennus epäonnistui). Resurssiviitteelliset projektit pysyvät
+  sidottuina eikä kansion ulkopuolelle kirjoiteta. Täysi `cargo test --workspace`: 1670 läpi,
+  0 virhettä, 14 ohitettu. **Natiivipaneelia ei ajettu ikkunassa.**
+- #230 (`dd1d8ee`): cast-hahmojen kädet ja hihat piirtyvät kasvojen, hiusten ja päähineiden
+  edessä (39 hahmoa; generaattori `scripts/generate_character_library.py`). g2-minimal-scene
+  regeneroitu (myös käsimuodot ja näkymät olivat ajautuneet), tiivisteet päivitetty; PNG-tiivisteet
+  tallennettu Apple Siliconilla. Ei korjattu: Aino ja Rane (kilsat-season, hash-sidottu), STAN
+  (night-room-reference, käsin kirjoitettu). `docs/evidence/g2-*/README.md` sisältävät vanhat
+  tiivisteet historiallisina.
+- #231 (`34fa888`): UX-aalto 1: Ohjeet Markdownina, hakukenttä ja pikanäppäinlista, tofu-nuolet
+  korvattu, välilyönti toistaa liikkeen, suojaikkunassa "Tallenna ja jatka", Esc peruu
+  vahvistukset, "Kohtaus N", "Haamuruudut", Kesto-kentän heti-validointi, swap-nimivirheet,
+  tooltipit. Täysi `cargo test --workspace`: 1693 läpi, 0 virhettä, 14 ohitettu (ajettu ennen
+  viimeistä lint-korjausta; sen jälkeen vain `studio-desktop`-clippy ja 6 testiä).
+
+Oikean ikkunan testit: erä 6 (kokonaiskatsaus), erä 7 (animointityökalut), erä 8 (UX- ja
+saavutettavuusauditointi, raportti `~/Desktop/Koeta-demo/testi-era8/`), erä 9 (#231 ikkunassa:
+Ohjeet, välilyönti, suojaikkuna, Esc-vahvistukset, Kesto-validointi, swap-virheet, tooltipit,
+1280×720 läpi).
+
+Yhä auki:
+- #231:n löydöt: "Hylkää muutokset ja jatka" jättää `recovery.json`:n ja seuraava käynnistys
+  tarjoaa hylättyjen muutosten palautusta; hahmolistan tooltip ei näkynyt; ohjehaku jättää
+  valitun, ei-vastaavan aiheen näkyviin; aiheen pudotusvalikko näyttää ~2 riviä.
+- UX-auditoinnin aallot 2–3: teema ja asetukset (tekstikoko, korkea kontrasti, vähennetty liike),
+  kontrasti (kenttien reunat 1,1:1), asettelu (pieni näyttämö, 1280×720), ikkunan muistaminen,
+  About/onboarding, virheviestien suomennos, Tab- ja VoiceOver-ajo.
+- Animointi: jousen Käytä/Kumoa/Tee uudelleen antoi eri kuvat (determinismi selvittämättä);
+  Säännöt-lomake leikkautuu oikealta; vedettävän raajan vapautus ei ole kytketty.
+- Tallenna nimellä (#229) ikkunassa, kilsat-season Aino/Rane, STAN, englanninkielinen demo.
+- Ääni, puhe, kamera, VoiceOver, suun ajoitus oikeaa puhetta vastaan: testaamatta.
