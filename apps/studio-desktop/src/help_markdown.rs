@@ -99,14 +99,30 @@ pub(crate) fn blocks(body: &str) -> Vec<Block> {
             finish(&mut current, &mut out);
             current = Some((true, item.to_owned()));
         } else if let Some((_, text)) = &mut current {
-            text.push(' ');
-            text.push_str(line.trim());
+            join_soft_break(text, line.trim());
         } else {
             current = Some((false, line.trim().to_owned()));
         }
     }
     finish(&mut current, &mut out);
     out
+}
+
+/// Appends the next source line. A line that ends in a compound-word hyphen
+/// ("Lisäasetukset-" / "välilehdellä") is glued without a space; a suspended
+/// hyphen before "ja", "tai" or "sekä" ("ylä- ja alaosa") keeps its space.
+fn join_soft_break(text: &mut String, next: &str) {
+    let glue = text
+        .strip_suffix('-')
+        .and_then(|head| head.chars().next_back())
+        .is_some_and(char::is_alphabetic)
+        && next.chars().next().is_some_and(char::is_lowercase)
+        && !["ja", "tai", "sekä", "eli"]
+            .contains(&next.split_whitespace().next().unwrap_or_default());
+    if !glue {
+        text.push(' ');
+    }
+    text.push_str(next);
 }
 
 fn job(spans: &[Span], ui: &egui::Ui) -> egui::text::LayoutJob {
@@ -193,6 +209,46 @@ mod tests {
         assert!(matches!(&blocks[1], Block::Item(s) if plain(s) == "Yksi: eka jatkuu."));
         assert!(matches!(&blocks[2], Block::Item(s) if plain(s) == "Kaksi"));
         assert!(matches!(&blocks[3], Block::Paragraph(_)));
+    }
+
+    #[test]
+    fn a_compound_word_hyphen_at_a_line_end_does_not_leave_a_space() {
+        let blocks = blocks("Avaa Lisäasetukset-\nvälilehti. Cmd+-\nsekä ylä-\nja alaosa.");
+        let Block::Paragraph(spans) = &blocks[0] else {
+            panic!("{blocks:?}");
+        };
+        assert_eq!(
+            plain(spans),
+            "Avaa Lisäasetukset-välilehti. Cmd+- sekä ylä- ja alaosa."
+        );
+    }
+
+    #[test]
+    fn the_user_guide_has_no_hyphen_followed_by_a_space_inside_a_word() {
+        // "Lisäasetukset- välilehdellä" reads as two words; suspended hyphens
+        // are only allowed before ja, tai, sekä or eli.
+        let guide = crate::studio_help::guide();
+        for section in guide.split("\n## ").skip(1) {
+            let text: String = blocks(section)
+                .iter()
+                .map(|block| match block {
+                    Block::Paragraph(spans) | Block::Item(spans) => plain(spans),
+                })
+                .collect::<Vec<_>>()
+                .join("\n");
+            for (at, _) in text.match_indices("- ") {
+                let before = text[..at].chars().next_back();
+                if !before.is_some_and(char::is_alphabetic) {
+                    continue;
+                }
+                let next = text[at + 2..].split_whitespace().next().unwrap_or("");
+                assert!(
+                    ["ja", "tai", "sekä", "eli"].contains(&next),
+                    "broken compound near: {}",
+                    &text[at.saturating_sub(20)..(at + 24).min(text.len())]
+                );
+            }
+        }
     }
 
     #[test]

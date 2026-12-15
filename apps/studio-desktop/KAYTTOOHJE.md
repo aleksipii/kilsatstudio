@@ -19,8 +19,8 @@ vienti tai koko projektin kohtauskooste. Lisäasetukset: tekniset tarkistukset.
 
 Yläpalkin Taso määrää, mitä työkaluja näkyy. Sovellus aukeaa tasolla
 1 · Käsikirjoitus. Pään asento, avainruudut, Esine käteen, Näyttö ja Kamera ja
-kuvakoko näkyvät Muokkaa-välilehdellä tasolla 2 · Visuaalinen. Lisäasetukset-
-välilehti, säännöt ja nivelten työkalut näkyvät tasolla 3 · Syvä.
+kuvakoko näkyvät Muokkaa-välilehdellä tasolla 2 · Visuaalinen.
+Lisäasetukset-välilehti, säännöt ja nivelten työkalut näkyvät tasolla 3 · Syvä.
 
 Ensimmäinen kokeilu: valitse hahmo näyttämöltä, siirrä aikajanan toistopäätä,
 vedä hahmo uuteen paikkaan ja paina Toista liike. Tallenna projekti ennen sulkemista.
