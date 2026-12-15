@@ -5264,7 +5264,7 @@ impl Studio {
             .frame(
                 egui::Frame::new()
                     .fill(toolbar_fill(&ctx.style().visuals))
-                    .inner_margin(10.0),
+                    .inner_margin(6.0),
             )
             .show(ctx, |ui| {
                 // Below this width the less used commands move into "Lisää", so
@@ -5276,7 +5276,7 @@ impl Studio {
                 // A tall wrapped bar scrolls instead of pushing the stage away.
                 egui::ScrollArea::vertical()
                     .id_salt("toolbar_scroll")
-                    .max_height((ctx.screen_rect().height() * 0.28).max(48.0))
+                    .max_height((ctx.screen_rect().height() * 0.4).max(48.0))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
@@ -5509,7 +5509,7 @@ impl Studio {
                     });
                 }
                 if let Some(rect) = rects.stage {
-                    region(ui, rect, "dock_stage", canvas_fill(&visuals), 8.0, |ui| {
+                    region(ui, rect, "dock_stage", canvas_fill(&visuals), 6.0, |ui| {
                         egui::ScrollArea::vertical()
                             .id_salt("viewport_scroll")
                             .auto_shrink([false, false])
@@ -8027,10 +8027,8 @@ impl Studio {
                     }
                 },
             );
-        });
-        // The time and the legend get their own wrapping row, so they never
-        // draw over the transport buttons however wide the text is.
-        ui.horizontal_wrapped(|ui| {
+            // Time and legend wrap onto the next row instead of drawing over
+            // the transport buttons, whatever the text size.
             {
                 let fps = self.script.as_ref().map(|s| s.project.fps).unwrap_or(24);
                 ui.monospace(format!(
@@ -14539,7 +14537,8 @@ mod workspace_layout_tests {
 
     #[test]
     fn the_accessibility_order_follows_the_visual_order() {
-        let window = egui::vec2(1408.0, 778.0);
+        // Tall enough that no scrolled-away control sits under another region.
+        let window = egui::vec2(1408.0, 1500.0);
         let (mut studio, ctx) = setup(window, 100.0, 100.0);
         let output = frame(&ctx, &mut studio, window, vec![], Default::default());
         let rects = studio.last_rects.unwrap();

@@ -38,7 +38,7 @@ impl Default for Dock {
         Self {
             left: 250.0,
             right: 290.0,
-            timeline: 140.0,
+            timeline: 150.0,
         }
     }
 }
