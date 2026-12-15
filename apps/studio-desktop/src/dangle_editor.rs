@@ -338,4 +338,70 @@ mod tests {
         draft.dangles[0].limit = 0.0;
         assert!(draft.apply(&source).is_err());
     }
+
+    const TIMES: [f64; 8] = [0.0, 0.5, 1.9, 2.2, 2.5, 2.8, 3.5, 5.9];
+
+    fn animated_source() -> String {
+        let (_, mut script) = script();
+        let rig = script
+            .characters
+            .get_mut("A")
+            .unwrap()
+            .rig
+            .as_mut()
+            .unwrap();
+        rig.dangles.clear();
+        script.scenes[0].duration = 6.0;
+        script.scenes[0].events = serde_yaml::from_str(
+            "[{type: move, at: 0.5, actor: A, x: 400, y: 300, duration: 1.5, gait: run}, \
+              {type: gesture, at: 2.2, actor: A, value: wave, duration: 1.0}]",
+        )
+        .unwrap();
+        motion_script::to_source(&script).unwrap()
+    }
+
+    fn frames(script: &Script, order: &[f64]) -> Vec<(f64, motion_scene::EvaluatedScene)> {
+        order
+            .iter()
+            .map(|&t| (t, motion_scene::evaluate(script, 0, t).unwrap()))
+            .collect()
+    }
+
+    /// "Käytä jouset" -> Kumoa -> Tee uudelleen restores exactly the evaluated
+    /// scene of the applied springs, at every time and in any query order.
+    #[test]
+    fn apply_undo_redo_cycle_restores_the_evaluated_scene() {
+        let source = animated_source();
+        let mut studio = crate::Studio::default();
+        studio.source = source.clone();
+        studio.validate();
+        studio.history.reset(&studio.source);
+        let off = frames(studio.script.as_ref().unwrap(), &TIMES);
+
+        let mut draft = Draft::for_actor(studio.script.as_ref().unwrap(), "A").unwrap();
+        draft.dangles.push(new_dangle("head"));
+        studio.apply_structure(Ok(draft.apply(&source).unwrap()));
+        let applied_source = studio.source.clone();
+        assert_ne!(applied_source, source);
+        let on = frames(studio.script.as_ref().unwrap(), &TIMES);
+        assert_ne!(on, off, "the spring must change the scene");
+
+        studio.undo_edit(false);
+        assert_eq!(studio.source, source);
+        assert_eq!(frames(studio.script.as_ref().unwrap(), &TIMES), off);
+        studio.undo_edit(true);
+        assert_eq!(studio.source, applied_source);
+        let mut reversed = TIMES;
+        reversed.reverse();
+        for (t, scene) in frames(studio.script.as_ref().unwrap(), &reversed) {
+            let first = on.iter().find(|(u, _)| *u == t).unwrap();
+            assert_eq!(scene, first.1, "t={t} after redo");
+        }
+        // Repeated cycles stay identical.
+        for _ in 0..2 {
+            studio.undo_edit(false);
+            studio.undo_edit(true);
+            assert_eq!(frames(studio.script.as_ref().unwrap(), &TIMES), on);
+        }
+    }
 }

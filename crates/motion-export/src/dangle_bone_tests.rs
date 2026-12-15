@@ -185,3 +185,65 @@ fn bone_layers_follow_dangling_rig_in_export_and_preview() {
         );
     }
 }
+
+/// The "Pehmeä" spring on the head: the exported frame, the desktop preview
+/// (queried in any order, on a snapshot rebuilt from the re-parsed source as
+/// after apply/undo/redo) and a direct render show the same pixels, and the
+/// spring visibly differs from the same scene without it.
+#[test]
+fn head_spring_preview_equals_export_in_any_order_and_after_reparse() {
+    let off = script();
+    let mut on = off.clone();
+    let rig = on.characters.get_mut("A").unwrap().rig.as_mut().unwrap();
+    // The "Gentle" (Pehmeä) profile: mass, stiffness, damping.
+    let (mass, stiffness, damping) = (1.5, 100.0, 15.0);
+    rig.dangles.push(motion_rig::DangleDefinition {
+        joint: "head".into(),
+        mass,
+        stiffness,
+        damping,
+        tip: [0.0, 40.0],
+        limit: 0.4,
+    });
+    let on = motion_script::parse(&motion_script::to_source(&on).unwrap()).unwrap();
+    // Apply -> undo -> redo restores the source text, so a re-parse is the
+    // whole of what the desktop rebuilds.
+    let redone = motion_script::parse(&motion_script::to_source(&on).unwrap()).unwrap();
+    assert_eq!(
+        motion_script::to_source(&on).unwrap(),
+        motion_script::to_source(&redone).unwrap()
+    );
+
+    let art = art();
+    let rendered = silent(&on);
+    let cancel = CancellationToken::new();
+    let frames = [48u64, 60, 72, 90, 66, 48, 90, 0, 72];
+    let mut differs = false;
+    let preview = |script: &Script| {
+        ScenePreview::new(
+            Arc::new(script.clone()),
+            0,
+            Arc::new(art.clone()),
+            Some(Arc::new(rendered.manifest.clone())),
+        )
+        .unwrap()
+    };
+    let (first, second) = (preview(&on), preview(&redone));
+    for frame in frames {
+        let (sample, _, svg) =
+            encode_frame(&on, 0, &rendered, frame, false, &cancel, Some(&art)).unwrap();
+        let (_, _, again) =
+            encode_frame(&redone, 0, &rendered, frame, false, &cancel, Some(&art)).unwrap();
+        assert_eq!(svg, again, "export frame {frame} after re-parse");
+        let (_, _, without) =
+            encode_frame(&off, 0, &rendered, frame, false, &cancel, Some(&art)).unwrap();
+        differs |= svg != without;
+        let svg = String::from_utf8(svg).unwrap();
+        let scaled = media::rasterize_scaled_pixmap(&svg, Some(640)).unwrap();
+        for p in [&first, &second] {
+            let shown = p.render(sample, 640, &cancel).unwrap();
+            assert!(shown.rgba == scaled.data(), "preview differs at {sample}");
+        }
+    }
+    assert!(differs, "the head spring must change some frame");
+}
