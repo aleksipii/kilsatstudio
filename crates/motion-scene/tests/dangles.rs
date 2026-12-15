@@ -183,3 +183,91 @@ fn reserved_joints_cannot_dangle() {
     let error = ValidatedScript::new(Arc::new(script)).err().unwrap();
     assert!(error.to_string().contains("forearm_l"), "{error}");
 }
+
+/// The head spring ("Pehmeä") is a pure function of (screenplay, time): the
+/// same time gives the same scene whether queried forwards, backwards, in a
+/// scrambled order, repeatedly, on a fresh snapshot or through the one-shot
+/// evaluator, and also after the screenplay is written out and re-parsed (the
+/// whole of what Apply / Undo / Redo does to the evaluated data).
+#[test]
+fn head_spring_is_a_pure_function_of_time_in_any_query_order() {
+    let mut script = script_with(&recipe(3), EVENTS);
+    let rig = script
+        .characters
+        .get_mut("A")
+        .unwrap()
+        .rig
+        .as_mut()
+        .unwrap();
+    rig.dangles.clear();
+    rig.dangles.push(motion_rig::DangleDefinition {
+        joint: "head".into(),
+        mass: 1.5,
+        stiffness: 100.0,
+        damping: 15.0,
+        tip: [0.0, 40.0],
+        limit: 0.4,
+    });
+    let script = motion_script::parse(&motion_script::to_source(&script).unwrap()).unwrap();
+    let times: Vec<f64> = (0..=120)
+        .map(|i| i as f64 * 0.05)
+        .chain([1.9, 2.0, 2.2, 2.5, 2.8, 2.8, 1.9])
+        .collect();
+    let shared = ValidatedScript::new(Arc::new(script.clone())).unwrap();
+    let reference: Vec<_> = times
+        .iter()
+        .map(|&t| shared.evaluate(0, t).unwrap())
+        .collect();
+
+    let off = {
+        let mut off = script.clone();
+        off.characters
+            .get_mut("A")
+            .unwrap()
+            .rig
+            .as_mut()
+            .unwrap()
+            .dangles
+            .clear();
+        motion_scene::evaluate(&off, 0, 2.5).unwrap()
+    };
+    let at = |scene: &EvaluatedScene| swing(actor(scene), "head", "torso");
+    let index_25 = times.iter().position(|&t| t == 2.5).unwrap();
+    assert_ne!(
+        at(&reference[index_25]),
+        swing(actor(&off), "head", "torso"),
+        "the head spring must move the head"
+    );
+
+    // Backwards and scrambled, on the same (cache-warm) snapshot.
+    let mut order: Vec<usize> = (0..times.len()).collect();
+    order.reverse();
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut scrambled = order.clone();
+    for i in (1..scrambled.len()).rev() {
+        state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        scrambled.swap(i, (state >> 33) as usize % (i + 1));
+    }
+    for pass in [order, scrambled] {
+        for i in pass {
+            assert_eq!(
+                shared.evaluate(0, times[i]).unwrap(),
+                reference[i],
+                "t={}",
+                times[i]
+            );
+        }
+    }
+    // Fresh snapshot per time, the one-shot evaluator and a re-parsed script.
+    let reparsed = motion_script::parse(&motion_script::to_source(&script).unwrap()).unwrap();
+    for i in (0..times.len()).step_by(5) {
+        let fresh = ValidatedScript::new(Arc::new(script.clone())).unwrap();
+        assert_eq!(fresh.evaluate(0, times[i]).unwrap(), reference[i]);
+        assert_eq!(
+            motion_scene::evaluate(&reparsed, 0, times[i]).unwrap(),
+            reference[i]
+        );
+    }
+}
