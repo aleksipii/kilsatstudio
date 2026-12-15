@@ -58,6 +58,11 @@ pub enum ExportFormat {
     Animatic {
         ffmpeg: PathBuf,
     },
+    /// GIF or WebM of the whole project through a local FFmpeg.
+    Animated {
+        ffmpeg: PathBuf,
+        format: motion_export::AnimatedFormat,
+    },
 }
 
 pub enum Task {
@@ -309,6 +314,19 @@ fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
                     report,
                     captions,
                 ),
+                ExportFormat::Animated { ffmpeg, format } => {
+                    motion_export::export_animated_sequence(
+                        &prepared.script,
+                        &prepared.rendered,
+                        Some(&prepared.art),
+                        &destination,
+                        &ffmpeg,
+                        &motion_export::AnimatedOptions::new(format),
+                        &cancel,
+                        report,
+                        captions,
+                    )
+                }
                 ExportFormat::Svg => motion_export::export_svg_sequence_captions(
                     &prepared.script,
                     &prepared.rendered,

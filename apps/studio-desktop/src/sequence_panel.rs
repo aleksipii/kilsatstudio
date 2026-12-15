@@ -16,6 +16,8 @@ enum ExportChoice {
     StreamingMp4,
     Storyboard,
     Animatic,
+    Gif,
+    WebM,
 }
 
 fn export_request(
@@ -36,7 +38,11 @@ fn export_request(
             title: title.to_string(),
             production: production.clone(),
         },
-        ExportChoice::Mp4 | ExportChoice::StreamingMp4 | ExportChoice::Animatic => {
+        ExportChoice::Mp4
+        | ExportChoice::StreamingMp4
+        | ExportChoice::Animatic
+        | ExportChoice::Gif
+        | ExportChoice::WebM => {
             let ffmpeg = std::path::PathBuf::from(ffmpeg.trim());
             if !ffmpeg.is_absolute() {
                 return Err(
@@ -46,6 +52,14 @@ fn export_request(
             match choice {
                 ExportChoice::StreamingMp4 => ExportFormat::StreamingMp4 { ffmpeg },
                 ExportChoice::Animatic => ExportFormat::Animatic { ffmpeg },
+                ExportChoice::Gif => ExportFormat::Animated {
+                    ffmpeg,
+                    format: motion_export::AnimatedFormat::Gif,
+                },
+                ExportChoice::WebM => ExportFormat::Animated {
+                    ffmpeg,
+                    format: motion_export::AnimatedFormat::WebM,
+                },
                 _ => ExportFormat::Mp4 { ffmpeg },
             }
         }
@@ -490,6 +504,10 @@ impl Panel {
                     });
                     ui.selectable_value(&mut self.export_choice,ExportChoice::StreamingMp4,"MP4 Full HD · suoratoisto");
                     ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.export_choice, ExportChoice::Gif, "GIF (ei ääntä)");
+                        ui.selectable_value(&mut self.export_choice, ExportChoice::WebM, "WebM (VP9 + Opus)");
+                    });
+                    ui.horizontal(|ui| {
                         ui.selectable_value(&mut self.export_choice, ExportChoice::Storyboard, "Kuvakäsikirjoitus (HTML)");
                         ui.selectable_value(&mut self.export_choice, ExportChoice::Animatic, "Animatiikki (MP4)");
                     });
@@ -500,10 +518,16 @@ impl Panel {
                         ExportChoice::Animatic => {
                             ui.weak("Jokainen otos näytetään paneelikuvana koko kestonsa ajan oikean äänen kanssa. Puolikas koko (1920×1080 › 960×540), enintään 10 min.");
                         }
+                        ExportChoice::Gif => {
+                            ui.weak("Animoitu GIF ilman ääntä. Ruutuviiveet pyöristyvät sadasosasekunteihin, joten 24 fps ei toistu täsmälleen. Tiedostot ovat isoja pitkillä jaksoilla.");
+                        }
+                        ExportChoice::WebM => {
+                            ui.weak("WebM vaatii FFmpegin, jossa on libvpx-vp9 ja libopus. Sovelluksen mukana tuleva FFmpeg sisältää ne.");
+                        }
                         _ => {}
                     }
                     if self.export_choice==ExportChoice::StreamingMp4 {ui.weak(format!("{}; tämä ei mittaa puheen valmistelua.", crate::studio_help::streaming_summary()));}
-                    if matches!(self.export_choice,ExportChoice::Mp4|ExportChoice::StreamingMp4|ExportChoice::Animatic) {
+                    if matches!(self.export_choice,ExportChoice::Mp4|ExportChoice::StreamingMp4|ExportChoice::Animatic|ExportChoice::Gif|ExportChoice::WebM) {
                         ui.label("Paikallisen FFmpeg-ohjelman koko polku");
                         ui.add(crate::a11y::line(&mut self.ffmpeg)).named("Paikallisen FFmpeg-ohjelman koko polku");
                     }
@@ -595,6 +619,35 @@ mod tests {
         assert!(matches!(
             req(ExportChoice::Animatic, output, executable.to_str().unwrap()),
             Ok((_, ExportFormat::Animatic { ffmpeg })) if ffmpeg == executable
+        ));
+    }
+    #[test]
+    fn gif_and_webm_need_an_absolute_ffmpeg_path_and_map_to_their_format() {
+        let output = std::env::temp_dir().join("animated-format-choice-test");
+        let output = output.to_str().unwrap();
+        assert!(req(ExportChoice::Gif, output, "").is_err());
+        assert!(req(ExportChoice::WebM, output, "relative/ffmpeg").is_err());
+        let executable = std::env::temp_dir().join("never-execute-ffmpeg");
+        let path = executable.to_str().unwrap();
+        assert!(matches!(
+            req(ExportChoice::Gif, output, path),
+            Ok((
+                _,
+                ExportFormat::Animated {
+                    format: motion_export::AnimatedFormat::Gif,
+                    ..
+                }
+            ))
+        ));
+        assert!(matches!(
+            req(ExportChoice::WebM, output, path),
+            Ok((
+                _,
+                ExportFormat::Animated {
+                    format: motion_export::AnimatedFormat::WebM,
+                    ..
+                }
+            ))
         ));
     }
     #[test]
