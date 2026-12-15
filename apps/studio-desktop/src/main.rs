@@ -1,5 +1,6 @@
 //! Native dialogue workbench. Audio assets are prepared on bounded background workers.
 mod a11y;
+mod about;
 mod alignment_panel;
 mod alignment_worker;
 mod art_editor;
@@ -26,6 +27,7 @@ mod direction_worker;
 mod event_editor;
 mod event_factory;
 mod export_worker;
+mod fi_errors;
 mod file_dialog;
 mod gpu_check_panel;
 mod gpu_check_worker;
@@ -229,6 +231,8 @@ struct Studio {
     system_inventory: local_speech_ui::Inventory,
     piper_profile_editor: local_speech_ui::ProfileEditor,
     help_open: bool,
+    about_open: bool,
+    about_saved: Option<String>,
     help_topic: usize,
     inspector_tab: InspectorTab,
     character_mode: bool,
@@ -526,6 +530,8 @@ impl Default for Studio {
             system_inventory: local_speech_ui::Inventory::default(),
             piper_profile_editor: local_speech_ui::ProfileEditor::default(),
             help_open: false,
+            about_open: false,
+            about_saved: None,
             help_topic: 0,
             inspector_tab: InspectorTab::default(),
             character_mode: true,
@@ -1254,7 +1260,7 @@ impl Studio {
     }
     /// Show a failure; the status bar paints it red.
     fn set_error(&mut self, text: impl Into<String>) {
-        self.set_status(text, status::Severity::Error);
+        self.set_status(fi_errors::localize(&text.into()), status::Severity::Error);
     }
     /// Replace a message the document has moved past (once per frame).
     fn refresh_status(&mut self) {
@@ -5285,6 +5291,7 @@ impl Studio {
                         }
                     });
                     if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
+                    if ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() { self.about_open = true; }
                     if ui.button("Asetukset").on_hover_text("Teema, tekstikoko, zoom, korkea kontrasti ja vähennetty liike · Cmd+,").clicked() { self.settings.window_open = true; }
                     ui.separator();
                     self.level_and_policy_ui(ui);
@@ -5419,6 +5426,13 @@ impl Studio {
                     });
             });
         studio_help::show(ctx, &mut self.help_open, &mut self.help_topic);
+        about::show(
+            ctx,
+            &mut self.about_open,
+            &self.status,
+            &status::scene_summary(self.script.as_ref(), self.scene_index),
+            &mut self.about_saved,
+        );
         self.app_settings_ui(ctx);
     }
 
