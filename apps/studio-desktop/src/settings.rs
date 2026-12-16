@@ -54,6 +54,9 @@ pub(crate) struct Settings {
     pub zoom_percent: f32,
     pub high_contrast: bool,
     pub reduce_motion: bool,
+    /// Also apply macOS "Increase contrast" and "Reduce motion" (read when
+    /// the settings are applied, not continuously).
+    pub follow_system_accessibility: bool,
     /// Interface level 1, 2 or 3.
     pub ui_level: u8,
     pub window: Option<WindowGeometry>,
@@ -68,6 +71,7 @@ impl Default for Settings {
             zoom_percent: 100.0,
             high_contrast: false,
             reduce_motion: false,
+            follow_system_accessibility: true,
             ui_level: 1,
             window: None,
         }
@@ -181,7 +185,8 @@ pub(crate) fn load(path: &Path) -> Loaded {
             Loaded {
                 settings: Settings::default(),
                 notice: Some(format!(
-                    "Asetustiedosto oli virheellinen ({reason}). Käytetään oletusasetuksia.{}",
+                    "Asetustiedosto oli virheellinen ({}). Käytetään oletusasetuksia.{}",
+                    crate::fi_errors::localize(&reason),
                     if kept {
                         " Vanha tiedosto säilytettiin nimellä settings.json.virheellinen."
                     } else {
@@ -326,8 +331,10 @@ fn palette(dark: bool, high_contrast: bool) -> Palette {
             field: rgb(18, 22, 29),
             faint: rgb(33, 39, 48),
             text: egui::Color32::from_gray(248),
-            button_text: egui::Color32::from_gray(240),
-            button: rgb(48, 55, 66),
+            button_text: egui::Color32::from_gray(255),
+            // Dark enough that greyed-out button text keeps 4.5:1 (see the
+            // disabled-controls test).
+            button: rgb(42, 48, 58),
             hover: rgb(49, 62, 70),
             pressed: rgb(40, 95, 80),
             border: rgb(128, 138, 152),
@@ -379,7 +386,7 @@ fn palette(dark: bool, high_contrast: bool) -> Palette {
             focus: rgb(0, 105, 76),
             selected_fill: rgb(190, 230, 214),
             selected_text: rgb(0, 80, 58),
-            fade: rgb(185, 192, 202),
+            fade: egui::Color32::from_gray(50),
             link: rgb(0, 80, 170),
             warn: rgb(130, 80, 0),
             error: rgb(170, 20, 20),
@@ -401,7 +408,7 @@ fn palette(dark: bool, high_contrast: bool) -> Palette {
             focus: rgb(0, 40, 140),
             selected_fill: rgb(200, 225, 255),
             selected_text: egui::Color32::BLACK,
-            fade: rgb(170, 170, 170),
+            fade: egui::Color32::from_gray(60),
             link: rgb(0, 40, 160),
             warn: rgb(110, 60, 0),
             error: rgb(150, 0, 0),
@@ -464,9 +471,60 @@ pub(crate) fn visuals_for(dark: bool, high_contrast: bool, reduce_motion: bool) 
     v
 }
 
+/// The operating system's accessibility display preferences.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct SystemAccessibility {
+    pub increase_contrast: bool,
+    pub reduce_motion: bool,
+}
+
+/// `defaults read` prints `1` for an enabled switch; a missing key (error
+/// text, empty output) means the switch was never turned on.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn parse_defaults_flag(output: &str) -> bool {
+    matches!(output.trim(), "1" | "true" | "yes")
+}
+
+/// Reads macOS "Increase contrast" and "Reduce motion" (System Settings >
+/// Accessibility > Display). Other platforms and the tests report no
+/// preference, so results never depend on the machine running the tests.
+pub(crate) fn system_accessibility() -> SystemAccessibility {
+    #[cfg(all(target_os = "macos", not(test)))]
+    {
+        let read = |key: &str| {
+            std::process::Command::new("/usr/bin/defaults")
+                .args(["read", "com.apple.universalaccess", key])
+                .output()
+                .map(|out| parse_defaults_flag(&String::from_utf8_lossy(&out.stdout)))
+                .unwrap_or(false)
+        };
+        SystemAccessibility {
+            increase_contrast: read("increaseContrast"),
+            reduce_motion: read("reduceMotion"),
+        }
+    }
+    #[cfg(not(all(target_os = "macos", not(test))))]
+    SystemAccessibility::default()
+}
+
+/// The contrast and motion switches in force: the user's own choices, plus
+/// the system's when the user lets the application follow it.
+pub(crate) fn effective(settings: &Settings, system: SystemAccessibility) -> (bool, bool) {
+    let follow = settings.follow_system_accessibility;
+    (
+        settings.high_contrast || (follow && system.increase_contrast),
+        settings.reduce_motion || (follow && system.reduce_motion),
+    )
+}
+
 fn style_for(dark: bool, settings: &Settings) -> egui::Style {
+    style_with(dark, settings, system_accessibility())
+}
+
+fn style_with(dark: bool, settings: &Settings, system: SystemAccessibility) -> egui::Style {
+    let (high_contrast, reduce_motion) = effective(settings, system);
     let mut style = egui::Style {
-        visuals: visuals_for(dark, settings.high_contrast, settings.reduce_motion),
+        visuals: visuals_for(dark, high_contrast, reduce_motion),
         ..Default::default()
     };
     style.spacing.item_spacing = egui::vec2(8.0, 7.0);
@@ -493,7 +551,7 @@ fn style_for(dark: bool, settings: &Settings) -> egui::Style {
         egui::TextStyle::Monospace,
         egui::FontId::monospace(12.0 * scale),
     );
-    if settings.reduce_motion {
+    if reduce_motion {
         style.animation_time = 0.0;
         style.scroll_animation = egui::style::ScrollAnimation::none();
     }
@@ -708,6 +766,16 @@ fn settings_body(ui: &mut egui::Ui, settings: &mut Settings) -> bool {
         .checkbox(&mut settings.reduce_motion, "Vähennä liikettä")
         .on_hover_text("Ei animoituja siirtymiä, vierityksen liukumista eikä vilkkuvaa kursoria")
         .changed();
+    changed |= ui
+        .checkbox(
+            &mut settings.follow_system_accessibility,
+            "Seuraa järjestelmän Lisää kontrastia- ja Vähennä liikettä -asetuksia",
+        )
+        .on_hover_text(
+            "macOS:n Esteettömyys > Näyttö -asetukset otetaan käyttöön; ne luetaan, kun asetukset \
+             otetaan käyttöön (käynnistyksessä ja asetuksia muutettaessa)",
+        )
+        .changed();
     ui.add_space(8.0);
     if ui
         .button("Palauta oletukset")
@@ -759,6 +827,66 @@ mod tests {
         assert_eq!(loaded.settings, settings);
         assert!(loaded.notice.is_none());
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn a_settings_file_with_an_unknown_choice_gives_a_finnish_notice() {
+        let path = temp_path("unknown-variant");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "{\"version\":1,\"theme\":\"sepia\"}").unwrap();
+        let loaded = load(&path);
+        let notice = loaded.notice.expect("notice");
+        assert!(notice.contains("tuntematon arvo sepia"), "{notice}");
+        assert!(!notice.contains("unknown variant"), "{notice}");
+        assert!(crate::fi_errors::is_presentable(&notice), "{notice}");
+        let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+    }
+
+    #[test]
+    fn system_accessibility_switches_apply_only_when_followed() {
+        let system = SystemAccessibility {
+            increase_contrast: true,
+            reduce_motion: true,
+        };
+        let follow = Settings::default();
+        assert!(follow.follow_system_accessibility);
+        assert_eq!(effective(&follow, system), (true, true));
+        assert_eq!(
+            effective(&follow, SystemAccessibility::default()),
+            (false, false)
+        );
+        let own = Settings {
+            follow_system_accessibility: false,
+            ..Settings::default()
+        };
+        assert_eq!(effective(&own, system), (false, false));
+        let both = Settings {
+            high_contrast: true,
+            follow_system_accessibility: false,
+            ..Settings::default()
+        };
+        assert_eq!(effective(&both, system), (true, false));
+        // The system's switches reach the style: no animation, black panel.
+        let style = style_with(true, &follow, system);
+        assert_eq!(style.animation_time, 0.0);
+        assert_eq!(style.visuals.panel_fill, egui::Color32::BLACK);
+        assert_ne!(
+            style_with(true, &own, system).visuals.panel_fill,
+            egui::Color32::BLACK
+        );
+        // An older settings file without the field keeps following the system.
+        let old: Settings = serde_json::from_str("{\"version\":1}").unwrap();
+        assert!(old.follow_system_accessibility);
+    }
+
+    #[test]
+    fn defaults_output_parses_to_a_switch() {
+        assert!(parse_defaults_flag("1\n"));
+        assert!(!parse_defaults_flag("0\n"));
+        assert!(!parse_defaults_flag(""));
+        assert!(!parse_defaults_flag(
+            "The domain/default pair of (com.apple.universalaccess, reduceMotion) does not exist"
+        ));
     }
 
     #[test]
@@ -1008,10 +1136,10 @@ mod tests {
                 egui::ecolor::tint_color_towards(fill, fade),
             );
             let dim = contrast(dim_text, dim_fill);
-            assert!(dim >= 3.0, "{}: disabled text {dim:.2}:1", name(variant));
+            assert!(dim >= 4.5, "{}: disabled text {dim:.2}:1", name(variant));
             let on_panel = contrast(dim_text, v.panel_fill);
             assert!(
-                on_panel >= 3.0,
+                on_panel >= 4.5,
                 "{}: disabled on panel {on_panel:.2}:1",
                 name(variant)
             );

@@ -314,9 +314,14 @@ mod tests {
         for (name, text) in files {
             for line in text.lines() {
                 let code = line.trim_start();
-                // Comments are not drawn; glyph tests and IPA test data name
-                // missing glyphs on purpose.
-                if code.starts_with("//") || line.contains("has_glyph") || line.contains("ɑ") {
+                // Comments are not drawn, and glyph tests name missing glyphs on
+                // purpose. IPA phonemes are only exempt as alignment *data*
+                // (`phoneme: "ɑ"`): the interface never draws them, so an IPA
+                // letter inside any other string is flagged like any glyph.
+                if code.starts_with("//")
+                    || line.contains("has_glyph")
+                    || code.starts_with("phoneme: \"")
+                {
                     continue;
                 }
                 for c in line.chars().filter(|c| !c.is_ascii()) {

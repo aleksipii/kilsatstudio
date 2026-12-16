@@ -72,11 +72,17 @@ impl Snapshot {
             if p.format_version != motion_project::FORMAT_VERSION
                 || p.assets.len() > motion_project::MAX_ASSETS
             {
-                return Err("Invalid history project metadata".into());
+                return Err("Historian projektin metatiedot ovat virheelliset".into());
             }
-            p.art.validate().map_err(|e| e.to_string())?;
-            p.timing.validate().map_err(|e| e.to_string())?;
-            p.viseme_edits.validate().map_err(|e| e.to_string())?;
+            p.art
+                .validate()
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
+            p.timing
+                .validate()
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
+            p.viseme_edits
+                .validate()
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
             let mut ids = std::collections::BTreeSet::new();
             for asset in &p.assets {
                 if asset.id.trim().is_empty()
@@ -93,7 +99,7 @@ impl Snapshot {
                         .split('/')
                         .any(|c| c.is_empty() || c == "." || c == "..")
                 {
-                    return Err("Invalid history asset reference".into());
+                    return Err("Historian kuvaresurssiviittaus on virheellinen".into());
                 }
             }
             for layer in &p.art.layers {
@@ -118,9 +124,12 @@ impl Snapshot {
         }
         if self.source_was_valid {
             if let Some(document) = self.document() {
-                document.validate().map_err(|e| e.to_string())?;
+                document
+                    .validate()
+                    .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
             } else {
-                motion_script::parse(&self.source).map_err(|e| e.to_string())?;
+                motion_script::parse(&self.source)
+                    .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
             }
         }
         Ok(())

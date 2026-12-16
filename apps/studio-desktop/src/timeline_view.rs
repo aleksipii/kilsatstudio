@@ -378,6 +378,79 @@ pub fn removal_order(indices: &BTreeSet<usize>) -> Vec<usize> {
 mod tests {
     use super::*;
 
+    /// Deuteranopia (Machado et al. 2009, severity 1.0) in linear RGB, then
+    /// CIE76 distance in Lab.
+    fn deutan_distance(a: egui::Color32, b: egui::Color32) -> f64 {
+        fn linear(v: u8) -> f64 {
+            let c = f64::from(v) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        }
+        fn lab(color: egui::Color32) -> [f64; 3] {
+            let rgb = [linear(color.r()), linear(color.g()), linear(color.b())];
+            let m = [
+                [0.367322, 0.860646, -0.227968],
+                [0.280085, 0.672501, 0.047413],
+                [-0.011820, 0.042940, 0.968881],
+            ];
+            let sim: Vec<f64> = m
+                .iter()
+                .map(|row| (row[0] * rgb[0] + row[1] * rgb[1] + row[2] * rgb[2]).clamp(0.0, 1.0))
+                .collect();
+            let x = (0.4124 * sim[0] + 0.3576 * sim[1] + 0.1805 * sim[2]) / 0.95047;
+            let y = 0.2126 * sim[0] + 0.7152 * sim[1] + 0.0722 * sim[2];
+            let z = (0.0193 * sim[0] + 0.1192 * sim[1] + 0.9505 * sim[2]) / 1.08883;
+            let f = |t: f64| {
+                if t > 0.008856 {
+                    t.cbrt()
+                } else {
+                    7.787 * t + 16.0 / 116.0
+                }
+            };
+            [
+                116.0 * f(y) - 16.0,
+                500.0 * (f(x) - f(y)),
+                200.0 * (f(y) - f(z)),
+            ]
+        }
+        let (a, b) = (lab(a), lab(b));
+        ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt()
+    }
+
+    #[test]
+    fn event_kinds_that_look_alike_in_deuteranopia_differ_by_letter_on_every_bar_wide_enough() {
+        // QC-07: either the simulated colour distance is at least 30, or the
+        // bar carries its own kind letter (also on bars too narrow for a label).
+        let legend = crate::KIND_LEGEND;
+        let mut close_pairs = 0;
+        for (i, (name_a, marker_a, a)) in legend.iter().enumerate() {
+            for (name_b, marker_b, b) in &legend[i + 1..] {
+                let distance = deutan_distance(*a, *b);
+                if distance < 30.0 {
+                    close_pairs += 1;
+                    assert_ne!(marker_a, marker_b, "{name_a}/{name_b} ({distance:.1})");
+                    for width in [13.0, 20.0, 60.0] {
+                        let text_a = crate::bar_text(*a, "x", width).unwrap_or_default();
+                        let text_b = crate::bar_text(*b, "x", width).unwrap_or_default();
+                        assert!(
+                            text_a.starts_with(marker_a),
+                            "{name_a} at {width}: {text_a}"
+                        );
+                        assert!(
+                            text_b.starts_with(marker_b),
+                            "{name_b} at {width}: {text_b}"
+                        );
+                    }
+                }
+            }
+        }
+        // The check is meaningful: the palette really has look-alike pairs.
+        assert!(close_pairs > 0 || legend.len() < 2);
+    }
+
     #[test]
     fn lane_labels_stop_before_a_key_at_zero_seconds() {
         let ctx = egui::Context::default();

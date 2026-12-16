@@ -28,22 +28,23 @@ impl Default for Resources {
                 let result = (|| {
                     let mut images = BTreeMap::new();
                     let mut bytes = 0usize;
-                    let root = std::fs::canonicalize(root).map_err(|e| e.to_string())?;
+                    let root = std::fs::canonicalize(root)
+                        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
                     for asset in assets
                         .iter()
                         .filter(|a| a.kind == motion_project::AssetKind::Image)
                     {
                         let path = std::fs::canonicalize(root.join(&asset.path))
-                            .map_err(|e| e.to_string())?;
+                            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
                         if !path.starts_with(&root) {
-                            return Err("Image escapes project root".into());
+                            return Err("Kuva on projektikansion ulkopuolella".into());
                         }
                         let image = motion_art::load_image(&path)
                             .and_then(|i| i.reserve_in(motion_jobs::process_budget()))
-                            .map_err(|e| e.to_string())?;
+                            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
                         bytes += image.rgba().len() + image.png().len();
                         if bytes > 128 * 1024 * 1024 {
-                            return Err("Image resources exceed 128 MiB budget".into());
+                            return Err("Kuvaresurssit ylittävät 128 MiB:n rajan".into());
                         }
                         images.insert(asset.id.clone(), image);
                     }

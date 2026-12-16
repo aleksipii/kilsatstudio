@@ -85,6 +85,35 @@ pub fn locate(executable: Option<&Path>, override_dir: Option<PathBuf>) -> Optio
         .find(|root| root.join(DESCRIPTOR).is_file())
 }
 
+/// Tool versions the bundle descriptor declares, for the "Tietoja" window.
+/// Reads the descriptor only; nothing is resolved, written or started.
+pub fn declared_versions(root: &Path) -> Vec<(&'static str, String)> {
+    let Ok(raw) = fs::read(root.join(DESCRIPTOR)) else {
+        return Vec::new();
+    };
+    if raw.len() > 1024 * 1024 {
+        return Vec::new();
+    }
+    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&raw) else {
+        return Vec::new();
+    };
+    let field = |path: &[&str]| {
+        path.iter()
+            .try_fold(&value, |v, key| v.get(*key))
+            .and_then(|v| v.as_str())
+            .map(str::to_owned)
+    };
+    [
+        ("Kokoro-malli", field(&["kokoro", "revision"])),
+        ("Piper-malli", field(&["piper", "model_version"])),
+        ("Rhubarb", field(&["rhubarb", "version"])),
+        ("FFmpeg", field(&["ffmpeg", "version"])),
+    ]
+    .into_iter()
+    .filter_map(|(name, version)| version.map(|v| (name, v)))
+    .collect()
+}
+
 /// Writable per-user folder for bundled-speech caches and generated profiles.
 pub fn data_dir() -> PathBuf {
     std::env::var_os("HOME")
