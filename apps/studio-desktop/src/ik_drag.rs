@@ -485,7 +485,11 @@ impl Studio {
             painter.text(
                 pointer + egui::vec2(12.0, -12.0),
                 egui::Align2::LEFT_BOTTOM,
-                format!("{} · {:.2} s", effector_label(drag.effector), drag.at),
+                format!(
+                    "{} · {:.2} s",
+                    effector_label(drag.effector),
+                    crate::fmt_ui::Num(drag.at)
+                ),
                 egui::FontId::proportional(12.0),
                 ACCENT,
             );
@@ -576,7 +580,7 @@ impl Studio {
                 "IK-avain tallennettu: {} {}, {:.2} s. Kumoa palauttaa edellisen asennon.",
                 drag.actor,
                 effector_label(drag.effector),
-                drag.at
+                crate::fmt_ui::Num(drag.at)
             ),
         );
         if ok {
@@ -779,7 +783,13 @@ impl Studio {
                 )
                 .map_err(|error| format!("IK-avainta ei voitu siirtää: {error}"));
                 select = Some(KeyRef { at: to, ..key });
-                (result, format!("IK-avain siirretty kohtaan {to:.3} s."))
+                (
+                    result,
+                    format!(
+                        "IK-avain siirretty kohtaan {:.3} s.",
+                        crate::fmt_ui::Num(to)
+                    ),
+                )
             }
             IkAction::Delete(key) => (
                 motion_script::remove_ik_key(
@@ -1176,7 +1186,10 @@ pub(crate) fn lanes_ui(
             lanes.text(
                 egui::pos2(x_at(drag.proposed) + 8.0, rect.top() + 1.0),
                 egui::Align2::LEFT_TOP,
-                format!("{:.3} s · vapauta siirtääksesi", drag.proposed),
+                format!(
+                    "{:.3} s · vapauta siirtääksesi",
+                    crate::fmt_ui::Num(drag.proposed)
+                ),
                 egui::FontId::monospace(11.0),
                 ACCENT,
             );
@@ -1218,9 +1231,9 @@ pub(crate) fn lanes_ui(
                     "{} · {}\n{:.3} s · {} · vaikutus {:.0} %\nVedä siirtääksesi, Delete poistaa.",
                     key.actor,
                     effector_label(&key.effector),
-                    found.at,
+                    crate::fmt_ui::Num(found.at),
                     easing_label(found.easing),
-                    found.weight * 100.0
+                    crate::fmt_ui::Num(found.weight * 100.0)
                 ));
             }
         }
@@ -1253,7 +1266,7 @@ fn key_inspector(
                 "IK-avain {} · {} · {:.3} s",
                 selected.actor,
                 effector_label(&selected.effector),
-                key.at
+                crate::fmt_ui::Num(key.at)
             ));
             let mut easing = key.easing;
             egui::ComboBox::from_id_salt("ik_key_easing")

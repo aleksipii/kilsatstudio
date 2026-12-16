@@ -140,10 +140,15 @@ pub fn fi_error(error: &SwapError) -> String {
         E::UnknownActor(actor) => format!("Hahmoa {actor} ei ole."),
         E::UnknownScene(index) => format!("Kohtausta {} ei ole.", index + 1),
         E::OutsideScene { at, duration } => format!(
-            "Painallus kohdassa {at:.3} s on kohtauksen ulkopuolella (0–{duration} s)."
+            "Painallus kohdassa {} on kohtauksen ulkopuolella (0–{}).",
+            crate::fmt_ui::sec(*at, 3),
+            crate::fmt_ui::sec(*duration, 1)
         ),
         E::NoTimeLeft { at } => {
-            format!("Ele kohdassa {at:.3} s ei mahdu ennen kohtauksen loppua.")
+            format!(
+                "Ele kohdassa {} ei mahdu ennen kohtauksen loppua.",
+                crate::fmt_ui::sec(*at, 3)
+            )
         }
         E::TakeTooLong => format!("Yhdessä otossa voi olla enintään {MAX_TAKE_PRESSES} painallusta."),
         E::EventUnknownSet { actor, set } => {
@@ -175,7 +180,11 @@ fn trigger_label(trigger: &Trigger) -> String {
     match trigger.action() {
         Some(TriggerAction::Variant { set, variant }) => timeline_label(set, variant),
         Some(TriggerAction::Gesture { value, duration }) => {
-            format!("ele: {} {duration:.1} s", gesture_label(value))
+            format!(
+                "ele: {} {}",
+                gesture_label(value),
+                crate::fmt_ui::sec(duration, 1)
+            )
         }
         None => "(keskeneräinen)".into(),
     }

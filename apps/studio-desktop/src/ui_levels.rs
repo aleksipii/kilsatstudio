@@ -317,7 +317,7 @@ pub fn spring_profile_row(profile: motion_animation::spring::SpringProfile) -> S
     format!(
         "{}: m {m}, k {k}, c {c} · ζ {:.2} ({regime})",
         crate::dangle_editor::profile_label(profile),
-        params.damping_ratio()
+        crate::fmt_ui::Num(params.damping_ratio())
     )
 }
 
@@ -330,8 +330,9 @@ pub fn spring_profiles_ui(ui: &mut egui::Ui, coefficients: bool) {
         } else {
             let zeta = profile.params().damping_ratio();
             ui.label(format!(
-                "{} · ζ {zeta:.2}",
-                crate::dangle_editor::profile_label(profile)
+                "{} · ζ {:.2}",
+                crate::dangle_editor::profile_label(profile),
+                crate::fmt_ui::Num(zeta)
             ));
         }
     }
@@ -351,7 +352,7 @@ mod tests {
         use motion_animation::spring::SpringProfile;
         assert_eq!(
             spring_profile_row(SpringProfile::Snappy),
-            "Napakka: m 1, k 400, c 40 · ζ 1.00 (asettuu ilman ylitystä)"
+            "Napakka: m 1, k 400, c 40 · ζ 1,00 (asettuu ilman ylitystä)"
         );
         // Profile ids stay in files; the interface shows Finnish names only.
         for profile in SpringProfile::ALL {

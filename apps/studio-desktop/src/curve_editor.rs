@@ -507,7 +507,7 @@ impl CurveEditor {
     fn segment_ui(&mut self, ui: &mut egui::Ui, key: &mut ActorKey) -> bool {
         let mut changed = false;
         ui.separator();
-        ui.label(format!("Ajoituskäyrä avaimesta {:.2} s eteenpäin", key.at).replace('.', ","));
+        ui.label(format!("Ajoituskäyrä avaimesta {:.2} s eteenpäin", key.at));
         ui.horizontal_wrapped(|ui| {
             for (label, easing) in [
                 ("Tasainen", ActorEasing::Linear),

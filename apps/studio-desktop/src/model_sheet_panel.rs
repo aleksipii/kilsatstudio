@@ -190,7 +190,9 @@ impl Panel {
             match s.proportions {
                 Some(p) => ui.label(format!(
                     "Korkeus {:.2} päänkorkeutta (pää {:.0}, koko hahmo {:.0} yksikköä)",
-                    p.heads, p.head_height, p.total_height
+                    crate::fmt_ui::Num(p.heads),
+                    crate::fmt_ui::Num(p.head_height),
+                    crate::fmt_ui::Num(p.total_height)
                 )),
                 None => ui.weak("Päänivelen osia ei löytynyt; päänkorkeutta ei mitattu."),
             };
@@ -198,6 +200,7 @@ impl Panel {
                 ui.weak("Rigissä ei ole tikku-ukon raajaniveliä; siluettia ei mitattu.");
             }
             for (limb, visible, warning) in &s.limbs {
+                let visible = crate::fmt_ui::Num(*visible);
                 let text = format!("{limb}: {visible:.0} % näkyy siluetissa");
                 if *warning {
                     ui.colored_label(

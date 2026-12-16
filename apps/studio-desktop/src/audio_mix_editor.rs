@@ -81,7 +81,10 @@ pub fn mix_ui(ui: &mut egui::Ui, mix: &mut AudioMix) {
 pub fn peak_label(ui: &mut egui::Ui, peaks: &[motion_audio::WaveformPeak]) {
     let peak = motion_audio::mix::sample_peak(peaks);
     let text = match motion_audio::mix::dbfs(peak) {
-        Some(level) => format!("Huipputaso {level:.1} dBFS"),
+        Some(level) => format!(
+            "Huipputaso {:.1} dBFS",
+            crate::fmt_ui::Num(f64::from(level))
+        ),
         None => "Huipputaso: hiljaisuus".into(),
     };
     if peak > 1.0 {

@@ -575,6 +575,9 @@ impl crate::Studio {
             let mut open = true;
             let mut changed = false;
             let store = &mut self.settings;
+            // Never larger than the window, so large zoom and text sizes scroll
+            // inside it instead of covering the whole app.
+            let screen = ctx.screen_rect().size();
             a11y::window(
                 ctx,
                 "Asetukset",
@@ -584,7 +587,9 @@ impl crate::Studio {
                     window
                         .id(egui::Id::new("app_settings"))
                         .default_width(420.0)
-                        .min_width(280.0)
+                        .min_width(280.0_f32.min(screen.x * 0.9))
+                        .max_width((screen.x * 0.9).max(200.0))
+                        .max_height((screen.y * 0.85).max(160.0))
                 },
                 |ui| {
                     changed |= settings_body(ui, &mut store.settings);
@@ -688,11 +693,11 @@ fn settings_body(ui: &mut egui::Ui, settings: &mut Settings) -> bool {
     changed |= percent_slider(
         ui,
         "zoom",
-        "Käyttöliittymän zoom",
+        "Käyttöliittymän zoomaus",
         &mut settings.zoom_percent,
         ZOOM_PERCENT,
     );
-    ui.weak("Suurempi zoom jättää vähemmän tilaa näyttämölle ja aikajanalle.");
+    ui.weak("Suurempi zoomaus jättää vähemmän tilaa näyttämölle ja aikajanalle.");
     ui.add_space(6.0);
     ui.strong("Näkyvyys");
     changed |= ui
@@ -1125,7 +1130,7 @@ mod tests {
             "Teema: Vaalea",
             "Teema: Seuraa järjestelmää",
             "Tekstikoko",
-            "Käyttöliittymän zoom",
+            "Käyttöliittymän zoomaus",
             "Korkea kontrasti",
             "Vähennä liikettä",
             "Palauta oletukset",

@@ -681,8 +681,8 @@ pub(crate) fn lane_ui(
                     egui::Align2::LEFT_TOP,
                     format!(
                         "{:.3}–{:.3} s · vapauta muuttaaksesi",
-                        (row.start + bar.start) as f64 / RATE,
-                        (row.start + bar.end) as f64 / RATE
+                        crate::fmt_ui::Num((row.start + bar.start) as f64 / RATE),
+                        crate::fmt_ui::Num((row.start + bar.end) as f64 / RATE)
                     ),
                     egui::FontId::monospace(11.0),
                     ACCENT,
@@ -736,8 +736,8 @@ pub(crate) fn lane_ui(
                     "{} · {}\n{:.3}–{:.3} s ({} näytettä) · {}\nVedä siirtääksesi, reunasta muuttaaksesi kestoa (Shift: näytteen tarkkuus). Kaksoisnapsautus tyhjään lisää muodon.",
                     row.actor,
                     viseme_label(bar.viseme),
-                    (row.start + bar.start) as f64 / RATE,
-                    (row.start + bar.end) as f64 / RATE,
+                    crate::fmt_ui::Num((row.start + bar.start) as f64 / RATE),
+                    crate::fmt_ui::Num((row.start + bar.end) as f64 / RATE),
                     bar.len(),
                     source_label(row),
                 ));
@@ -776,8 +776,8 @@ fn inspector_ui(
                 row.actor,
                 selected.bar + 1,
                 row.bars.len(),
-                (row.start + bar.start) as f64 / RATE,
-                (row.start + bar.end) as f64 / RATE,
+                crate::fmt_ui::Num((row.start + bar.start) as f64 / RATE),
+                crate::fmt_ui::Num((row.start + bar.end) as f64 / RATE),
             ));
             let mut viseme = bar.viseme;
             egui::ComboBox::from_id_salt("viseme_lane_shape")
@@ -1225,6 +1225,7 @@ mod tests {
         let root = studio.demo_assets.as_ref().unwrap().root.clone();
         let out = root.join("viseme-lane-export");
         studio.export_path = out.to_string_lossy().into_owned();
+        studio.export_format = crate::export_worker::Format::Svg;
         studio.start_export(false);
         assert!(studio.export_busy, "{}", studio.status);
         settle(&mut studio);

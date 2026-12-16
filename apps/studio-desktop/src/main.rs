@@ -24,11 +24,13 @@ mod dangle_editor;
 mod demo;
 mod direct_manipulation;
 mod direction_worker;
+mod dock;
 mod event_editor;
 mod event_factory;
 mod export_worker;
 mod fi_errors;
 mod file_dialog;
+mod fmt_ui;
 mod gpu_check_panel;
 mod gpu_check_worker;
 mod hand_props;
@@ -48,6 +50,7 @@ mod playback;
 mod principle_hints;
 mod project_history;
 mod quick_start;
+mod quit_menu;
 mod recovery;
 mod rig_clip_editor;
 mod runtime_check;
@@ -128,6 +131,7 @@ fn main() -> eframe::Result {
                 studio.settings.enable(path, saved_settings);
             }
             studio.file_picker = file_dialog::native();
+            studio.folder_picker = file_dialog::native_folder();
             studio.svg_picker = svg_import_panel::native();
             studio.use_bundled_speech();
             if let Some(path) = std::env::args().nth(1) {
@@ -235,6 +239,25 @@ struct Studio {
     about_saved: Option<String>,
     help_topic: usize,
     inspector_tab: InspectorTab,
+    /// Panel sizes and the region shown in the compact layout.
+    dock: dock::Dock,
+    dock_view: dock::View,
+    /// Where the regions went in the last frame.
+    last_rects: Option<dock::Rects>,
+    /// The painted stage frame of the last frame, in points.
+    last_stage_rect: Option<egui::Rect>,
+    /// The export buttons are drawn under the inspector body, not inside it.
+    export_pinned: bool,
+    /// Where the keyboard focus was in the previous frame.
+    previous_focus: Option<(egui::Id, egui::Rect)>,
+    project_region: egui::Rect,
+    /// The macOS Quit menu item has been pointed at the window close.
+    quit_menu_ready: bool,
+    /// Roving focus of the motion block palette.
+    palette_cursor: usize,
+    palette_focus: Option<usize>,
+    folder_picker: Option<file_dialog::FolderPicker>,
+    folder_pending: Option<std::sync::mpsc::Receiver<Option<std::path::PathBuf>>>,
     character_mode: bool,
     character_drag: Option<direct_manipulation::Drag>,
     ik: ik_drag::IkTool,
@@ -534,6 +557,18 @@ impl Default for Studio {
             about_saved: None,
             help_topic: 0,
             inspector_tab: InspectorTab::default(),
+            dock: dock::Dock::default(),
+            dock_view: dock::View::default(),
+            last_rects: None,
+            last_stage_rect: None,
+            export_pinned: false,
+            previous_focus: None,
+            project_region: egui::Rect::NOTHING,
+            quit_menu_ready: false,
+            palette_cursor: 0,
+            palette_focus: None,
+            folder_picker: None,
+            folder_pending: None,
             character_mode: true,
             character_drag: None,
             ik: ik_drag::IkTool::default(),
@@ -615,7 +650,7 @@ impl Default for Studio {
             export_busy: false,
             export_job: None,
             export_path: String::new(),
-            export_format: Default::default(),
+            export_format: export_worker::Format::Mp4,
             caption_mode: Default::default(),
             production: Default::default(),
             ui_level: Default::default(),
@@ -865,7 +900,7 @@ impl Studio {
                 required_end = required_end.max(end);
             }
             if ((draft.duration_seconds * 24_000.0).round() as u64) < required_end {
-                self.settings_error = Some(format!("Valmisteltu repliikki päättyy kohdassa {:.3} s. Siirrä tai lyhennä repliikkiä ennen kohtauksen lyhentämistä.",required_end as f64/24_000.0));
+                self.settings_error = Some(format!("Valmisteltu repliikki päättyy kohdassa {:.3} s. Siirrä tai lyhennä repliikkiä ennen kohtauksen lyhentämistä.",fmt_ui::Num(required_end as f64/24_000.0)));
                 return;
             }
         }
@@ -2205,7 +2240,7 @@ impl Studio {
             return false;
         }
         if self.holds_project_only_data() {
-            self.status = "Projektissa on asetuksia tai tietoja, joita YAML-tiedosto ei säilytä (esim. No AI, raahaukset, resurssit tai tekstitysvalinta). Vaihda tallennuspolun päätteeksi .kilsat.".into();
+            self.status = "Projektissa on asetuksia tai tietoja, joita YAML-tiedosto ei säilytä (esim. Ei tekoälyä, raahaukset, resurssit tai tekstitysvalinta). Vaihda tallennuspolun päätteeksi .kilsat.".into();
             return false;
         }
         self.flush_text_edit();
@@ -2296,7 +2331,7 @@ impl Studio {
             "{} · {} repliikkiä · {:.3} s",
             direct_manipulation::scene_heading(&preview.scene),
             preview.clips.len(),
-            preview.audio.duration_seconds()
+            fmt_ui::Num(preview.audio.duration_seconds())
         ));
         let audio = Arc::clone(&preview.audio);
         let duration = audio.duration_seconds();
@@ -2779,7 +2814,7 @@ impl Studio {
             compilation.script.scenes.len(),
             compilation.shot_count,
             compilation.lines.len(),
-            compilation.duration
+            fmt_ui::Num(compilation.duration)
         );
     }
     fn story_project(&self) -> story_import::ProjectContent {
@@ -3537,7 +3572,9 @@ impl Studio {
                 draft.set_video(&imported.asset, imported.fps, imported.duration);
                 let message = format!(
                     "Video tuotu: {} ({} fps, {:.3} s).",
-                    imported.asset, imported.fps, imported.duration
+                    imported.asset,
+                    imported.fps,
+                    fmt_ui::Num(imported.duration)
                 );
                 self.screen_cues.draft = Some(draft.clone());
                 if !self.editing_idle() || self.setup_busy || self.scene_playing() {
@@ -3964,12 +4001,12 @@ impl Studio {
     }
 
     fn scene_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.heading("Näyttämö");
             if let Some(script) = &self.script {
                 if let Some(scene) = script.scenes.get(self.scene_index) {
                     ui.weak(format!(
-                        "{}  /  {} × {}  /  {} fps",
+                        "{} · {} × {} · {} fps",
                         direct_manipulation::scene_label(&scene.id),
                         script.project.width,
                         script.project.height,
@@ -3977,8 +4014,7 @@ impl Studio {
                     ));
                 }
             }
-        });
-        ui.horizontal(|ui| {
+            ui.separator();
             let before = self.character_mode;
             let r = ui
                 .selectable_value(&mut self.character_mode, true, "Hahmot")
@@ -3993,26 +4029,36 @@ impl Studio {
                 self.art_editor.reset();
             }
         });
-        // Onion skin and IK rows scroll in their own strip so the stage below
-        // always keeps at least MIN_STAGE_HEIGHT, whatever the window size.
+        // Onion skin and IK rows live in one collapsed section, so the stage
+        // gets the height, and a window that is too small scrolls them.
         let controls_max = stage_controls_max_height(ui.available_height());
-        egui::ScrollArea::vertical()
-            .id_salt("stage_controls_scroll")
-            .max_height(controls_max)
-            .auto_shrink([false, true])
-            .show(ui, |ui| {
-                if self.character_mode && self.onion_skin.ui(ui) {
-                    ui.ctx().request_repaint();
-                }
-                if self.character_mode {
-                    self.ik_panel_ui(ui);
-                }
-                ui.weak(if self.character_mode {
-                    "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
-                } else {
-                    "Kuvituksen työkalut löytyvät oikealta Muokkaa-välilehdeltä."
+        egui::CollapsingHeader::new(if self.character_mode {
+            "Haamuruudut ja IK-ohjaimet"
+        } else {
+            "Kuvituksen ohje"
+        })
+        .id_salt("stage_controls")
+        .default_open(false)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("stage_controls_scroll")
+                .max_height(controls_max)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if self.character_mode && self.onion_skin.ui(ui) {
+                        ui.ctx().request_repaint();
+                    }
+                    if self.character_mode {
+                        self.ik_panel_ui(ui);
+                    }
+                    ui.weak(if self.character_mode {
+                        "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
+                    } else {
+                        "Kuvituksen työkalut löytyvät oikealta Muokkaa-välilehdeltä."
+                    });
+                    ui.weak("Kohtauksen esikatselu · suun liike seuraa äänikelloa");
                 });
-            });
+        });
         ui.add_space(6.0);
         if self.advanced_canvas_needed() {
             self.native_canvas_ui(ui);
@@ -4066,6 +4112,7 @@ impl Studio {
                             );
                         }
                     });
+                    self.last_stage_rect = Some(rect);
                     self.paint_onion_skin(ui, rect, &script, &scene);
                     if self.character_mode {
                         let enabled = self.editing_idle() && !self.scene_playing();
@@ -4118,8 +4165,6 @@ impl Studio {
             ui.label("Paina Tarkista, jotta voit esikatsella kohtausta.");
         }
         self.record_art_transaction();
-        ui.add_space(8.0);
-        ui.weak("Kohtauksen esikatselu · suun liike seuraa äänikelloa");
     }
     fn piper_profile(&self) -> Option<std::path::PathBuf> {
         let p = self.piper_config_path.trim();
@@ -4253,8 +4298,11 @@ impl Studio {
                         Ok(ready) => {
                             let elapsed = ready.elapsed.as_secs_f64();
                             self.apply_story(ready.built);
-                            self.status =
-                                format!("{} Puheen valmistelu {elapsed:.1} s.", self.status);
+                            self.status = format!(
+                                "{} Puheen valmistelu {:.1} s.",
+                                self.status,
+                                fmt_ui::Num(elapsed)
+                            );
                         }
                         Err(error) => self.set_error(format!("Tarinan puhe: {error}")),
                     }
@@ -4314,7 +4362,7 @@ impl Studio {
                                 self.scene_index = first;
                                 self.reset_scene();
                                 self.inspector_tab = InspectorTab::Export;
-                                self.status=format!("Puheeseen ajoitettu ohjaus valmis: {shots} otosta, {} varmennettua WAVia, {:.1} s valmistelu. Valmistele Koko projekti / kohtauskooste esikatselua ja vientiä varten. Kumoa peruu lähdemuutoksen; WAVit säilyvät projektikansiossa.",ready.audio.len(),elapsed);
+                                self.status=format!("Puheeseen ajoitettu ohjaus valmis: {shots} otosta, {} varmennettua WAVia, {:.1} s valmistelu. Valmistele Koko projekti / kohtauskooste esikatselua ja vientiä varten. Kumoa peruu lähdemuutoksen; WAVit säilyvät projektikansiossa.",ready.audio.len(),fmt_ui::Num(elapsed));
                             }
                         }
                         Ok(_) => {
@@ -4577,7 +4625,7 @@ impl Studio {
                             self.status = format!(
                                 "Kohtaus valmis: {} repliikkiä · {:.3} s",
                                 prepared.clips.len(),
-                                audio.duration_seconds()
+                                fmt_ui::Num(audio.duration_seconds())
                             );
                             self.scene_preview = Some(ScenePreview {
                                 scene: prepared.scene_id,
@@ -4716,7 +4764,7 @@ impl Studio {
                     }
                     self.status = format!(
                         "Valmis: {:.3} s. {}",
-                        preview.result.duration_seconds(),
+                        fmt_ui::Num(preview.result.duration_seconds()),
                         if preview.result.cached {
                             "Ladattu sisältövälimuistista."
                         } else {
@@ -5066,7 +5114,7 @@ impl Studio {
     fn dialogue_ui(&mut self, ui: &mut egui::Ui) {
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
                     egui::ComboBox::from_label("Repliikki").selected_text(self.jobs.get(self.selected)
-                        .map(|j| format!("{} / {} @ {:.2}s", j.scene, j.actor, j.at)).unwrap_or_else(|| "Paina ensin Tarkista".into()))
+                        .map(|j| format!("{} / {} @ {}", j.scene, j.actor, fmt_ui::sec(j.at, 2))).unwrap_or_else(|| "Paina ensin Tarkista".into()))
                         .show_ui(ui, |ui| {
                             for (index, job) in self.jobs.iter().enumerate() {
                                 if ui.selectable_value(&mut self.selected, index, format!("{} / {}: {}", job.scene, job.actor, job.request.text)).changed() { if let Some(p) = &self.playback { let _ = p.stop(); } self.preview = None; }
@@ -5088,7 +5136,7 @@ impl Studio {
             ));
             ui.label(format!(
                 "Kesto {:.3} s · {} Hz · {} ääninäytettä",
-                preview.result.duration_seconds(),
+                fmt_ui::Num(preview.result.duration_seconds()),
                 preview.result.sample_rate,
                 preview.result.sample_count
             ));
@@ -5187,6 +5235,7 @@ impl Studio {
     }
     fn workspace_ui(&mut self, ctx: &egui::Context) {
         close_menus_on_escape(ctx);
+        self.window_shortcuts(ctx);
         self.cancel_confirmation_on_escape(ctx);
         self.space_toggles_playback(ctx);
         if !self.busy && !self.diagnostics_busy && document_shortcuts_enabled(ctx) {
@@ -5215,15 +5264,27 @@ impl Studio {
             .frame(
                 egui::Frame::new()
                     .fill(toolbar_fill(&ctx.style().visuals))
-                    .inner_margin(10.0),
+                    .inner_margin(6.0),
             )
             .show(ctx, |ui| {
+                // Below this width the less used commands move into "Lisää", so
+                // the bar keeps to one or two rows at large zoom and text sizes.
+                let scale = dock::text_scale(ui.style());
+                let narrow = ui.available_width() < TOOLBAR_FULL_WIDTH * scale;
+                // Level and AI policy join the menu when the bar is much narrower.
+                let very_narrow = ui.available_width() < TOOLBAR_FULL_WIDTH * 0.7 * scale;
+                // A tall wrapped bar scrolls instead of pushing the stage away.
+                egui::ScrollArea::vertical()
+                    .id_salt("toolbar_scroll")
+                    .max_height((ctx.screen_rect().height() * 0.4).max(48.0))
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     if let Some(logo) = brand::logo_texture(ctx) {
                         ui.add(egui::Image::new((logo.id(), egui::vec2(28.0, 28.0))))
                             .on_hover_text(brand::APP_NAME);
                     }
-                    ui.label(egui::RichText::new("KOETA STUDIO").strong().size(14.0));
+                    ui.label(egui::RichText::new("KOETA STUDIO").strong().size(dock::scaled(ui, 14.0)));
                     ui.separator();
                     ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
                         let (open_label, open_help) = if self.file_picker.is_some() {
@@ -5242,6 +5303,7 @@ impl Studio {
                             self.save_now();
                         }
                         if self.file_picker.is_some()
+                            && !narrow
                             && ui
                                 .button("Tallenna nimellä…")
                                 .on_hover_text("Valitse uusi tiedostonimi ja kansio · Cmd+Shift+S")
@@ -5280,21 +5342,56 @@ impl Studio {
                         {
                             self.undo_edit(true);
                         }
-                        if ui
-                            .button("Ääniesimerkki")
-                            .on_hover_text(
-                                "Testiääniä ilman puhemallin lataamista. Ei oikeaa puhetta.",
-                            )
-                            .clicked()
+                        if !narrow
+                            && ui
+                                .button("Ääniesimerkki")
+                                .on_hover_text(
+                                    "Testiääniä ilman puhemallin lataamista. Ei oikeaa puhetta.",
+                                )
+                                .clicked()
                         {
                             self.request_discard(unsaved_guard::Action::SoundCheck);
                         }
                     });
-                    if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
-                    if ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() { self.about_open = true; }
-                    if ui.button("Asetukset").on_hover_text("Teema, tekstikoko, zoom, korkea kontrasti ja vähennetty liike · Cmd+,").clicked() { self.settings.window_open = true; }
-                    ui.separator();
-                    self.level_and_policy_ui(ui);
+                    if narrow {
+                        ui.menu_button("Lisää", |ui| {
+                            let idle = !self.busy && !self.diagnostics_busy;
+                            if self.file_picker.is_some()
+                                && ui
+                                    .add_enabled(idle, egui::Button::new("Tallenna nimellä…"))
+                                    .on_hover_text("Valitse uusi tiedostonimi ja kansio · Cmd+Shift+S")
+                                    .clicked()
+                            {
+                                self.save_as_dialog();
+                                ui.close_menu();
+                            }
+                            if ui
+                                .add_enabled(idle, egui::Button::new("Ääniesimerkki"))
+                                .on_hover_text("Testiääniä ilman puhemallin lataamista. Ei oikeaa puhetta.")
+                                .clicked()
+                            {
+                                self.request_discard(unsaved_guard::Action::SoundCheck);
+                                ui.close_menu();
+                            }
+                            if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() {
+                                self.help_open = true;
+                                ui.close_menu();
+                            }
+                            if ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() {
+                                self.about_open = true;
+                                ui.close_menu();
+                            }
+                        });
+                    }
+                    if !narrow && ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
+                    if !narrow && ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() { self.about_open = true; }
+                    if ui.button("Asetukset").on_hover_text("Teema, tekstikoko, zoomaus, korkea kontrasti ja vähennetty liike · Cmd+,").clicked() { self.settings.window_open = true; }
+                    if very_narrow {
+                        ui.menu_button("Taso ja tekoäly", |ui| self.level_and_policy_ui(ui));
+                    } else {
+                        ui.separator();
+                        self.level_and_policy_ui(ui);
+                    }
                     // On narrow windows the right-aligned label would draw over the
                     // level picker; move it to its own row instead.
                     // `available_width` spans the whole row in a wrapping layout.
@@ -5305,126 +5402,16 @@ impl Studio {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // Never wraps: a one-line chip even when the row is short.
                         ui.add(
-                            egui::Label::new(egui::RichText::new("OFFLINE / CPU").weak())
+                            egui::Label::new(egui::RichText::new(OFFLINE_CHIP).weak())
                                 .wrap_mode(egui::TextWrapMode::Extend),
-                        );
+                        )
+                        .on_hover_text("Sovellus toimii ilman verkkoa ja laskee tämän koneen prosessorilla");
                     });
                 });
+                    });
             });
         self.refresh_status();
-        egui::TopBottomPanel::bottom("studio_status")
-            .exact_height(27.0)
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    // Painted, not a text glyph: the bundled fonts have no U+25CF.
-                    let (dot, _) =
-                        ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-                    ui.painter().circle_filled(
-                        dot.center(),
-                        4.0,
-                        if let Some(color) = self
-                            .status_tracker
-                            .severity(&self.status)
-                            .color(ui.visuals())
-                        {
-                            color
-                        } else if self.script.is_some() {
-                            ACCENT
-                        } else {
-                            settings::warning_color(ui.visuals())
-                        },
-                    );
-                    // Long jobs report and cancel here, so the toolbar never reflows.
-                    let busy = self.busy || self.diagnostics_busy;
-                    let reserve = if busy { 260.0 } else { 0.0 };
-                    let text_width = (ui.available_width() - reserve).max(40.0);
-                    ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
-                        let severity = self.status_tracker.severity(&self.status);
-                        let mut text = egui::RichText::new(&self.status);
-                        if let Some(color) = severity.color(ui.visuals()) {
-                            text = text.color(color);
-                        }
-                        // Colour is not the only cue: the hover text and the
-                        // screen-reader name start with the severity.
-                        let spoken = format!("{}: {}", severity.label(), self.status);
-                        ui.add(egui::Label::new(text).truncate())
-                            .named(spoken.clone())
-                            .on_hover_text(spoken);
-                    });
-                    if busy {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if let Some(cancel) = &self.active_cancel {
-                                if cancel.is_cancelled() {
-                                    ui.label("Pysäytetään…");
-                                } else if ui
-                                    .small_button(if self.export_busy {
-                                        "Peru vienti"
-                                    } else {
-                                        "Peru valmistelu"
-                                    })
-                                    .clicked()
-                                {
-                                    cancel.cancel();
-                                    self.status = "Peruutusta pyydetty…".into();
-                                }
-                            }
-                            if let Some(progress) =
-                                self.export_progress.filter(|_| self.export_busy)
-                            {
-                                ui.monospace(format!(
-                                    "{} / {}",
-                                    progress.completed_frames, progress.total_frames
-                                ));
-                            }
-                            ui.spinner();
-                        });
-                    }
-                });
-            });
-        egui::TopBottomPanel::bottom("studio_timeline")
-            .resizable(true)
-            .default_height(245.0)
-            .min_height(110.0)
-            .max_height(720.0)
-            .show(ctx, |ui| {
-                self.timeline_ui(ui);
-            });
-        egui::SidePanel::left("studio_project")
-            .resizable(true)
-            .default_width(280.0)
-            .min_width(210.0)
-            .max_width(500.0)
-            .show(ctx, |ui| {
-                self.project_ui(ui);
-            });
-        egui::SidePanel::right("studio_inspector")
-            .resizable(true)
-            .default_width(310.0)
-            .min_width(260.0)
-            .max_width(480.0)
-            .show(ctx, |ui| {
-                self.inspector_header_ui(ui);
-                // Scrolling both ways keeps a wide editor (curve editor,
-                // rule tables) inside the panel instead of widening it.
-                egui::ScrollArea::both()
-                    .id_salt(("inspector_scroll", self.inspector_tab))
-                    .show(ui, |ui| {
-                        self.inspector_ui(ui);
-                    });
-            });
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(canvas_fill(&ctx.style().visuals))
-                    .inner_margin(18.0),
-            )
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("viewport_scroll")
-                    .show(ui, |ui| {
-                        self.scene_ui(ui);
-                    });
-            });
+        self.docked_workspace_ui(ctx);
         studio_help::show(ctx, &mut self.help_open, &mut self.help_topic);
         about::show(
             ctx,
@@ -5434,6 +5421,343 @@ impl Studio {
             &mut self.about_saved,
         );
         self.app_settings_ui(ctx);
+    }
+
+    /// Status bar: severity dot, message, and progress with cancel while a job runs.
+    fn status_bar_ui(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            // Painted, not a text glyph: the bundled fonts have no U+25CF.
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+            ui.painter().circle_filled(
+                dot.center(),
+                4.0,
+                if let Some(color) = self
+                    .status_tracker
+                    .severity(&self.status)
+                    .color(ui.visuals())
+                {
+                    color
+                } else if self.script.is_some() {
+                    ACCENT
+                } else {
+                    settings::warning_color(ui.visuals())
+                },
+            );
+            // Long jobs report and cancel here, so the toolbar never reflows.
+            let busy = self.busy || self.diagnostics_busy;
+            let reserve = if busy { 260.0 } else { 0.0 };
+            let text_width = (ui.available_width() - reserve).max(40.0);
+            ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
+                let severity = self.status_tracker.severity(&self.status);
+                let mut text = egui::RichText::new(&self.status);
+                if let Some(color) = severity.color(ui.visuals()) {
+                    text = text.color(color);
+                }
+                // Colour is not the only cue: the hover text and the
+                // screen-reader name start with the severity.
+                let spoken = format!("{}: {}", severity.label(), self.status);
+                ui.add(egui::Label::new(text).truncate())
+                    .named(spoken.clone())
+                    .on_hover_text(spoken);
+            });
+            if busy {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if let Some(cancel) = &self.active_cancel {
+                        if cancel.is_cancelled() {
+                            ui.label("Pysäytetään…");
+                        } else if ui
+                            .small_button(if self.export_busy {
+                                "Peru vienti"
+                            } else {
+                                "Peru valmistelu"
+                            })
+                            .clicked()
+                        {
+                            cancel.cancel();
+                            self.status = "Peruutusta pyydetty…".into();
+                        }
+                    }
+                    if let Some(progress) = self.export_progress.filter(|_| self.export_busy) {
+                        ui.monospace(format!(
+                            "{} / {}",
+                            progress.completed_frames, progress.total_frames
+                        ));
+                    }
+                    ui.spinner();
+                });
+            }
+        });
+    }
+    /// Places the regions with `dock::layout` and adds them in reading order,
+    /// which is also the Tab order: project list, stage, inspector, timeline.
+    fn docked_workspace_ui(&mut self, ctx: &egui::Context) {
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ctx, |ui| {
+                let scale = dock::text_scale(ui.style());
+                let rects = dock::layout(ui.max_rect(), &self.dock, self.dock_view, scale);
+                self.last_rects = Some(rects);
+                let visuals = ui.visuals().clone();
+                let side = visuals.panel_fill;
+                if let Some(tabs) = rects.tabs {
+                    self.dock_tabs_ui(ui, tabs);
+                }
+                if let Some(rect) = rects.left {
+                    self.project_region = rect;
+                    region(ui, rect, "dock_project", side, 8.0, |ui| {
+                        self.project_ui(ui)
+                    });
+                }
+                if let Some(rect) = rects.stage {
+                    region(ui, rect, "dock_stage", canvas_fill(&visuals), 6.0, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("viewport_scroll")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                self.reveal_focus(ui, rect);
+                                self.scene_ui(ui);
+                            });
+                    });
+                }
+                if let Some(rect) = rects.right {
+                    region(ui, rect, "dock_inspector", side, 8.0, |ui| {
+                        self.inspector_region_ui(ui)
+                    });
+                }
+                if let Some(rect) = rects.timeline {
+                    region(ui, rect, "dock_timeline", side, 6.0, |ui| {
+                        self.timeline_ui(ui)
+                    });
+                }
+                region(ui, rects.status, "dock_status", side, 3.0, |ui| {
+                    self.status_bar_ui(ui)
+                });
+                self.previous_focus = ui
+                    .ctx()
+                    .memory(|m| m.focused())
+                    .and_then(|id| ui.ctx().read_response(id).map(|r| (id, r.rect)));
+                // Draggable gaps between the regions of the full layout.
+                if let (Some(left), Some(stage), Some(right), Some(timeline)) =
+                    (rects.left, rects.stage, rects.right, rects.timeline)
+                {
+                    let gap = |x0: f32, x1: f32, y0: f32, y1: f32| {
+                        egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1))
+                    };
+                    let dx = splitter(
+                        ui,
+                        "left",
+                        gap(left.right(), stage.left(), left.top(), left.bottom()),
+                        false,
+                    );
+                    self.dock.drag_left(dx);
+                    let dx = splitter(
+                        ui,
+                        "right",
+                        gap(stage.right(), right.left(), right.top(), right.bottom()),
+                        false,
+                    );
+                    self.dock.drag_right(dx);
+                    let dy = splitter(
+                        ui,
+                        "timeline",
+                        gap(
+                            timeline.left(),
+                            timeline.right(),
+                            stage.bottom(),
+                            timeline.top(),
+                        ),
+                        true,
+                    );
+                    self.dock.drag_timeline(dy);
+                }
+            });
+    }
+
+    /// Cmd+Q and Cmd+W. macOS handles Cmd+Q in its menu before the window sees
+    /// the key, so the menu item is also pointed at the window (see `quit_menu`);
+    /// both routes end in the same unsaved-changes window as the close button.
+    fn window_shortcuts(&mut self, ctx: &egui::Context) {
+        let (quit, close) = ctx.input_mut(|input| {
+            (
+                input.consume_key(egui::Modifiers::COMMAND, egui::Key::Q),
+                input.consume_key(egui::Modifiers::COMMAND, egui::Key::W),
+            )
+        });
+        if quit || (close && !self.close_top_dialog()) {
+            self.request_quit(ctx);
+        }
+    }
+
+    /// Closes the topmost open dialog window. False when none is open.
+    fn close_top_dialog(&mut self) -> bool {
+        if self.unsaved.has_pending() {
+            // The unsaved-changes window is modal: Cmd+W answers "Peruuta".
+            self.answer_guard(unsaved_guard::Choice::Cancel);
+            return true;
+        }
+        for open in [
+            &mut self.help_open,
+            &mut self.about_open,
+            &mut self.settings.window_open,
+            &mut self.character_builder.open,
+            &mut self.svg_import.open,
+        ] {
+            if *open {
+                *open = false;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Quit the app, asking first when there are unsaved changes.
+    fn request_quit(&mut self, ctx: &egui::Context) {
+        if self.unsaved.has_pending() {
+            return;
+        }
+        self.request_discard(unsaved_guard::Action::Close);
+        if self.unsaved.is_closing() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    /// Arrow keys move the focus between the palette chips. `ids` are the
+    /// chips of this frame in reading order.
+    fn palette_keys(&mut self, ctx: &egui::Context, ids: &[egui::Id]) {
+        let Some(current) = ids.iter().position(|id| ctx.memory(|m| m.has_focus(*id))) else {
+            return;
+        };
+        self.palette_cursor = current;
+        ctx.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                ids[current],
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    tab: false,
+                    escape: false,
+                },
+            )
+        });
+        let step: isize = ctx.input_mut(|input| {
+            let mut step = 0;
+            for (key, delta) in [
+                (egui::Key::ArrowRight, 1),
+                (egui::Key::ArrowDown, 1),
+                (egui::Key::ArrowLeft, -1),
+                (egui::Key::ArrowUp, -1),
+            ] {
+                if input.consume_key(egui::Modifiers::NONE, key) {
+                    step += delta;
+                }
+            }
+            step
+        });
+        if step != 0 && !ids.is_empty() {
+            let next = (current as isize + step).clamp(0, ids.len() as isize - 1) as usize;
+            self.palette_cursor = next;
+            self.palette_focus = Some(next);
+        }
+    }
+
+    /// Keyboard focus that lands on a control scrolled out of sight scrolls it
+    /// back into view. egui does not do this itself, so a long Tab chain would
+    /// leave the focus ring off screen. Called inside a scroll area's content
+    /// for the region `region`: a focus change is attributed to that region
+    /// when the control sits in its columns and either is partly clipped by it
+    /// or follows a control that was inside it.
+    fn reveal_focus(&mut self, ui: &mut egui::Ui, region: egui::Rect) {
+        let ctx = ui.ctx().clone();
+        let Some(focused) = ctx.memory(|m| m.focused()) else {
+            return;
+        };
+        if self.previous_focus.is_some_and(|(id, _)| id == focused) {
+            return;
+        }
+        let Some(rect) = ctx.read_response(focused).map(|r| r.rect) else {
+            return;
+        };
+        let columns = rect.center().x >= region.left() && rect.center().x <= region.right();
+        let previous_inside = self
+            .previous_focus
+            .is_some_and(|(_, previous)| region.contains_rect(previous));
+        let clipped = region.intersects(rect) && !region.contains_rect(rect);
+        if columns && (clipped || (previous_inside && !region.contains_rect(rect))) {
+            ui.scroll_to_rect(rect, None);
+        }
+    }
+
+    /// The tab row of the compact layout.
+    fn dock_tabs_ui(&mut self, ui: &mut egui::Ui, rect: egui::Rect) {
+        ui.painter().rect_filled(rect, 0.0, ui.visuals().panel_fill);
+        let mut row = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("dock_tabs")
+                .max_rect(rect.shrink2(egui::vec2(6.0, 2.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        row.set_clip_rect(rect.intersect(ui.clip_rect()));
+        row.label("Näytä:");
+        for (view, label) in dock::View::ALL {
+            let response = row.selectable_value(&mut self.dock_view, view, label);
+            a11y::tab(response, self.dock_view == view);
+        }
+    }
+
+    /// The inspector: tab strip, scrolling body and, on the export tab, the
+    /// export buttons pinned under the body so they never scroll out of sight.
+    fn inspector_region_ui(&mut self, ui: &mut egui::Ui) {
+        // On a short region the tab strip scrolls with the body, so the body
+        // and the pinned buttons still get room.
+        let short = ui.available_height() < 420.0 * dock::text_scale(ui.style());
+        if !short {
+            self.inspector_header_ui(ui);
+        }
+        let area = ui.available_rect_before_wrap();
+        let actions_height = self.export_actions_height(ui);
+        let pinned =
+            self.inspector_tab == InspectorTab::Export && area.height() > actions_height + 40.0;
+        self.export_pinned = pinned;
+        let body = if pinned {
+            egui::Rect::from_min_max(
+                area.min,
+                egui::pos2(area.right(), area.bottom() - actions_height),
+            )
+        } else {
+            area
+        };
+        let mut body_ui = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("inspector_body")
+                .max_rect(body)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+        // Scrolling both ways keeps a wide editor (curve editor,
+        // rule tables) inside the panel instead of widening it.
+        egui::ScrollArea::both()
+            .id_salt(("inspector_scroll", self.inspector_tab))
+            .auto_shrink([false, false])
+            .show(&mut body_ui, |ui| {
+                self.reveal_focus(ui, body);
+                if short {
+                    self.inspector_header_ui(ui);
+                }
+                self.inspector_ui(ui);
+            });
+        if pinned {
+            let actions =
+                egui::Rect::from_min_max(egui::pos2(area.left(), body.bottom()), area.max);
+            let mut actions_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("export_actions")
+                    .max_rect(actions)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            actions_ui.set_clip_rect(actions.intersect(ui.clip_rect()));
+            actions_ui.separator();
+            self.export_actions_ui(&mut actions_ui);
+        }
     }
 
     fn start_asset(&mut self, operation: asset_worker::Operation) {
@@ -5535,7 +5859,7 @@ impl Studio {
                     self.scene_index = plan.first_scene;
                     self.reset_scene();
                     self.status = format!("Ohjausluonnos: {} otosta, {:.2} s. {} Esikatsele ja vie kaikki otokset kohtauskoosteena. Nykyiset kohtaukset säilyvät; Kumoa palauttaa projektin.",
-                        plan.shot_count, plan.duration_samples as f64 / 24_000.0,
+                        plan.shot_count, fmt_ui::Num(plan.duration_samples as f64 / 24_000.0),
                         plan.diagnostics.join(" "));
                 }
             }
@@ -5621,6 +5945,8 @@ impl Studio {
         }
         ui.separator();
         egui::ScrollArea::vertical().id_salt("project_scroll").show(ui, |ui| {
+            let region = self.project_region;
+            self.reveal_focus(ui, region);
             if self.editor_tab {
                 ui.weak("MotionScript: englanninkielinen YAML. Paina Tarkista muokkauksen jälkeen.");
                 ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
@@ -5661,7 +5987,7 @@ impl Studio {
             }
             ui.add_space(6.0);
             self.creation_ui(ui);
-            if let Some(script) = &self.script { ui.label(egui::RichText::new(&script.project.title).strong().size(16.0)); }
+            if let Some(script) = &self.script { ui.label(egui::RichText::new(&script.project.title).strong().size(dock::scaled(ui, 16.0))); }
             ui.add_space(12.0);
             ui.weak("Valitse kohtaus, vedä hahmoa ja toista alhaalta.");
             section_label(ui, "KOHTAUKSET");
@@ -5669,7 +5995,7 @@ impl Studio {
                 .map(|(i, scene)| (i, scene.id.clone(), scene.duration)).collect()).unwrap_or_default();
             ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
                 for (index, id, duration) in scenes {
-                    if ui.selectable_label(self.scene_index == index, format!("{}     {duration:.2}s", direct_manipulation::scene_label(&id))).clicked()
+                    if ui.selectable_label(self.scene_index == index, format!("{}     {}", direct_manipulation::scene_label(&id), fmt_ui::sec(duration, 2))).clicked()
                         && self.scene_index != index
                     {
                         self.scene_index = index; self.reset_scene(); self.preview = None;
@@ -6610,7 +6936,11 @@ impl Studio {
             InspectorTab::Edit => {
                 ui.weak("Valitse hahmo näyttämöltä tai tapahtuma aikajanalta. Muokkaus toimii, kun toisto on pysäytetty.");
                 if let Some(actor) = &self.selected_actor {
-                    ui.label(egui::RichText::new(actor).strong().size(18.0));
+                    ui.label(
+                        egui::RichText::new(actor)
+                            .strong()
+                            .size(dock::scaled(ui, 18.0)),
+                    );
                 }
                 if self.character_mode {
                     if level.shows(Tool::PoseControls) {
@@ -6745,7 +7075,7 @@ impl Studio {
                         format!(
                             "Ääni valmis · {} repliikkiä · {:.2} s",
                             preview.clips.len(),
-                            preview.audio.duration_seconds()
+                            fmt_ui::Num(preview.audio.duration_seconds())
                         ),
                     );
                 }
@@ -6802,6 +7132,145 @@ impl Studio {
         }
     }
 
+    /// True when the chosen format can run: MP4 needs an absolute FFmpeg path.
+    fn export_tool_ready(&self) -> bool {
+        !matches!(
+            self.export_format,
+            export_worker::Format::Mp4 | export_worker::Format::StreamingMp4
+        ) || Path::new(self.ffmpeg_path.trim()).is_absolute()
+    }
+
+    /// Height reserved for the pinned export buttons and the reason a button
+    /// is disabled.
+    fn export_actions_height(&self, ui: &egui::Ui) -> f32 {
+        let spacing = ui.spacing();
+        let line = ui.text_style_height(&egui::TextStyle::Body);
+        // Two buttons share a row when the inspector is wide enough.
+        let rows = if ui.available_width() >= 330.0 * dock::text_scale(ui.style()) {
+            1.0
+        } else {
+            2.0
+        };
+        spacing.interact_size.y * rows + spacing.item_spacing.y * (rows + 2.0) + line * 2.0 + 8.0
+    }
+
+    /// The export buttons. They are always enabled together with a short
+    /// reason when they are not.
+    fn export_actions_ui(&mut self, ui: &mut egui::Ui) {
+        let prepared = self.prepared_for_export();
+        let path_ok = !self.export_path.trim().is_empty();
+        let tool_ok = self.export_tool_ready();
+        let mut start = None;
+        ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        prepared && path_ok && tool_ok,
+                        egui::Button::new("Vie kohtaus"),
+                    )
+                    .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
+                    .on_disabled_hover_text(self.export_blocked_reason(prepared, path_ok, tool_ok))
+                    .clicked()
+                {
+                    start = Some(false);
+                }
+                if ui
+                    .add_enabled(
+                        self.script.is_some() && path_ok && tool_ok,
+                        egui::Button::new("Vie pelkkä liike (äänetön)"),
+                    )
+                    .on_hover_text("Kuvat ilman ääntä: ääniraita on hiljaisuutta, repliikkejä ei puhuta eikä suu liiku. Ei vaadi äänen valmistelua.")
+                    .on_disabled_hover_text(self.export_blocked_reason(true, path_ok, tool_ok))
+                    .clicked()
+                {
+                    start = Some(true);
+                }
+            });
+        });
+        if let Some(reason) = self.export_blocked_note(prepared, path_ok, tool_ok) {
+            ui.add(egui::Label::new(egui::RichText::new(reason).weak()).wrap());
+        }
+        if let Some(silent) = start {
+            self.start_export(silent);
+        }
+    }
+
+    fn export_blocked_reason(&self, prepared: bool, path_ok: bool, tool_ok: bool) -> &'static str {
+        if !path_ok {
+            "Anna ensin uuden tuloskansion koko polku tai valitse kansio."
+        } else if !tool_ok {
+            "MP4 tarvitsee FFmpeg-ohjelman koko polun. Anna se yllä tai valitse PNG tai SVG."
+        } else if !prepared {
+            "Valmistele kohtauksen ääni Puhe-välilehdellä tai vie pelkkä liike."
+        } else {
+            ""
+        }
+    }
+
+    /// Why "Vie kohtaus" is off, for the line under the buttons.
+    fn export_blocked_note(
+        &self,
+        prepared: bool,
+        path_ok: bool,
+        tool_ok: bool,
+    ) -> Option<&'static str> {
+        let reason = self.export_blocked_reason(prepared, path_ok, tool_ok);
+        (!reason.is_empty()).then_some(reason)
+    }
+
+    /// Opens the native folder panel on a worker thread; the frame keeps
+    /// running while it is open. Without a picker the path field stays.
+    fn choose_export_folder(&mut self) {
+        let Some(picker) = self.folder_picker else {
+            self.status =
+                "Kansionvalitsin ei ole käytössä. Kirjoita tuloskansion koko polku.".into();
+            return;
+        };
+        if self.folder_pending.is_some() {
+            return;
+        }
+        let start = self.export_path.clone();
+        let (sender, receiver) = std::sync::mpsc::channel();
+        match std::thread::Builder::new()
+            .name("folder-picker".into())
+            .spawn(move || {
+                let _ = sender.send(picker(&start));
+            }) {
+            Ok(_) => self.folder_pending = Some(receiver),
+            Err(error) => self.set_error(format!("Kansionvalitsinta ei voitu avata: {error}")),
+        }
+    }
+
+    /// Takes the answer of the folder panel, if there is one. The export
+    /// folder is a new folder inside the chosen one.
+    fn poll_folder_choice(&mut self) {
+        let Some(receiver) = &self.folder_pending else {
+            return;
+        };
+        match receiver.try_recv() {
+            Ok(choice) => {
+                self.folder_pending = None;
+                if let Some(parent) = choice {
+                    let base = format!("kohtaus-{}", self.scene_index + 1);
+                    let mut target = parent.join(&base);
+                    for n in 2..100 {
+                        if !target.exists() {
+                            break;
+                        }
+                        target = parent.join(format!("{base}-{n}"));
+                    }
+                    self.export_path = target.to_string_lossy().into_owned();
+                    self.status = format!(
+                        "Tuloskansioksi asetettu {}. Kansio luodaan viennin alussa.",
+                        self.export_path
+                    );
+                }
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => self.folder_pending = None,
+        }
+    }
+
     fn export_ui(&mut self, ui: &mut egui::Ui) {
         ui.weak(
             "Vie valittu kohtaus. Valmistele ensin ääni Puhe-välilehdellä, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
@@ -6820,21 +7289,27 @@ impl Studio {
                     .count()
                     + scene.composition.audio_cues.len()
             });
-        let mut start = None;
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut self.export_format, export_worker::Format::Svg, "SVG")
-                    .on_hover_text("Vektorikuvat ruuduittain ja WAV-ääni");
-                ui.selectable_value(&mut self.export_format, export_worker::Format::Png, "PNG")
-                    .on_hover_text("PNG-kuvasarja ja WAV-ääni");
                 ui.selectable_value(&mut self.export_format, export_worker::Format::Mp4, "MP4")
                     .on_hover_text("H.264-video paikallisella FFmpegillä");
                 ui.selectable_value(&mut self.export_format, export_worker::Format::StreamingMp4, "MP4 Full HD · suoratoisto")
                     .on_hover_text("1920 × 1080, 24 fps, kirjoittaa videota renderöinnin aikana");
+                ui.selectable_value(&mut self.export_format, export_worker::Format::Png, "PNG")
+                    .on_hover_text("PNG-kuvasarja ja WAV-ääni");
+                ui.selectable_value(&mut self.export_format, export_worker::Format::Svg, "SVG")
+                    .on_hover_text("Vektorikuvat ruuduittain ja WAV-ääni");
             });
             if matches!(self.export_format,export_worker::Format::Mp4|export_worker::Format::StreamingMp4) {
                 field(ui, "Paikallinen FFmpeg-ohjelma (koko polku)", &mut self.ffmpeg_path);
-                ui.weak("Käyttää tätä paikallista ohjelmaa; ei lataa kooderia. MP4:n kuvamittojen on oltava parilliset.");
+                if self.export_tool_ready() {
+                    ui.weak("Käyttää tätä paikallista ohjelmaa; ei lataa kooderia. MP4:n kuvamittojen on oltava parilliset.");
+                } else {
+                    ui.colored_label(
+                        ui.visuals().warn_fg_color,
+                        "FFmpeg ei ole käytettävissä. Anna FFmpeg-ohjelman koko polku tai valitse PNG- tai SVG-kuvasarja.",
+                    );
+                }
             }
             if self.export_format==export_worker::Format::StreamingMp4 {ui.weak(format!("Suoratoisto: {}; koko tuotantoputken nopeutta ei luvata tällä asetuksella.", studio_help::streaming_summary()));}
             field(
@@ -6842,32 +7317,26 @@ impl Studio {
                 "Uusi tuloskansio (koko polku)",
                 &mut self.export_path,
             );
-            let path_ok = !self.export_path.trim().is_empty();
-            ui.horizontal_wrapped(|ui| {
+            ui.horizontal(|ui| {
                 if ui
-                    .add_enabled(prepared && path_ok, egui::Button::new("Vie kohtaus"))
-                    .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
-                    .on_disabled_hover_text(if path_ok {
-                        "Valmistele kohtauksen ääni Puhe-välilehdellä tai vie pelkkä liike."
-                    } else {
-                        "Anna ensin uuden tuloskansion koko polku."
-                    })
+                    .add_enabled(
+                        self.folder_pending.is_none(),
+                        egui::Button::new("Valitse kansio…"),
+                    )
+                    .on_hover_text("Valitse kansio, johon uusi tuloskansio luodaan")
                     .clicked()
                 {
-                    start = Some(false);
+                    self.choose_export_folder();
                 }
-                if ui
-                    .add_enabled(self.script.is_some() && path_ok, egui::Button::new("Vie pelkkä liike (äänetön)"))
-                    .on_hover_text("Kuvat ilman ääntä: ääniraita on hiljaisuutta, repliikkejä ei puhuta eikä suu liiku. Ei vaadi äänen valmistelua.")
-                    .on_disabled_hover_text("Anna ensin uuden tuloskansion koko polku.")
-                    .clicked()
-                {
-                    start = Some(true);
+                if self.folder_pending.is_some() {
+                    ui.spinner();
                 }
             });
         });
-        if let Some(silent) = start {
-            self.start_export(silent);
+        if self.export_pinned {
+            // The buttons are drawn under the scrolling body.
+        } else {
+            self.export_actions_ui(ui);
         }
         if !prepared {
             if sounds == 0 {
@@ -7440,7 +7909,7 @@ impl Studio {
                 self.timeline_view
                     .zoom_by(1.0 / timeline_view::ZOOM_STEP, anchor, duration);
             }
-            ui.monospace(format!("×{:.1}", self.timeline_view.zoom));
+            ui.monospace(fmt_ui::scale(self.timeline_view.zoom));
             if ui
                 .add_enabled(
                     self.timeline_view.zoom < timeline_view::MAX_ZOOM,
@@ -7469,10 +7938,10 @@ impl Studio {
                 ui.add(
                     egui::Slider::new(&mut start, 0.0..=(duration - visible).max(0.0))
                         .show_value(false)
-                        .text(format!(
-                            "{:.2}–{:.2} s",
+                        .text(fmt_ui::sec_range(
                             self.timeline_view.start,
-                            self.timeline_view.start + visible
+                            self.timeline_view.start + visible,
+                            2,
                         )),
                 )
                 .named("Aikajanan näkyvä kohta");
@@ -7558,12 +8027,14 @@ impl Studio {
                     }
                 },
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            // Time and legend wrap onto the next row instead of drawing over
+            // the transport buttons, whatever the text size.
+            {
                 let fps = self.script.as_ref().map(|s| s.project.fps).unwrap_or(24);
                 ui.monospace(format!(
-                    "{:04}f  /  {:07.3}s",
+                    "{:04} ruutua  /  {}",
                     display_frame(self.playhead, fps),
-                    self.playhead
+                    fmt_ui::sec(self.playhead, 3)
                 ));
                 for (name, marker, color) in KIND_LEGEND {
                     // Colour is not the only cue: a letter marks the kind in the
@@ -7579,7 +8050,7 @@ impl Studio {
                         .response;
                     response.on_hover_text(format!("{name}: aikajanan palkeissa merkki {marker}"));
                 }
-            });
+            }
         });
         if let Some(error) = &self.playback_error {
             ui.colored_label(
@@ -7729,6 +8200,12 @@ impl Studio {
         let mut key = None;
         let editable = !self.busy && !self.diagnostics_busy && !self.export_busy;
         let saved_blocks = motion_blocks::saved(script, self.selected_actor.as_deref());
+        // The palette is one Tab stop: only the chip under `palette_cursor` takes
+        // focus, and the arrow keys move between chips.
+        let palette_cursor = self.palette_cursor;
+        let palette_focus = self.palette_focus.take();
+        let mut palette_ids: Vec<egui::Id> = Vec::new();
+        let mut palette_pick: Option<motion_blocks::Block> = None;
         egui::SidePanel::left("motion_block_palette")
             .resizable(true)
             .default_width(170.0)
@@ -7739,13 +8216,21 @@ impl Studio {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.label(egui::RichText::new("PALIKAT").strong());
-                        ui.weak("Vedä palikka hahmon raidalle.");
+                        ui.weak("Vedä palikka hahmon raidalle, tai valitse palikka nuolinäppäimillä ja paina Enter: se lisätään valitulle hahmolle toistopään kohtaan.");
                         for (heading, blocks) in motion_blocks::builtin() {
                             ui.add_space(4.0);
                             ui.small(heading);
                             ui.horizontal_wrapped(|ui| {
                                 for block in blocks {
-                                    let _ = block_chip(ui, block, editable);
+                                    let index = palette_ids.len();
+                                    let response = block_chip(ui, block.clone(), editable, index == palette_cursor);
+                                    if palette_focus == Some(index) {
+                                        response.request_focus();
+                                    }
+                                    if response.clicked() {
+                                        palette_pick = Some(block);
+                                    }
+                                    palette_ids.push(response.id);
                                 }
                             });
                         }
@@ -7756,11 +8241,35 @@ impl Studio {
                         }
                         ui.horizontal_wrapped(|ui| {
                             for block in saved_blocks {
-                                let _ = block_chip(ui, block, editable);
+                                let index = palette_ids.len();
+                                let response = block_chip(ui, block.clone(), editable, index == palette_cursor);
+                                if palette_focus == Some(index) {
+                                    response.request_focus();
+                                }
+                                if response.clicked() {
+                                    palette_pick = Some(block);
+                                }
+                                palette_ids.push(response.id);
                             }
                         });
                     });
             });
+        self.palette_keys(ui.ctx(), &palette_ids);
+        if let Some(block) = palette_pick {
+            // Click, Enter or Space adds the block for the selected character
+            // at the playhead: the keyboard route of the drag and drop.
+            let actor = self.selected_actor.clone().or_else(|| {
+                self.script
+                    .as_ref()
+                    .and_then(|s| s.characters.keys().next().cloned())
+            });
+            if let Some(actor) = actor {
+                self.apply_block_drop(&block, &actor, self.playhead);
+            }
+        }
+        if self.script.is_none() {
+            return;
+        }
         ui.add_space(4.0);
         // The audio section is a nested bottom panel, so the tracks below only get
         // the height that is left. Content taller than the resizable timeline panel
@@ -7808,13 +8317,14 @@ impl Studio {
         let modifiers = ui.input(|input| input.modifiers);
         // The time ruler stays above the character tracks while they scroll;
         // clicking or dragging it moves the playhead.
-        const HEADER: f32 = 4.0;
-        const ROW: f32 = 18.0;
+        let ts = dock::text_scale(ui.style());
+        let header = 4.0_f32;
+        let row = 18.0 * ts;
         {
-            let label_width = 112.0;
+            let label_width = 112.0 * ts;
             let width = ui.available_width().max(180.0);
             let (ruler, response) =
-                ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::click_and_drag());
+                ui.allocate_exact_size(egui::vec2(width, 20.0 * ts), egui::Sense::click_and_drag());
             let response = response
                 .named("Aikaviivain: napsauta tai vedä siirtääksesi toistopäätä")
                 .on_hover_text(
@@ -7843,8 +8353,8 @@ impl Studio {
                 tracks_painter.text(
                     egui::pos2(x, ruler.top() + 3.0),
                     align,
-                    format!("{time:.decimals$}s"),
-                    egui::FontId::monospace(11.0),
+                    fmt_ui::sec(time, decimals),
+                    egui::FontId::monospace(11.0 * ts),
                     egui::Color32::from_gray(150),
                 );
                 tracks_painter.line_segment(
@@ -7924,7 +8434,7 @@ impl Studio {
             .inner;
         egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
-            let label_width = 112.0;
+            let label_width = 112.0 * ts;
             let track_left_estimate = ui.max_rect().left() + label_width;
             let track_width = (width - label_width - 10.0).max(1.0);
             // Stack overlapping bars of one kind into sub-rows so every name stays
@@ -7932,9 +8442,10 @@ impl Studio {
             let layout = timeline_layout(
                 &events,
                 actor_ids.len(),
+                row,
                 |time| view.x_at(time, duration, track_left_estimate, track_width),
             );
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, HEADER + layout.total_height), egui::Sense::hover());
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(width, header + layout.total_height), egui::Sense::hover());
             // A stable id keeps keyboard focus on the timeline across frames.
             let response = ui.interact(rect, egui::Id::new("scene_timeline"), egui::Sense::click_and_drag()).named(TIMELINE_NAME);
             if response.clicked() || response.drag_started() {
@@ -7963,21 +8474,21 @@ impl Studio {
             }
             let track_left = rect.left() + label_width;
             let x_at = |time: f64| view.x_at(time, duration, track_left, track_width);
-            let track_top = |track: usize| rect.top() + HEADER + layout.track_tops.get(track).copied().unwrap_or(0.0);
-            let track_height = |track: usize| layout.track_heights.get(track).copied().unwrap_or(ROW);
+            let track_top = |track: usize| rect.top() + header + layout.track_tops.get(track).copied().unwrap_or(0.0);
+            let track_height = |track: usize| layout.track_heights.get(track).copied().unwrap_or(row);
             let lanes_clip = egui::Rect::from_min_max(egui::pos2(track_left, rect.top()), egui::pos2(track_left + track_width, rect.bottom()));
             let bars = painter.with_clip_rect(lanes_clip.intersect(painter.clip_rect()));
             painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(21, 25, 32));
             for time in view.ticks(duration, track_width) {
                 let x = x_at(time);
-                bars.line_segment([egui::pos2(x, rect.top() + HEADER), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(48)));
+                bars.line_segment([egui::pos2(x, rect.top() + header), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(48)));
             }
             for (track, actor) in actor_ids.iter().enumerate() {
                 let y = track_top(track);
-                painter.text(egui::pos2(rect.left()+10.0, y+8.0), egui::Align2::LEFT_TOP, actor, egui::FontId::proportional(13.0), if self.selected_actor.as_ref() == Some(actor) { ACCENT } else { egui::Color32::from_gray(210) });
+                painter.text(egui::pos2(rect.left()+10.0, y+8.0), egui::Align2::LEFT_TOP, actor, egui::FontId::proportional(13.0 * ts), if self.selected_actor.as_ref() == Some(actor) { ACCENT } else { egui::Color32::from_gray(210) });
                 painter.line_segment([egui::pos2(rect.left(),y+track_height(track)), egui::pos2(rect.right(),y+track_height(track))], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(47)));
             }
-            let bar_y = |slot: usize, track: usize| track_top(track) + layout.rows[slot] as f32 * ROW + 3.0;
+            let bar_y = |slot: usize, track: usize| track_top(track) + layout.rows[slot] as f32 * row + 3.0;
             let mut hit_boxes = Vec::new();
             // Bars whose real end is on screen; a bar cut off by the zoomed view
             // has no draggable end edge.
@@ -7986,7 +8497,7 @@ impl Studio {
                 let y = bar_y(slot, *track);
                 let start = x_at(*at);
                 let end = x_at(*at+*length).max(start+8.0);
-                let bar = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y), egui::pos2(end,y+15.0));
+                let bar = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y), egui::pos2(end,y+15.0*ts));
                 // Bars outside the zoomed window are neither drawn nor hit.
                 let visible = bar.intersect(lanes_clip);
                 if visible.width() <= 0.0 {
@@ -7996,13 +8507,13 @@ impl Studio {
                     // Pending take preview: translucent, dashed-look outline, no hit box.
                     bars.rect_filled(bar, 3.0, color.gamma_multiply(0.35));
                     bars.rect_stroke(bar, 3.0, egui::Stroke::new(1.5_f32, *color), egui::StrokeKind::Inside);
-                    if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0), egui::Color32::WHITE); }
+                    if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0 * ts), egui::Color32::WHITE); }
                     continue;
                 }
                 let selected = selected_set.contains(index);
                 bars.rect_filled(bar, 3.0, color.gamma_multiply(if selected { 1.0 } else { 0.65 }));
                 if selected { bars.rect_stroke(bar, 3.0, egui::Stroke::new(if selected_set.len() > 1 { 2.0_f32 } else { 1.0_f32 }, egui::Color32::WHITE), egui::StrokeKind::Inside); }
-                if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0), egui::Color32::WHITE); }
+                if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0 * ts), egui::Color32::WHITE); }
                 if bar.right() <= lanes_clip.right() + 0.5 { end_visible.push(*index); }
                 hit_boxes.push((*index, visible));
             }
@@ -8016,7 +8527,7 @@ impl Studio {
             };
             // Palette drops: the pointer picks the character track and the time.
             let drop_target = |position: egui::Pos2| -> Option<(String, f64, f32, f32)> {
-                if position.x < track_left || position.y < rect.top() + HEADER {
+                if position.x < track_left || position.y < rect.top() + header {
                     return None;
                 }
                 let track = track_under(position.y)?;
@@ -8033,7 +8544,7 @@ impl Studio {
                     painter.rect_filled(row, 0.0, ACCENT.gamma_multiply(0.08));
                     let x = x_at(time);
                     painter.line_segment([egui::pos2(x, top), egui::pos2(x, top + height)], egui::Stroke::new(2.0_f32, ACCENT));
-                    painter.text(egui::pos2(x + 4.0, top + 2.0), egui::Align2::LEFT_TOP, format!("{} › {actor} · {time:.2} s", block.label()), egui::FontId::proportional(11.0), ACCENT);
+                    painter.text(egui::pos2(x + 4.0, top + 2.0), egui::Align2::LEFT_TOP, format!("{} › {actor} · {}", block.label(), fmt_ui::sec(time, 2)), egui::FontId::proportional(11.0 * ts), ACCENT);
                 }
             }
             if let (Some(block), Some(position)) = (
@@ -8109,19 +8620,19 @@ impl Studio {
                             let y = bar_y(slot, *track);
                             let start = x_at(*at);
                             let end = x_at(at + length).max(start + 8.0);
-                            let ghost = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y),egui::pos2(end,y+15.0));
+                            let ghost = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y),egui::pos2(end,y+15.0*ts));
                             bars.rect_filled(ghost,3.0,ACCENT.gamma_multiply(0.25));
                             bars.rect_stroke(ghost,3.0,egui::Stroke::new(2.0_f32,ACCENT),egui::StrokeKind::Inside);
                         }
                     }
                     let text = if drag.resize {
-                        format!("kesto {:.3} s · käytä vapauttamalla hiiri", drag.proposed_duration)
+                        format!("kesto {} · käytä vapauttamalla hiiri", fmt_ui::sec(drag.proposed_duration, 3))
                     } else if group {
-                        format!("{} tapahtumaa · {:+.3} s · käytä vapauttamalla hiiri", selected_set.len(), drag.shift())
+                        format!("{} tapahtumaa · {}{} · käytä vapauttamalla hiiri", selected_set.len(), if drag.shift() >= 0.0 { "+" } else { "" }, fmt_ui::sec(drag.shift(), 3))
                     } else {
-                        format!("{:.3} s · käytä vapauttamalla hiiri", drag.proposed_at)
+                        format!("{} · käytä vapauttamalla hiiri", fmt_ui::sec(drag.proposed_at, 3))
                     };
-                    painter.text(egui::pos2(x_at(drag.proposed_at).max(track_left), rect.top()+2.0),egui::Align2::LEFT_TOP,text,egui::FontId::monospace(11.0),ACCENT);
+                    painter.text(egui::pos2(x_at(drag.proposed_at).max(track_left), rect.top()+2.0),egui::Align2::LEFT_TOP,text,egui::FontId::monospace(11.0 * ts),ACCENT);
                 }
                 if response.drag_stopped_by(egui::PointerButton::Primary) {
                     commit_drag = self.timeline_drag.take();
@@ -8152,7 +8663,7 @@ impl Studio {
                 }
                 if let Some((index,_)) = hit_boxes.iter().rev().find(|(_,bar)|bar.contains(position)) {
                     if let Some((_,_,actor,at,length,_,label,_)) = events.iter().find(|(i,..)|i==index) {
-                        response.on_hover_text(format!("{actor} · {label}\n{at:.3} s{}\nMuokkaa napsauttamalla. Cmd-napsautus lisää valintaan, Shift-napsautus valitsee välin. Siirrä aikaa vetämällä, muuta kestoa oikeasta reunasta; Esc peruu.", if *length > 0.0 { format!(" · kesto {length:.3} s") } else { " · pistemerkki / kesto valmistelematta".into() }));
+                        response.on_hover_text(format!("{actor} · {label}\n{}{}\nMuokkaa napsauttamalla. Cmd-napsautus lisää valintaan, Shift-napsautus valitsee välin. Siirrä aikaa vetämällä, muuta kestoa oikeasta reunasta; Esc peruu.", fmt_ui::sec(*at, 3), if *length > 0.0 { format!(" · kesto {}", fmt_ui::sec(*length, 3)) } else { " · pistemerkki / kesto valmistelematta".into() }));
                     }
                 }
             }
@@ -8343,6 +8854,70 @@ fn canvas_fill(visuals: &egui::Visuals) -> egui::Color32 {
         visuals.extreme_bg_color
     }
 }
+/// Draws `fill` over `rect` and runs `add` in a child ui inset by `margin`.
+fn region(
+    ui: &mut egui::Ui,
+    rect: egui::Rect,
+    name: &str,
+    fill: egui::Color32,
+    margin: f32,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    if rect.width() < 1.0 || rect.height() < 1.0 {
+        return;
+    }
+    ui.painter().rect_filled(rect, 0.0, fill);
+    let inner = rect.shrink(margin);
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(name)
+            .max_rect(inner)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    child.set_clip_rect(inner.intersect(ui.clip_rect()));
+    add(&mut child);
+}
+
+/// A draggable gap. Returns the drag distance along the dragged axis this
+/// frame. It has no keyboard focus; the panels also fit without resizing.
+fn splitter(ui: &mut egui::Ui, name: &str, rect: egui::Rect, horizontal: bool) -> f32 {
+    let response = ui.interact(rect, egui::Id::new(("dock_gap", name)), egui::Sense::DRAG);
+    let active = response.hovered() || response.dragged();
+    if active {
+        ui.ctx().set_cursor_icon(if horizontal {
+            egui::CursorIcon::ResizeVertical
+        } else {
+            egui::CursorIcon::ResizeHorizontal
+        });
+    }
+    let stroke = if active {
+        ui.visuals().widgets.hovered.bg_stroke
+    } else {
+        ui.visuals().widgets.noninteractive.bg_stroke
+    };
+    let line = if horizontal {
+        [
+            egui::pos2(rect.left(), rect.center().y),
+            egui::pos2(rect.right(), rect.center().y),
+        ]
+    } else {
+        [
+            egui::pos2(rect.center().x, rect.top()),
+            egui::pos2(rect.center().x, rect.bottom()),
+        ]
+    };
+    ui.painter().line_segment(line, stroke);
+    if !response.dragged() {
+        return 0.0;
+    }
+    let delta = response.drag_delta();
+    if horizontal {
+        delta.y
+    } else {
+        delta.x
+    }
+}
+
 fn section_label(ui: &mut egui::Ui, text: &str) {
     ui.label(
         egui::RichText::new(text)
@@ -8383,11 +8958,12 @@ struct TimelineLayout {
 fn timeline_layout(
     events: &[(usize, usize, String, f64, f64, usize, String, egui::Color32)],
     tracks: usize,
+    row_height: f32,
     x_at: impl Fn(f64) -> f32,
 ) -> TimelineLayout {
     const LANES: usize = 4;
-    const ROW: f32 = 18.0;
-    const MIN_TRACK: f32 = 82.0;
+    let scale = row_height / 18.0;
+    let min_track = 82.0 * scale;
     let mut sub_rows = vec![0; events.len()];
     let mut lane_rows = vec![[1usize; LANES]; tracks];
     for (track, lanes) in lane_rows.iter_mut().enumerate() {
@@ -8428,7 +9004,7 @@ fn timeline_layout(
     let mut track_heights = Vec::with_capacity(tracks);
     let mut top = 0.0;
     for lanes in &lane_rows {
-        let height = (lanes.iter().sum::<usize>() as f32 * ROW + 10.0).max(MIN_TRACK);
+        let height = (lanes.iter().sum::<usize>() as f32 * row_height + 10.0).max(min_track);
         track_tops.push(top);
         track_heights.push(height);
         top += height;
@@ -8498,7 +9074,12 @@ fn timeline_event_at(position: egui::Pos2, boxes: &[(usize, egui::Rect)]) -> Opt
         .map(|(index, _)| *index)
 }
 /// A draggable palette block. Disabled blocks still show what is available.
-fn block_chip(ui: &mut egui::Ui, block: motion_blocks::Block, enabled: bool) -> egui::Response {
+fn block_chip(
+    ui: &mut egui::Ui,
+    block: motion_blocks::Block,
+    enabled: bool,
+    focusable: bool,
+) -> egui::Response {
     let color = match block {
         motion_blocks::Block::Gait(_) | motion_blocks::Block::LockedWalk => MOVE,
         motion_blocks::Block::Gesture(_) | motion_blocks::Block::Pose(_) => GESTURE,
@@ -8526,7 +9107,13 @@ fn block_chip(ui: &mut egui::Ui, block: motion_blocks::Block, enabled: bool) -> 
             response
         };
     }
-    let response = ui.add(chip(&label).sense(egui::Sense::drag()));
+    let sense = if focusable {
+        egui::Sense::click_and_drag()
+    } else {
+        // Clickable and draggable, but not a Tab stop of its own.
+        egui::Sense::CLICK | egui::Sense::DRAG
+    };
+    let response = ui.add(chip(&label).sense(sense));
     response.dnd_set_drag_payload(block);
     if response.dragged() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
@@ -8618,10 +9205,10 @@ fn display_frame(seconds: f64, fps: u32) -> u64 {
 fn policy_block_text(step: motion_project::ModelBackedStep) -> &'static str {
     use motion_project::ModelBackedStep::*;
     match step {
-        SpeechSynthesis => "No AI -tila: puhesynteesi on estetty. Tuo jokaiselle repliikille 24 kHz mono -WAV.",
-        RecognizerAlignment => "No AI -tila: puheentunnistukseen perustuva kohdistus on estetty. Anna suun ajoitus käsin tai käytä sääntöpohjaista arviota.",
-        CameraFaceTracking => "No AI -tila: kameran kasvonseuranta on estetty. Animoi pää käsin.",
-        ModelDownload => "No AI -tila: mallien asennus, lataus ja testaus on estetty.",
+        SpeechSynthesis => "Ei tekoälyä -tila: puhesynteesi on estetty. Tuo jokaiselle repliikille 24 kHz mono -WAV.",
+        RecognizerAlignment => "Ei tekoälyä -tila: puheentunnistukseen perustuva kohdistus on estetty. Anna suun ajoitus käsin tai käytä sääntöpohjaista arviota.",
+        CameraFaceTracking => "Ei tekoälyä -tila: kameran kasvonseuranta on estetty. Animoi pää käsin.",
+        ModelDownload => "Ei tekoälyä -tila: mallien asennus, lataus ja testaus on estetty.",
     }
 }
 
@@ -8681,7 +9268,7 @@ impl Studio {
         let mut strict = self.model_policy.is_strict();
         let idle = self.editing_idle() && !self.setup_busy;
         if ui
-            .add_enabled(idle, egui::Checkbox::new(&mut strict, "No AI"))
+            .add_enabled(idle, egui::Checkbox::new(&mut strict, "Ei tekoälyä"))
             .on_hover_text("Projektikohtainen tiukka mallivapaa tila: ei puhesynteesiä, puheentunnistusta, kameran kasvonseurantaa eikä mallien latausta. Repliikit tarvitsevat tuodun WAV-äänen. Tallennetaan .kilsat-projektiin.")
             .changed()
         {
@@ -8691,9 +9278,9 @@ impl Studio {
                 motion_project::ModelPolicy::LocalPreprocessing
             });
             self.status = if strict {
-                "No AI -tila päällä: mallit eivät käynnisty. Tallenna .kilsat säilyttääksesi valinnan.".into()
+                "Ei tekoälyä -tila päällä: mallit eivät käynnisty. Tallenna .kilsat säilyttääksesi valinnan.".into()
             } else {
-                "No AI -tila pois: paikalliset puhemallit sallittu. Tallenna .kilsat säilyttääksesi valinnan.".into()
+                "Ei tekoälyä -tila pois: paikalliset puhemallit sallittu. Tallenna .kilsat säilyttääksesi valinnan.".into()
             };
         }
     }
@@ -8765,6 +9352,10 @@ impl eframe::App for Studio {
             self.busy = false;
         }
         self.poll();
+        self.poll_folder_choice();
+        if self.folder_pending.is_some() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
         self.sync_native_alignment();
         self.swap_triggers_frame(ctx);
         if self.sequence_panel.busy() {
@@ -8781,6 +9372,11 @@ impl eframe::App for Studio {
                 .is_some_and(|t| t.is_playing())
         {
             ctx.request_repaint_after(Duration::from_millis(50));
+        }
+        // The menu exists only after the app has started; try on each frame
+        // until the Quit item is found. Tests have no native menu.
+        if !self.quit_menu_ready && self.file_picker.is_some() {
+            self.quit_menu_ready = quit_menu::redirect_quit_to_close();
         }
         self.workspace_ui(ctx);
         self.character_builder_ui(ctx);
@@ -8889,10 +9485,14 @@ fn close_menus_on_escape(ctx: &egui::Context) -> bool {
     pressed
 }
 
-/// Right-aligned toolbar group: "OFFLINE / CPU", plus spinner and cancel while busy.
-/// Width of the toolbar's right-aligned "OFFLINE / CPU" label. Busy jobs report
+/// Right-aligned toolbar group: the offline chip, plus spinner and cancel while busy.
+/// Width of the toolbar's right-aligned OFFLINE_CHIP label. Busy jobs report
 /// in the status bar, so the toolbar keeps one layout while they run.
-const TOOLBAR_STATUS_WIDTH: f32 = 110.0;
+const TOOLBAR_STATUS_WIDTH: f32 = 150.0;
+/// Toolbar width (points, at 100 % text) that fits every command in one row.
+const TOOLBAR_FULL_WIDTH: f32 = 1500.0;
+/// The always visible offline chip of the toolbar.
+const OFFLINE_CHIP: &str = "Offline · prosessori";
 
 /// Scale for the composited stage image (shown centred): fills the width but never grows
 /// past its native size or the visible height, so the frame's bottom stays on screen.
@@ -8938,7 +9538,7 @@ fn draw_scene(
     let width = ui.available_width().max(1.0);
     let height = (width * scene.height as f32 / scene.width.max(1) as f32).clamp(
         MIN_STAGE_HEIGHT,
-        (ui.available_height() - 35.0).max(MIN_STAGE_HEIGHT),
+        (ui.available_height() - 8.0).max(MIN_STAGE_HEIGHT),
     );
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
     let painter = ui.painter_at(rect);
@@ -9054,7 +9654,7 @@ fn draw_scene(
                 actor.id,
                 event_editor::expression_label(&actor.emotion)
             ),
-            egui::FontId::proportional((12.0 * scene.camera.zoom as f32).max(1.0)),
+            egui::FontId::proportional(dock::scaled(ui, 12.0 * scene.camera.zoom as f32).max(1.0)),
             egui::Color32::WHITE,
         );
         let label = stack_label(
@@ -9765,6 +10365,7 @@ mod scene_preview_tests {
         assert!(!studio.busy, "{}", studio.status);
         let root = studio.demo_assets.as_ref().unwrap().root.clone();
         studio.export_path = root.join("exported-scene").to_string_lossy().into_owned();
+        studio.export_format = export_worker::Format::Svg;
         let preview = studio
             .scene_preview
             .as_mut()
@@ -10684,23 +11285,22 @@ mod scene_preview_tests {
                 |ctx| studio.workspace_ui(ctx),
             );
         };
-        let height = || {
-            egui::containers::panel::PanelState::load(&ctx, egui::Id::new("studio_timeline"))
-                .unwrap()
-                .rect
-                .height()
-        };
+        let height = |studio: &Studio| studio.last_rects.unwrap().timeline.unwrap().height();
         for step in 0..3 {
             frame(&mut studio, f64::from(step) * 0.1);
         }
-        let before = height();
+        let before = height(&studio);
         for (index, id) in ["OTSO", "SAGA", "VEERA", "NIILO"].iter().enumerate() {
             studio.add_built_character(id, &Default::default());
             for step in 0..10 {
                 frame(&mut studio, 1.0 + index as f64 + f64::from(step) * 0.05);
             }
         }
-        assert!(height() <= before + 1.0, "{before} -> {}", height());
+        assert!(
+            height(&studio) <= before + 1.0,
+            "{before} -> {}",
+            height(&studio)
+        );
     }
 
     #[test]
@@ -13220,7 +13820,7 @@ mod block_palette_tests {
                             ui.horizontal_wrapped(|ui| {
                                 for block in blocks {
                                     let label = block.label();
-                                    let response = block_chip(ui, block, true);
+                                    let response = block_chip(ui, block, true, true);
                                     chips.push((label, response.rect));
                                 }
                             });
@@ -13449,11 +14049,11 @@ mod accessibility_tests {
             })
             .collect();
         assert!(
-            drawn.iter().any(|text| text.contains("Kohtaus 2  /")),
+            drawn.iter().any(|text| text.contains("Kohtaus 2 ·")),
             "{drawn:?}"
         );
         assert!(
-            !drawn.iter().any(|text| text.contains("scene_2  /")),
+            !drawn.iter().any(|text| text.contains("scene_2 ·")),
             "{drawn:?}"
         );
         assert!(
@@ -13709,6 +14309,461 @@ mod accessibility_tests {
 }
 
 #[cfg(test)]
+mod workspace_layout_tests {
+    use super::*;
+    use egui::accesskit::NodeId;
+
+    fn frame(
+        ctx: &egui::Context,
+        studio: &mut Studio,
+        window: egui::Vec2,
+        events: Vec<egui::Event>,
+        modifiers: egui::Modifiers,
+    ) -> egui::FullOutput {
+        let screen = window / ctx.zoom_factor();
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, screen)),
+                events,
+                modifiers,
+                ..Default::default()
+            },
+            |ctx| studio.workspace_ui(ctx),
+        )
+    }
+
+    /// A studio with the demo project in a window of `window` physical points
+    /// at the given text size and interface zoom (percent).
+    fn setup(window: egui::Vec2, text: f32, zoom: f32) -> (Studio, egui::Context) {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        settings::apply(
+            &ctx,
+            &settings::Settings {
+                text_percent: text,
+                zoom_percent: zoom,
+                ..Default::default()
+            },
+        );
+        // The zoom factor takes effect when the next pass begins.
+        let _ = ctx.run(Default::default(), |_| {});
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.selected_actor = studio
+            .script
+            .as_ref()
+            .and_then(|script| script.characters.keys().next().cloned());
+        for _ in 0..4 {
+            frame(&ctx, &mut studio, window, vec![], Default::default());
+        }
+        (studio, ctx)
+    }
+
+    fn key(key: egui::Key, modifiers: egui::Modifiers) -> Vec<egui::Event> {
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }]
+    }
+
+    const WINDOWS: [(f32, f32); 2] = [(1408.0, 778.0), (1280.0, 720.0)];
+
+    #[test]
+    fn the_stage_keeps_its_size_in_the_default_windows() {
+        for (w, h) in WINDOWS {
+            let (studio, _) = setup(egui::vec2(w, h), 100.0, 100.0);
+            let drawn = studio.last_stage_rect.expect("stage drawn").size();
+            let (min_w, min_h) = if w > 1400.0 {
+                (800.0, 450.0)
+            } else {
+                (640.0, 360.0)
+            };
+            assert!(
+                drawn.x >= min_w && drawn.y >= min_h,
+                "{w}x{h}: stage {drawn:?} is under {min_w}x{min_h}"
+            );
+            // The frame keeps its 16:9 shape.
+            assert!((drawn.x / drawn.y - 16.0 / 9.0).abs() < 0.12, "{drawn:?}");
+        }
+    }
+
+    #[test]
+    fn every_size_text_and_zoom_has_a_usable_non_overlapping_layout() {
+        for (w, h) in WINDOWS {
+            for text in [100.0, 125.0, 150.0] {
+                for zoom in [100.0, 150.0, 200.0] {
+                    let window = egui::vec2(w, h);
+                    let (studio, ctx) = setup(window, text, zoom);
+                    let screen =
+                        egui::Rect::from_min_size(egui::Pos2::ZERO, window / ctx.zoom_factor());
+                    let rects = studio.last_rects.expect("layout");
+                    let regions: Vec<egui::Rect> = [
+                        rects.tabs,
+                        rects.left,
+                        rects.stage,
+                        rects.right,
+                        rects.timeline,
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .chain([rects.status])
+                    .collect();
+                    let name = format!("{w}x{h} text {text} zoom {zoom}");
+                    for (i, a) in regions.iter().enumerate() {
+                        assert!(screen.expand(0.5).contains_rect(*a), "{name}: {a:?}");
+                        assert!(a.width() > 50.0 && a.height() > 10.0, "{name}: {a:?}");
+                        for b in &regions[i + 1..] {
+                            assert!(
+                                !a.shrink(0.5).intersects(b.shrink(0.5)),
+                                "{name}: {a:?} {b:?}"
+                            );
+                        }
+                    }
+                    // The toolbar never takes more than a third of the window,
+                    // and what is left is not empty.
+                    let toolbar_bottom = regions
+                        .iter()
+                        .map(|r| r.top())
+                        .fold(f32::INFINITY, f32::min);
+                    assert!(
+                        toolbar_bottom <= screen.height() * 0.4,
+                        "{name}: toolbar {toolbar_bottom}"
+                    );
+                    // Something is shown on the stage whenever the stage region is.
+                    if rects.stage.is_some() {
+                        assert!(studio.last_stage_rect.is_some(), "{name}: no stage drawn");
+                    }
+                }
+            }
+        }
+    }
+
+    fn nodes_named(output: &egui::FullOutput, label: &str) -> Vec<egui::accesskit::Rect> {
+        output
+            .platform_output
+            .accesskit_update
+            .as_ref()
+            .map(|update| {
+                update
+                    .nodes
+                    .iter()
+                    .filter(|(_, node)| node.label() == Some(label))
+                    .filter_map(|(_, node)| node.bounds())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn the_export_buttons_stay_visible_in_every_size() {
+        for (w, h) in WINDOWS {
+            for text in [100.0, 150.0] {
+                for zoom in [100.0, 150.0, 200.0] {
+                    let window = egui::vec2(w, h);
+                    let (mut studio, ctx) = setup(window, text, zoom);
+                    studio.inspector_tab = InspectorTab::Export;
+                    studio.dock_view = dock::View::Inspector;
+                    studio.export_path = "/tmp/koeta-test-export".into();
+                    let mut output = frame(&ctx, &mut studio, window, vec![], Default::default());
+                    for _ in 0..2 {
+                        output = frame(&ctx, &mut studio, window, vec![], Default::default());
+                    }
+                    let rects = studio.last_rects.unwrap();
+                    let inspector = rects.right.expect("inspector region");
+                    for label in ["Vie kohtaus", "Vie pelkkä liike (äänetön)"] {
+                        let found = nodes_named(&output, label);
+                        assert_eq!(
+                            found.len(),
+                            1,
+                            "{w}x{h} text {text} zoom {zoom}: {label} {found:?}"
+                        );
+                        let b = found[0];
+                        assert!(
+                            b.y0 as f32 >= inspector.top() - 0.5
+                                && b.y1 as f32 <= inspector.bottom() + 0.5
+                                && b.x0 as f32 >= inspector.left() - 0.5
+                                && b.x1 as f32 <= inspector.right() + 0.5,
+                            "{w}x{h} text {text} zoom {zoom}: {label} {b:?} outside {inspector:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Interactive nodes in tree order (the order Tab visits them), with the
+    /// region of the layout each one is in.
+    fn tab_regions(
+        output: &egui::FullOutput,
+        rects: &dock::Rects,
+        toolbar_bottom: f32,
+    ) -> Vec<(u8, String)> {
+        let update = output.platform_output.accesskit_update.as_ref().unwrap();
+        let nodes: std::collections::HashMap<NodeId, &egui::accesskit::Node> =
+            update.nodes.iter().map(|(id, node)| (*id, node)).collect();
+        let mut order = Vec::new();
+        let mut stack = vec![update.tree.as_ref().map_or(NodeId(0), |t| t.root)];
+        while let Some(id) = stack.pop() {
+            let Some(node) = nodes.get(&id) else { continue };
+            if a11y::interactive(node.role()) {
+                if let Some(b) = node.bounds() {
+                    let center =
+                        egui::pos2(((b.x0 + b.x1) / 2.0) as f32, ((b.y0 + b.y1) / 2.0) as f32);
+                    let region = if center.y < toolbar_bottom {
+                        0
+                    } else if rects.left.is_some_and(|r| r.contains(center)) {
+                        1
+                    } else if rects.stage.is_some_and(|r| r.contains(center)) {
+                        2
+                    } else if rects.right.is_some_and(|r| r.contains(center)) {
+                        3
+                    } else if rects.timeline.is_some_and(|r| r.contains(center)) {
+                        4
+                    } else {
+                        continue;
+                    };
+                    order.push((region, node.label().unwrap_or("").to_owned()));
+                }
+            }
+            for child in node.children().iter().rev() {
+                stack.push(*child);
+            }
+        }
+        order
+    }
+
+    #[test]
+    fn the_accessibility_order_follows_the_visual_order() {
+        // Tall enough that no scrolled-away control sits under another region.
+        let window = egui::vec2(1408.0, 1500.0);
+        let (mut studio, ctx) = setup(window, 100.0, 100.0);
+        let output = frame(&ctx, &mut studio, window, vec![], Default::default());
+        let rects = studio.last_rects.unwrap();
+        let toolbar_bottom = rects.left.unwrap().top();
+        let order = tab_regions(&output, &rects, toolbar_bottom);
+        assert!(order.len() > 20, "{order:?}");
+        let regions: Vec<u8> = order.iter().map(|(r, _)| *r).collect();
+        assert!(
+            regions.windows(2).all(|pair| pair[0] <= pair[1]),
+            "toolbar, project, stage, inspector, timeline expected: {order:?}"
+        );
+        for region in 0..=4 {
+            assert!(
+                regions.contains(&region),
+                "no control in region {region}: {order:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn tab_visits_each_control_once_and_the_block_palette_is_a_single_stop() {
+        let window = egui::vec2(1408.0, 778.0);
+        let (mut studio, ctx) = setup(window, 100.0, 100.0);
+        let palette: Vec<String> = motion_blocks::builtin()
+            .into_iter()
+            .flat_map(|(_, blocks)| blocks)
+            .map(|block| block.label())
+            .collect();
+        assert!(palette.len() > 20);
+        let mut visited: Vec<egui::Id> = Vec::new();
+        let mut palette_stops = 0;
+        for step in 0..260 {
+            let output = frame(
+                &ctx,
+                &mut studio,
+                window,
+                key(egui::Key::Tab, egui::Modifiers::NONE),
+                egui::Modifiers::NONE,
+            );
+            let Some(focused) = ctx.memory(|m| m.focused()) else {
+                continue;
+            };
+            if visited.first() == Some(&focused) && step > 3 {
+                break;
+            }
+            let label = output
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .and_then(|u| u.nodes.iter().find(|(id, _)| id.0 == focused.value()))
+                .and_then(|(_, node)| node.label().map(str::to_owned))
+                .unwrap_or_default();
+            if palette.iter().any(|name| label.starts_with(name.as_str())) {
+                palette_stops += 1;
+            }
+            assert!(
+                !visited.contains(&focused),
+                "focus loops early at step {step}: {label}"
+            );
+            visited.push(focused);
+        }
+        assert!(visited.len() >= 20, "only {} stops", visited.len());
+        assert!(visited.len() <= 200, "{} Tab stops", visited.len());
+        assert!(
+            palette_stops <= 1,
+            "{palette_stops} palette chips are Tab stops"
+        );
+    }
+
+    #[test]
+    fn quit_and_close_shortcuts_respect_unsaved_changes() {
+        let window = egui::vec2(1280.0, 720.0);
+        let command = egui::Modifiers::COMMAND;
+        let closes = |output: &egui::FullOutput| {
+            output
+                .viewport_output
+                .values()
+                .flat_map(|v| v.commands.iter())
+                .any(|c| matches!(c, egui::ViewportCommand::Close))
+        };
+        // Nothing to lose: Cmd+Q closes at once.
+        let (mut studio, ctx) = setup(window, 100.0, 100.0);
+        studio.mark_saved();
+        let output = frame(
+            &ctx,
+            &mut studio,
+            window,
+            key(egui::Key::Q, command),
+            command,
+        );
+        assert!(closes(&output));
+        // Unsaved changes: the three-way window opens and nothing closes.
+        let (mut studio, ctx) = setup(window, 100.0, 100.0);
+        studio.mark_unsaved();
+        let output = frame(
+            &ctx,
+            &mut studio,
+            window,
+            key(egui::Key::Q, command),
+            command,
+        );
+        assert!(!closes(&output));
+        assert!(studio.unsaved.has_pending());
+        // Cancel keeps the app open.
+        assert!(!studio.answer_guard(unsaved_guard::Choice::Cancel));
+        // Cmd+W closes an open dialog first, and only then the window.
+        let (mut studio, ctx) = setup(window, 100.0, 100.0);
+        studio.mark_saved();
+        studio.help_open = true;
+        let output = frame(
+            &ctx,
+            &mut studio,
+            window,
+            key(egui::Key::W, command),
+            command,
+        );
+        assert!(!studio.help_open && !closes(&output));
+        let output = frame(
+            &ctx,
+            &mut studio,
+            window,
+            key(egui::Key::W, command),
+            command,
+        );
+        assert!(closes(&output));
+        // Cmd+W with unsaved changes asks.
+        let (mut studio, ctx) = setup(window, 100.0, 100.0);
+        studio.mark_unsaved();
+        let output = frame(
+            &ctx,
+            &mut studio,
+            window,
+            key(egui::Key::W, command),
+            command,
+        );
+        assert!(!closes(&output) && studio.unsaved.has_pending());
+    }
+
+    #[test]
+    fn video_export_defaults_to_mp4_and_explains_a_missing_ffmpeg() {
+        let mut studio = Studio::default();
+        assert_eq!(studio.export_format, export_worker::Format::Mp4);
+        assert!(!studio.export_tool_ready());
+        assert!(studio
+            .export_blocked_reason(true, true, false)
+            .contains("FFmpeg"));
+        studio.ffmpeg_path = "/opt/ffmpeg/bin/ffmpeg".into();
+        assert!(studio.export_tool_ready());
+        studio.ffmpeg_path.clear();
+        studio.export_format = export_worker::Format::Png;
+        assert!(studio.export_tool_ready());
+    }
+
+    fn pick_test_folder(_: &str) -> Option<std::path::PathBuf> {
+        Some(std::env::temp_dir().join("koeta-folder-picker-test"))
+    }
+
+    fn cancel_folder(_: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    #[test]
+    fn the_folder_button_uses_an_injected_picker_off_the_ui_thread() {
+        let mut studio = Studio::default();
+        studio.folder_picker = Some(pick_test_folder);
+        studio.choose_export_folder();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while studio.folder_pending.is_some() && Instant::now() < deadline {
+            studio.poll_folder_choice();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(studio.folder_pending.is_none());
+        assert!(
+            studio.export_path.contains("koeta-folder-picker-test"),
+            "{}",
+            studio.export_path
+        );
+        assert!(studio.export_path.ends_with("kohtaus-1"));
+        // A cancelled panel leaves the path alone.
+        let before = studio.export_path.clone();
+        studio.folder_picker = Some(cancel_folder);
+        studio.choose_export_folder();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while studio.folder_pending.is_some() && Instant::now() < deadline {
+            studio.poll_folder_choice();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert_eq!(studio.export_path, before);
+        // Without a picker the path field stays and the status says so.
+        studio.folder_picker = None;
+        studio.choose_export_folder();
+        assert!(studio.status.contains("koko polku"));
+    }
+
+    #[test]
+    fn the_timeline_text_follows_the_text_size() {
+        let window = egui::vec2(1408.0, 778.0);
+        let sizes = |text: f32| {
+            let (mut studio, ctx) = setup(window, text, 100.0);
+            let output = frame(&ctx, &mut studio, window, vec![], Default::default());
+            let mut sizes = Vec::new();
+            fn walk(shape: &egui::Shape, out: &mut Vec<f32>) {
+                match shape {
+                    egui::Shape::Text(text) if text.galley.text().starts_with("0,0") => {
+                        out.push(text.galley.rows[0].height());
+                    }
+                    egui::Shape::Vec(list) => list.iter().for_each(|s| walk(s, out)),
+                    _ => {}
+                }
+            }
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut sizes);
+            }
+            sizes
+        };
+        let (normal, large) = (sizes(100.0), sizes(150.0));
+        assert!(
+            !normal.is_empty() && !large.is_empty(),
+            "{normal:?} {large:?}"
+        );
+        assert!(large[0] > normal[0] * 1.3, "{normal:?} -> {large:?}");
+    }
+}
+
+#[cfg(test)]
 mod layout_tests {
     use super::*;
 
@@ -13751,7 +14806,7 @@ mod layout_tests {
     fn offline_chip_rows(width: f32, height: f32, level: ui_levels::UiLevel) -> Vec<usize> {
         fn collect(shape: &egui::Shape, rows: &mut Vec<usize>) {
             match shape {
-                egui::Shape::Text(text) if text.galley.text() == "OFFLINE / CPU" => {
+                egui::Shape::Text(text) if text.galley.text() == OFFLINE_CHIP => {
                     rows.push(text.galley.rows.len());
                 }
                 egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, rows)),
@@ -13872,7 +14927,7 @@ mod layout_tests {
             let font = egui::FontId::proportional(14.0);
             // The status bar used this glyph; it rendered as a missing-glyph box.
             assert!(!fonts.has_glyph(&font, '●'));
-            for text in ["OFFLINE / CPU", "Käyttöohjeet · Koeta Studio", "…"] {
+            for text in [OFFLINE_CHIP, "Käyttöohjeet · Koeta Studio", "…"] {
                 assert!(fonts.has_glyphs(&font, text), "{text}");
             }
         });
@@ -14094,17 +15149,17 @@ mod timeline_selection_and_status_tests {
             gesture_row(1, 1.0, 1.0),
             (2, 0, "A".into(), 2.0, 0.0, 1, String::new(), EMOTION),
         ];
-        let layout = timeline_layout(&events, 1, x);
+        let layout = timeline_layout(&events, 1, 18.0, x);
         // Kind lanes 0 and 1 come first; the two gestures stack below them.
         assert_eq!(layout.rows, vec![2, 3, 1]);
         // One extra gesture row: the track grows by one row (18 px) from 82 px.
         assert_eq!(layout.track_heights, vec![100.0]);
         // Separate gestures share a row.
         let separate = vec![gesture_row(0, 0.5, 1.0), gesture_row(3, 3.0, 0.5)];
-        assert_eq!(timeline_layout(&separate, 1, x).rows, vec![2, 2]);
+        assert_eq!(timeline_layout(&separate, 1, 18.0, x).rows, vec![2, 2]);
         // Many overlapping bars grow the track instead of hiding names.
         let crowd: Vec<Row> = (0..6).map(|i| gesture_row(i, 1.0, 1.0)).collect();
-        let layout = timeline_layout(&crowd, 1, x);
+        let layout = timeline_layout(&crowd, 1, 18.0, x);
         assert_eq!(layout.rows, (2..8).collect::<Vec<_>>());
         assert!(layout.track_heights[0] > 82.0);
         assert_eq!(layout.total_height, layout.track_heights[0]);

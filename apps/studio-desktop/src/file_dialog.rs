@@ -57,6 +57,32 @@ fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
     }
 }
 
+/// Asks the user for a folder; `None` when cancelled. It blocks, so callers
+/// run it on a worker thread. The argument is the current path.
+pub(crate) type FolderPicker = fn(&str) -> Option<PathBuf>;
+
+/// The platform's native folder panel, if any.
+pub(crate) fn native_folder() -> Option<FolderPicker> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(native_folder_panel)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// Runs the NSOpenPanel for folders. Never used in tests.
+#[cfg(target_os = "macos")]
+fn native_folder_panel(current: &str) -> Option<PathBuf> {
+    let mut dialog = rfd::FileDialog::new().set_title("Valitse tuloskansion sijainti");
+    if let Some(folder) = Path::new(current).parent().filter(|folder| folder.is_dir()) {
+        dialog = dialog.set_directory(folder);
+    }
+    dialog.pick_folder()
+}
+
 /// Finnish text for a file-system error shown to the user.
 pub(crate) fn io_error(error: &std::io::Error) -> String {
     use std::io::ErrorKind;
