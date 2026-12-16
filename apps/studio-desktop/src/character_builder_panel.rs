@@ -642,8 +642,10 @@ mod tests {
         assert!(!id_too_long(&"A".repeat(48)));
         assert!(!id_too_long(&format!("  {}  ", "A".repeat(48))));
         assert!(id_too_long(&"A".repeat(49)));
-        let mut panel = Panel::default();
-        panel.id = "A".repeat(300);
+        let mut panel = Panel {
+            id: "A".repeat(300),
+            ..Panel::default()
+        };
         let ctx = egui::Context::default();
         let mut action = None;
         let _ = ctx.run(egui::RawInput::default(), |ctx| {

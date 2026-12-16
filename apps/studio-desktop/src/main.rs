@@ -10831,7 +10831,7 @@ mod scene_preview_tests {
         let mut studio = Studio::default();
         studio.validate();
         let original = studio.source.clone();
-        let edited = original.replacen("EMMA", "EMMA", 1) + "\n# muokattu\n";
+        let edited = original.clone() + "\n# muokattu\n";
         studio.record_source_edit(&original, &edited);
         studio.source = edited;
         studio.validate();
