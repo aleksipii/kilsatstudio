@@ -37,6 +37,13 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("key must be a string", "avaimen täytyy olla teksti"),
     // scripts and projects
     ("MotionScript syntax: {}", "MotionScript-kielioppivirhe: {0}"),
+    ("motion {} for {}: body poses need a custom rig with legs", "asentoa {0} ei voi käyttää hahmolle {1}: asennot vaativat oman rigin, jossa on jalat. Valitse hahmo, jolla on oma rigi, tai käytä eleitä ja kävelyä"),
+    ("{}: foot_lock for {}: the move at {} s must be straight and level (from y {} to y {})", "kohtaus {0}: jalan lukitus ei sovi hahmolle {1}: liikkeen kohdassa {2} s on oltava suora ja vaakasuora (alku y {3}, loppu y {4}). Käytä tavallista kävelyä tai tee liikkeestä vaakasuora"),
+    ("{}: foot_lock for {}: {}", "kohtaus {0}: jalan lukitus ei onnistu hahmolle {1}: {2}"),
+    ("foot_lock for {}: {}", "jalan lukitus ei onnistu hahmolle {0}: {1}"),
+    ("the move at {} s must be straight and level (from y {} to y {})", "liikkeen kohdassa {0} s on oltava suora ja vaakasuora (y {1}…y {2})"),
+    ("cannot turn at {} s in the middle of a walk", "hahmo ei voi kääntyä kohdassa {0} s kesken kävelyn"),
+    ("cannot {} in the middle of a walk", "asentoa {0} ei voi vaihtaa kesken kävelyn"),
     ("MotionScript unsupported: {}", "MotionScript-komentoa ei tueta: {0}"),
     ("MotionScript validation: {}", "MotionScript-tarkistus: {0}"),
     ("screenplay intake failed with {} error(s); first: {}", "käsikirjoituksen tuonti epäonnistui ({0} virhettä); ensimmäinen: {1}"),
@@ -587,6 +594,22 @@ mod tests {
             "only {translated} of {} messages translated",
             messages.len()
         );
+    }
+
+    #[test]
+    fn pose_and_foot_lock_block_errors_are_finnish_with_next_steps() {
+        let pose = localize(
+            "MotionScript unsupported: motion sit for ALEX: body poses need a custom rig with legs",
+        );
+        assert!(pose.contains("oman rigin"), "{pose}");
+        assert!(!pose.contains("body poses"), "{pose}");
+        let lock = localize(
+            "MotionScript unsupported: s1: foot_lock for ALEX: the move at 0 s must be straight and level (from y 756 to y 740)",
+        );
+        assert!(lock.contains("suora ja vaakasuora"), "{lock}");
+        assert!(lock.contains("756") && lock.contains("740"), "{lock}");
+        assert!(!lock.contains("foot_lock"), "{lock}");
+        assert!(is_presentable(&lock) && is_presentable(&pose));
     }
 
     #[test]

@@ -37,6 +37,17 @@ impl Severity {
     }
 }
 
+/// Text shown in the status bar. Failures are always presented in Finnish,
+/// whichever code path assigned them (`localize` is idempotent); other
+/// severities are shown as written.
+pub fn display_text(text: &str, severity: Severity) -> String {
+    if severity == Severity::Error {
+        crate::fi_errors::localize(text)
+    } else {
+        text.to_owned()
+    }
+}
+
 /// Severity guessed from Finnish message text. Only clear failure and
 /// warning wording counts; everything else is informational.
 pub fn classify(text: &str) -> Severity {
@@ -267,5 +278,29 @@ mod tests {
         assert!(scene_summary(Some(&silent), 0).contains("ei repliikkejä"));
         assert!(scene_summary(Some(&spoken), 0).contains("1 repliikki"));
         assert!(scene_summary(None, 0).contains("Tarkista"));
+    }
+
+    #[test]
+    fn error_status_is_always_shown_in_finnish() {
+        // Call sites that assign `self.status` directly bypass `set_error`;
+        // the status bar still presents the failure in Finnish.
+        let tracker = StatusTracker::default();
+        for raw in [
+            "Hahmon lisääminen epäonnistui: unknown actor Ä",
+            "Pään muokkaus epäonnistui: duration must be finite",
+            "Tallennus epäonnistui: File exists (os error 17)",
+            "Äänen valmistelu epäonnistui: The renderer could not allocate a frame",
+        ] {
+            let severity = tracker.severity(raw);
+            assert_eq!(severity, Severity::Error, "{raw}");
+            let shown = display_text(raw, severity);
+            assert!(crate::fi_errors::is_presentable(&shown), "{shown}");
+            assert_ne!(shown, raw, "{raw}");
+            // Idempotent for already localized text.
+            assert_eq!(display_text(&shown, severity), shown);
+        }
+        // Non-errors are never rewritten.
+        let info = "Projekti tallennettu: the demo";
+        assert_eq!(display_text(info, Severity::Info), info);
     }
 }
