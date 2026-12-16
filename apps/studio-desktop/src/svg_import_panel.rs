@@ -174,6 +174,16 @@ pub(crate) fn add_puppet(
     Ok((added, id))
 }
 
+/// The headline of a failed import: the file and the reason.
+fn failure_header(failure: &Failure) -> String {
+    let reason = failure.message.trim().trim_end_matches('.');
+    if reason.is_empty() {
+        format!("Virhe: tiedostoa {} ei tuotu.", failure.file_name)
+    } else {
+        format!("Virhe: tiedostoa {} ei tuotu: {reason}.", failure.file_name)
+    }
+}
+
 type JobResult = Result<Imported, Failure>;
 
 enum State {
@@ -364,13 +374,7 @@ impl Panel {
                         });
                     }
                     State::Failed(failure) => {
-                        ui.colored_label(
-                            red,
-                            format!("Virhe: tiedostoa {} ei tuotu.", failure.file_name),
-                        );
-                        if failure.diagnostics.is_empty() {
-                            ui.colored_label(red, &failure.message);
-                        }
+                        ui.colored_label(red, failure_header(failure));
                         for d in &failure.diagnostics {
                             let color = if d.severity == Severity::Error {
                                 red
@@ -503,6 +507,10 @@ mod tests {
             .any(|d| d.severity == Severity::Error && !d.message.is_empty()));
         // Nothing to add: the source is untouched by construction.
         assert!(failure.message.contains("hylättiin"));
+        // The headline names the reason, not only the file.
+        let header = failure_header(failure);
+        assert!(header.contains("ei tuotu: "), "{header}");
+        assert!(header.contains("hylättiin"), "{header}");
     }
 
     #[test]

@@ -17,6 +17,15 @@ use motion_lipsync::Viseme;
 use motion_script::{Event, Layer, Script};
 use motion_tts::CancellationToken;
 use std::collections::BTreeMap;
+
+/// Longest character id the builder accepts.
+pub(crate) const MAX_ID_CHARS: usize = 48;
+
+/// True when the id is longer than the builder accepts (counted in characters,
+/// ignoring surrounding spaces). Long ids are reported, never cut silently.
+pub(crate) fn id_too_long(id: &str) -> bool {
+    id.trim().chars().count() > MAX_ID_CHARS
+}
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
@@ -453,15 +462,26 @@ impl Panel {
             ui.separator();
             ui.label("Hahmon tunnus (A–Z, 0–9, _ tai -)");
             let field = ui
-                .add(crate::a11y::line(&mut self.id).char_limit(48))
+                .add(crate::a11y::line(&mut self.id))
                 .named("Hahmon tunnus");
             if field.changed() {
                 self.feedback = None;
             }
+            // No silent truncation: the count and the problem are visible.
+            let length = self.id.trim().chars().count();
+            let too_long = id_too_long(&self.id);
+            if too_long {
+                ui.colored_label(
+                    crate::settings::error_color(ui.visuals()),
+                    format!("Virhe: tunnus on liian pitkä ({length}/{MAX_ID_CHARS} merkkiä). Lyhennä sitä."),
+                );
+            } else if length * 4 >= MAX_ID_CHARS * 3 {
+                ui.weak(format!("{length}/{MAX_ID_CHARS} merkkiä"));
+            }
             let enter = field.lost_focus()
                 && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let clicked = ui
-                .add_enabled(editable, egui::Button::new("Lisää projektiin"))
+                .add_enabled(editable && !too_long, egui::Button::new("Lisää projektiin"))
                 .on_hover_text(
                     "Lisää uuden hahmon näkyviin valittuun kohtaukseen omalle paikalleen näyttämöllä. Kumoa poistaa sen.",
                 )
@@ -469,7 +489,7 @@ impl Panel {
                     "Avaa tai tarkista projekti ensin; lisääminen ei toimi toiston tai valmistelun aikana.",
                 )
                 .clicked();
-            if editable && (clicked || enter) {
+            if editable && !too_long && (clicked || enter) {
                 add = Some(Action::Add(self.id.trim().to_string(), self.look.recipe));
             }
             if let Some((selected, basic)) = selected {
@@ -616,6 +636,25 @@ impl Panel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_300_character_id_is_reported_not_cut_to_48() {
+        assert!(!id_too_long(&"A".repeat(48)));
+        assert!(!id_too_long(&format!("  {}  ", "A".repeat(48))));
+        assert!(id_too_long(&"A".repeat(49)));
+        let mut panel = Panel::default();
+        panel.id = "A".repeat(300);
+        let ctx = egui::Context::default();
+        let mut action = None;
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                action = panel.controls(ui, true, None, 600.0);
+            });
+        });
+        assert!(action.is_none());
+        assert_eq!(panel.id.chars().count(), 300, "the text is kept as typed");
+    }
+
     const SOURCE: &str = include_str!("../../../examples/hello-emma.yaml");
 
     #[test]

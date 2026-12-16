@@ -1623,7 +1623,11 @@ impl Studio {
     }
     fn flush_text_edit(&mut self) {
         if let Some(before) = self.pending_text_edit.take() {
-            self.record_source_edit(&before, &self.source.clone());
+            let after = self.source.clone();
+            self.history.record_text(
+                self.history_snapshot(&before),
+                self.history_snapshot(&after),
+            );
         }
     }
     fn record_source_edit(&mut self, before: &str, after: &str) {
@@ -1683,6 +1687,10 @@ impl Studio {
             project_history::Snapshot::capture(&self.source, Some(&before)),
             project_history::Snapshot::capture(&self.source, Some(document)),
         );
+        self.set_status(
+            "Kuvitus päivitetty (muoto piirretty tai muokattu). Kumoa peruu muutoksen.",
+            status::Severity::Success,
+        );
     }
     fn undo_edit(&mut self, redo: bool) {
         if self.busy || self.diagnostics_busy || self.export_busy {
@@ -1690,6 +1698,8 @@ impl Studio {
         }
         self.flush_text_edit();
         let current = self.snapshot();
+        // Undo changes the document, not where the user is looking.
+        let kept_playhead = self.playhead;
         match self.history.navigate(current, redo) {
             Ok(Some(snapshot)) if self.restore_viseme_only(&snapshot) => {
                 let action = if redo { "Tehty uudelleen" } else { "Kumottu" };
@@ -1732,6 +1742,7 @@ impl Studio {
                 self.jobs.clear();
                 self.preview = None;
                 self.validate();
+                self.seek_scene(kept_playhead);
                 if let Some(document) = &self.project_document {
                     let mut document = document.clone();
                     document.source = self.source.clone();
@@ -1932,6 +1943,18 @@ impl Studio {
         self.webcam_pose.set_context("document_changed");
         self.document_revision = self.document_revision.wrapping_add(1);
         self.sequence_changed();
+    }
+    /// Forget a selected character that the checked script does not have, so
+    /// the editor never shows the previous project's character.
+    fn prune_stale_selection(&mut self) {
+        let Some(script) = &self.script else { return };
+        if self
+            .selected_actor
+            .as_ref()
+            .is_some_and(|actor| !script.characters.contains_key(actor))
+        {
+            self.selected_actor = None;
+        }
     }
     fn invalidate_scene(&mut self) {
         self.custom_rig_draft = None;
@@ -2278,6 +2301,7 @@ impl Studio {
                 self.scene_index = self.scene_index.min(script.scenes.len().saturating_sub(1));
                 self.script = Some(script);
                 self.reset_scene();
+                self.prune_stale_selection();
 
                 self.jobs = jobs;
                 self.selected = self.selected.min(self.jobs.len().saturating_sub(1));
@@ -4570,16 +4594,20 @@ impl Studio {
                         .unwrap_or((self.export_format, false));
                     self.status = match result {
                         Ok(report) if silent => format!(
-                            "Viety pelkkä liike {format:?} ({} kuvaruutua, scene.wav on hiljaisuutta) kansioon {}",
+                            "Viety pelkkä liike {} ({} kuvaruutua, scene.wav on hiljaisuutta) kansioon {}",
+                            format.label(),
                             report.frame_count,
                             report.output_directory.display()
                         ),
                         Ok(report) => format!(
-                            "Viety {format:?} ({} kuvaruutua), scene.wav ja ajoitustiedot kansioon {}",
+                            "Viety {} ({} kuvaruutua), scene.wav ja ajoitustiedot kansioon {}",
+                            format.label(),
                             report.frame_count,
                             report.output_directory.display()
                         ),
-                        Err(error) => export_failure_text(&error, user_cancelled),
+                        Err(error) => {
+                            export_failure_text(&error, user_cancelled, &self.export_path)
+                        }
                     };
                 }
             }
@@ -5449,13 +5477,14 @@ impl Studio {
             let text_width = (ui.available_width() - reserve).max(40.0);
             ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
                 let severity = self.status_tracker.severity(&self.status);
-                let mut text = egui::RichText::new(&self.status);
+                let shown = status::display_text(&self.status, severity);
+                let mut text = egui::RichText::new(&shown);
                 if let Some(color) = severity.color(ui.visuals()) {
                     text = text.color(color);
                 }
                 // Colour is not the only cue: the hover text and the
                 // screen-reader name start with the severity.
-                let spoken = format!("{}: {}", severity.label(), self.status);
+                let spoken = format!("{}: {}", severity.label(), shown);
                 ui.add(egui::Label::new(text).truncate())
                     .named(spoken.clone())
                     .on_hover_text(spoken);
@@ -7164,23 +7193,20 @@ impl Studio {
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add_enabled(
-                        prepared && path_ok && tool_ok,
-                        egui::Button::new("Vie kohtaus"),
-                    )
+                    .add_enabled(self.script.is_some(), egui::Button::new("Vie kohtaus"))
                     .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
-                    .on_disabled_hover_text(self.export_blocked_reason(prepared, path_ok, tool_ok))
+                    .on_disabled_hover_text("Tarkista ensin käsikirjoitus.")
                     .clicked()
                 {
                     start = Some(false);
                 }
                 if ui
                     .add_enabled(
-                        self.script.is_some() && path_ok && tool_ok,
+                        self.script.is_some(),
                         egui::Button::new("Vie pelkkä liike (äänetön)"),
                     )
                     .on_hover_text("Kuvat ilman ääntä: ääniraita on hiljaisuutta, repliikkejä ei puhuta eikä suu liiku. Ei vaadi äänen valmistelua.")
-                    .on_disabled_hover_text(self.export_blocked_reason(true, path_ok, tool_ok))
+                    .on_disabled_hover_text("Tarkista ensin käsikirjoitus.")
                     .clicked()
                 {
                     start = Some(true);
@@ -7195,25 +7221,23 @@ impl Studio {
         }
     }
 
-    fn export_blocked_reason(&self, prepared: bool, path_ok: bool, tool_ok: bool) -> &'static str {
+    fn export_blocked_reason(&self, prepared: bool, path_ok: bool, tool_ok: bool) -> String {
         if !path_ok {
-            "Anna ensin uuden tuloskansion koko polku tai valitse kansio."
+            "Anna ensin uuden tuloskansion koko polku tai valitse kansio.".into()
         } else if !tool_ok {
-            "MP4 tarvitsee FFmpeg-ohjelman koko polun. Anna se yllä tai valitse PNG tai SVG."
+            format!(
+                "{} tarvitsee FFmpeg-ohjelman koko polun. Anna se yllä tai valitse PNG tai SVG.",
+                self.export_format.label()
+            )
         } else if !prepared {
-            "Valmistele kohtauksen ääni Puhe-välilehdellä tai vie pelkkä liike."
+            "Valmistele kohtauksen ääni Puhe-välilehdellä tai vie pelkkä liike.".into()
         } else {
-            ""
+            String::new()
         }
     }
 
     /// Why "Vie kohtaus" is off, for the line under the buttons.
-    fn export_blocked_note(
-        &self,
-        prepared: bool,
-        path_ok: bool,
-        tool_ok: bool,
-    ) -> Option<&'static str> {
+    fn export_blocked_note(&self, prepared: bool, path_ok: bool, tool_ok: bool) -> Option<String> {
         let reason = self.export_blocked_reason(prepared, path_ok, tool_ok);
         (!reason.is_empty()).then_some(reason)
     }
@@ -7522,7 +7546,9 @@ impl Studio {
         }
         let destination = std::path::PathBuf::from(self.export_path.trim());
         if !destination.is_absolute() {
-            self.status = "Anna vientiä varten uuden tuloskansion koko polku.".into();
+            self.set_error(
+                "Vienti ei alkanut: anna uuden tuloskansion koko polku (alkaa merkillä /) tai valitse kansio.",
+            );
             return;
         }
         let Some(script) = self.script.as_ref() else {
@@ -7531,8 +7557,9 @@ impl Studio {
         let sound = if silent {
             export_worker::Sound::Silent
         } else if !self.prepared_for_export() {
-            self.status =
-                "Valmistele valitun kohtauksen ääni ennen vientiä, tai vie pelkkä liike.".into();
+            self.set_error(
+                "Vienti ei alkanut: kohtauksen ääntä ei ole valmisteltu. Valmistele ääni Puhe-välilehdellä tai paina Vie pelkkä liike (äänetön).",
+            );
             return;
         } else if let Some(preview) = self.scene_preview.as_ref() {
             export_worker::Sound::Prepared {
@@ -7548,7 +7575,10 @@ impl Studio {
             export_worker::Format::Mp4 | export_worker::Format::StreamingMp4
         ) && !Path::new(self.ffmpeg_path.trim()).is_absolute()
         {
-            self.status = "Anna paikallisen FFmpeg-ohjelman koko polku.".into();
+            self.set_error(format!(
+                "Vienti ({}) ei alkanut: anna paikallisen FFmpeg-ohjelman koko polku (ei tyhjä eikä suhteellinen) tai valitse PNG tai SVG.",
+                self.export_format.label()
+            ));
             return;
         }
         if let Some(document) = &self.project_document {
@@ -8330,6 +8360,11 @@ impl Studio {
                 .on_hover_text(
                     "Napsauta tai vedä: siirrä toistopäätä. Cmd+vieritys tai nipistys lähentää.",
                 );
+            // A click on the ruler gives the timeline the keyboard, so the
+            // arrow keys work at once.
+            if response.clicked() || response.drag_started() {
+                ui.memory_mut(|memory| memory.request_focus(egui::Id::new("scene_timeline")));
+            }
             let track_left = ruler.left() + label_width;
             let track_width = (ruler.width() - label_width - 10.0).max(1.0);
             let x_at = |time: f64| view.x_at(time, duration, track_left, track_width);
@@ -9463,9 +9498,14 @@ fn requires_composited_preview(art: &motion_art::Document, scene_id: &str, time:
 
 /// Status line for a failed or cancelled scene export, in Finnish. The worker's
 /// own message ("scene export cancelled") is English.
-fn export_failure_text(error: &str, user_cancelled: bool) -> String {
-    if user_cancelled || error.to_lowercase().contains("cancelled") {
+fn export_failure_text(error: &str, user_cancelled: bool, destination: &str) -> String {
+    let lower = error.to_lowercase();
+    if user_cancelled || lower.contains("cancelled") {
         "Kohtauksen vienti peruttiin.".into()
+    } else if lower.contains("file exists") || lower.contains("os error 17") {
+        format!(
+            "Kohtauksen vienti epäonnistui: kansio on jo olemassa ({destination}). Anna uuden kansion polku tai valitse kansio uudelleen; vienti ei korvaa olemassa olevaa kansiota."
+        )
     } else {
         format!("Kohtauksen vienti epäonnistui: {error}")
     }
@@ -10438,7 +10478,7 @@ mod scene_preview_tests {
         }
         assert!(!studio.busy, "{}", studio.status);
         assert!(
-            studio.status.starts_with("Viety pelkkä liike Png"),
+            studio.status.starts_with("Viety pelkkä liike PNG"),
             "{}",
             studio.status
         );
@@ -10741,6 +10781,93 @@ mod scene_preview_tests {
         assert!(!studio.inserting_event);
     }
     #[test]
+    fn selection_from_a_previous_project_is_dropped_after_checking() {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.selected_actor = Some("EMMA".into());
+        // A different project without EMMA replaces the document.
+        studio.source = "characters: {ZED: {asset: a}}\nscenes:\n  - id: s1\n    duration: 2\n    events:\n      - {type: emotion, at: 0, actor: ZED, value: happy}\n".into();
+        studio.validate();
+        assert!(studio.script.is_some());
+        assert_eq!(studio.selected_actor, None);
+        // A character that still exists stays selected.
+        studio.selected_actor = Some("ZED".into());
+        studio.validate();
+        assert_eq!(studio.selected_actor.as_deref(), Some("ZED"));
+    }
+    #[test]
+    fn export_without_prepared_audio_or_ffmpeg_explains_itself_in_the_status_bar() {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.export_path = "/tmp/koeta-never-created-export".into();
+        studio.export_format = export_worker::Format::Svg;
+        studio.start_export(false);
+        assert!(
+            studio.status.contains("ääntä ei ole valmisteltu"),
+            "{}",
+            studio.status
+        );
+        assert_eq!(
+            studio.status_tracker.severity(&studio.status),
+            status::Severity::Error
+        );
+        studio.status.clear();
+        studio.export_format = export_worker::Format::Mp4;
+        studio.ffmpeg_path = "ffmpeg".into();
+        studio.start_export(true);
+        assert!(studio.status.contains("MP4"), "{}", studio.status);
+        assert!(studio.status.contains("FFmpeg"), "{}", studio.status);
+        studio.export_format = export_worker::Format::StreamingMp4;
+        studio.ffmpeg_path.clear();
+        studio.start_export(true);
+        assert!(studio.status.contains("MP4 Full HD"), "{}", studio.status);
+        studio.export_path = "kohtaus".into();
+        studio.start_export(true);
+        assert!(studio.status.contains("koko polku"), "{}", studio.status);
+        assert!(!Path::new("/tmp/koeta-never-created-export").exists());
+    }
+    #[test]
+    fn undo_keeps_the_playhead() {
+        let mut studio = Studio::default();
+        studio.validate();
+        let original = studio.source.clone();
+        let edited = original.replacen("EMMA", "EMMA", 1) + "\n# muokattu\n";
+        studio.record_source_edit(&original, &edited);
+        studio.source = edited;
+        studio.validate();
+        studio.seek_scene(1.0);
+        let before = studio.playhead;
+        assert!(before > 0.0);
+        studio.undo_edit(false);
+        assert_eq!(studio.source, original);
+        assert_eq!(studio.playhead, before);
+        studio.undo_edit(true);
+        assert_eq!(studio.playhead, before);
+    }
+    #[test]
+    fn editor_undo_does_not_make_the_application_undo_return_to_broken_text() {
+        let mut studio = Studio::default();
+        studio.validate();
+        let good = studio.source.clone();
+        let broken = good.replacen("actor: EMMA", "actor: \u{c4}", 1);
+        assert_ne!(good, broken);
+        // The user types an unknown actor and leaves the editor.
+        studio.pending_text_edit = Some(good.clone());
+        studio.source = broken.clone();
+        studio.flush_text_edit();
+        // Back in the editor, its own Cmd+Z restores the text.
+        studio.pending_text_edit = Some(broken.clone());
+        studio.source = good.clone();
+        // The Edit tab's Undo then has nothing earlier to go back to; it must
+        // not restore the broken text and report "unknown actor".
+        studio.undo_edit(false);
+        assert_eq!(studio.source, good);
+        assert!(studio.script.is_some(), "{}", studio.status);
+        // Redo reapplies the typed text.
+        studio.undo_edit(true);
+        assert_eq!(studio.source, broken);
+    }
+    #[test]
     fn voice_apply_updates_jobs_and_undo_restores_source() {
         let mut studio = Studio::default();
         studio.validate();
@@ -10942,6 +11069,11 @@ mod scene_preview_tests {
         });
         studio.art_editor.commit(&mut document.art, candidate);
         studio.record_art_transaction();
+        assert!(
+            studio.status.contains("Kuvitus päivitetty"),
+            "{}",
+            studio.status
+        );
         assert!(studio.pending_text_edit.is_none());
         assert_eq!(
             studio.project_document.as_ref().unwrap().art.layers.len(),
@@ -14013,18 +14145,26 @@ mod accessibility_tests {
     #[test]
     fn a_cancelled_export_is_reported_in_finnish() {
         assert_eq!(
-            export_failure_text("scene export cancelled", false),
+            export_failure_text("scene export cancelled", false, "/x"),
             "Kohtauksen vienti peruttiin."
         );
         assert_eq!(
-            export_failure_text("anything", true),
+            export_failure_text("anything", true, "/x"),
             "Kohtauksen vienti peruttiin."
         );
-        let failed = export_failure_text("levy täynnä", false);
+        let failed = export_failure_text("levy täynnä", false, "/x");
         assert!(
             failed.starts_with("Kohtauksen vienti epäonnistui"),
             "{failed}"
         );
+        let exists = export_failure_text(
+            "I/O error: File exists (os error 17)",
+            false,
+            "/tmp/kohtaus-1",
+        );
+        assert!(exists.contains("kansio on jo olemassa"), "{exists}");
+        assert!(exists.contains("/tmp/kohtaus-1"), "{exists}");
+        assert!(!exists.contains("os error"), "{exists}");
     }
 
     #[test]
