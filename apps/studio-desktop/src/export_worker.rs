@@ -17,6 +17,18 @@ pub enum Format {
     StreamingMp4,
 }
 
+impl Format {
+    /// Name of the format as the user chose it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Format::Svg => "SVG",
+            Format::Png => "PNG",
+            Format::Mp4 => "MP4",
+            Format::StreamingMp4 => "MP4 Full HD",
+        }
+    }
+}
+
 /// The scene's sound for an export.
 pub enum Sound {
     /// Audio and manifest of a prepared scene: dialogue, cues and mouth timing.

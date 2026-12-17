@@ -7,7 +7,7 @@
 use eframe::egui;
 
 /// Smallest clickable size in points (WCAG 2.5.8 target size, minimum).
-pub(crate) const MIN_TARGET: f32 = 24.0;
+pub(crate) const MIN_TARGET: f32 = 28.0;
 
 /// A single-line text field at least [`MIN_TARGET`] tall.
 pub(crate) fn line(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {

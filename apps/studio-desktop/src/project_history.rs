@@ -181,6 +181,24 @@ impl History {
         self.undo.push_back(entry);
         self.trim();
     }
+    /// Like [`record`], for text typed in the screenplay editor: when the
+    /// text returned to the state the previous step started from (the
+    /// editor's own Cmd+Z), that is a step back, not a new state. Otherwise
+    /// the next application Undo would return to the state just left, which
+    /// may be an unfinished screenplay.
+    pub fn record_text(&mut self, before: Snapshot, after: Snapshot) {
+        if before != after && self.undo.back().is_some_and(|top| top.snapshot == after) {
+            self.bytes -= self.redo.iter().map(|e| e.bytes).sum::<usize>();
+            self.redo.clear();
+            let top = self.undo.pop_back().unwrap();
+            self.bytes -= top.bytes;
+            let entry = Entry::new(before);
+            self.bytes += entry.bytes;
+            self.redo.push_back(entry);
+            return;
+        }
+        self.record(before, after);
+    }
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
@@ -680,6 +698,36 @@ mod tests {
         assert_eq!(
             before,
             (history.undo.len(), history.redo.len(), history.bytes)
+        );
+    }
+    #[test]
+    fn returning_to_the_previous_state_is_a_step_back_not_a_new_state() {
+        let valid = Snapshot::capture(SOURCE, None);
+        let broken = Snapshot::capture("scenes: [{id: s1, events: [{actor: \u{c4}}]}]", None);
+        let mut history = History::new(SOURCE);
+        // Typing broke the screenplay (recorded when the editor lost focus)...
+        history.record(valid.clone(), broken.clone());
+        // ...and the editor's own undo restored the text.
+        history.record_text(broken.clone(), valid.clone());
+        // The application's Undo must not return to the broken text.
+        assert!(!history.can_undo());
+        assert_eq!(history.navigate(valid.clone(), false).unwrap(), None);
+        // Redo brings the edit back, and Undo returns again.
+        assert_eq!(
+            history.navigate(valid.clone(), true).unwrap(),
+            Some(broken.clone())
+        );
+        assert_eq!(
+            history.navigate(broken.clone(), false).unwrap(),
+            Some(valid.clone())
+        );
+        // Other edits that happen to return to an earlier state stay undoable.
+        let mut history = History::new(SOURCE);
+        history.record(valid.clone(), broken.clone());
+        history.record(broken.clone(), valid.clone());
+        assert_eq!(
+            history.navigate(valid.clone(), false).unwrap(),
+            Some(broken)
         );
     }
     #[test]
