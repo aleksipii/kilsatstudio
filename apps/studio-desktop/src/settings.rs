@@ -60,6 +60,8 @@ pub(crate) struct Settings {
     /// Interface level 1, 2 or 3.
     pub ui_level: u8,
     pub window: Option<WindowGeometry>,
+    /// The user chose "Älä näytä enää" in the welcome window.
+    pub welcome_dismissed: bool,
 }
 
 impl Default for Settings {
@@ -74,6 +76,7 @@ impl Default for Settings {
             follow_system_accessibility: true,
             ui_level: 1,
             window: None,
+            welcome_dismissed: false,
         }
     }
 }
@@ -784,10 +787,15 @@ fn settings_body(ui: &mut egui::Ui, settings: &mut Settings) -> bool {
         )
         .clicked()
     {
-        let keep = (settings.ui_level, settings.window);
+        let keep = (
+            settings.ui_level,
+            settings.window,
+            settings.welcome_dismissed,
+        );
         *settings = Settings {
             ui_level: keep.0,
             window: keep.1,
+            welcome_dismissed: keep.2,
             ..Settings::default()
         };
         changed = true;

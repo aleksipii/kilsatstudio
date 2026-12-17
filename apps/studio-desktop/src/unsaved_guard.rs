@@ -13,6 +13,10 @@ pub(crate) enum Action {
     SoundCheck,
     /// Replace the project with the stick-figure studio example.
     StickStudio,
+    /// Replace the project with the welcome example.
+    Example,
+    /// Replace the project with a new one for the guided first animation.
+    GuidedStart,
     Close,
 }
 
@@ -127,6 +131,8 @@ impl Studio {
             Action::OpenPath(path) => self.open_path(path),
             Action::SoundCheck => self.load_sound_check(),
             Action::StickStudio => self.load_stick_studio(),
+            Action::Example => self.open_example(),
+            Action::GuidedStart => self.start_guided_animation(),
             Action::Close => self.unsaved.closing = true,
         }
     }

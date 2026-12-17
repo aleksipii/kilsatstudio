@@ -111,6 +111,7 @@ pub fn show(ctx: &egui::Context, open: &mut bool, topic: &mut usize) {
             let mut query: String = ui
                 .data_mut(|data| data.get_temp(query_id))
                 .unwrap_or_default();
+            crate::welcome::help_buttons(ui);
             ui.weak("Ohje toimii ilman verkkoyhteyttä. Hae tai valitse aihe:");
             ui.add(
                 egui::TextEdit::singleline(&mut query)

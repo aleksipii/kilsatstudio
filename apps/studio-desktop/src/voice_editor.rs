@@ -83,7 +83,15 @@ impl Draft {
             if voice.provider == "kokoro" {
                 ui.horizontal(|ui| {
                     for preset in ["af_heart", "am_michael"] {
-                        if ui.button(preset).clicked() {
+                        if ui
+                            .button(preset)
+                            .on_hover_text(if preset == "af_heart" {
+                                "Englanninkielinen naisääni (Kokoro)"
+                            } else {
+                                "Englanninkielinen miesääni (Kokoro)"
+                            })
+                            .clicked()
+                        {
                             voice.preset = preset.into();
                         }
                     }
@@ -125,7 +133,11 @@ impl Draft {
             ui.small("Voit poistaa puheäänen käytöstä, kun kaikilla hahmon repliikeillä on tuotu äänite.");
         }
         ui.small("Käytä tarkistaa koko käsikirjoituksen. YAML-muotoilu yhtenäistetään ja kommentit poistuvat. Kumoa palauttaa aiemman käsikirjoituksen.");
-        ui.button("Käytä ääniasetuksia").clicked()
+        ui.button("Käytä ääniasetuksia")
+            .on_hover_text(
+                "Ottaa valitun puheäänen käyttöön tälle hahmolle. Kumoa peruu muutoksen.",
+            )
+            .clicked()
     }
 }
 

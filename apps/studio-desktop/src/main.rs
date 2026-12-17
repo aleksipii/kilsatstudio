@@ -71,14 +71,19 @@ mod story_import;
 mod studio_help;
 mod svg_import_panel;
 mod swap_triggers;
+mod templates;
 mod timeline_edit;
 mod timeline_view;
+#[cfg(test)]
+mod tooltip_audit;
+mod tour;
 mod ui_levels;
 mod ui_metrics;
 mod unsaved_guard;
 mod viseme_lane;
 mod voice_editor;
 mod webcam_pose;
+mod welcome;
 mod xsheet_panel;
 
 use crate::a11y::Named;
@@ -127,6 +132,7 @@ fn main() -> eframe::Result {
             if let Some(level) = ui_levels::UiLevel::from_number(saved_settings.ui_level) {
                 studio.ui_level = level;
             }
+            let welcome_dismissed = saved_settings.welcome_dismissed;
             if let Some(path) = settings_path {
                 studio.settings.enable(path, saved_settings);
             }
@@ -138,8 +144,9 @@ fn main() -> eframe::Result {
                 studio.script_path = path;
                 studio.open_script();
             } else {
-                studio.validate();
-                studio.mark_saved();
+                // Without a file to open, start from the Finnish example and greet the newcomer.
+                studio.start_with_example();
+                studio.welcome.open = !welcome_dismissed;
             }
             studio.recovery.enable();
             if let Some(notice) = settings_notice {
@@ -235,6 +242,8 @@ struct Studio {
     system_inventory: local_speech_ui::Inventory,
     piper_profile_editor: local_speech_ui::ProfileEditor,
     help_open: bool,
+    welcome: welcome::State,
+    tour: tour::Tour,
     about_open: bool,
     about_saved: Option<String>,
     help_topic: usize,
@@ -553,6 +562,8 @@ impl Default for Studio {
             system_inventory: local_speech_ui::Inventory::default(),
             piper_profile_editor: local_speech_ui::ProfileEditor::default(),
             help_open: false,
+            welcome: Default::default(),
+            tour: Default::default(),
             about_open: false,
             about_saved: None,
             help_topic: 0,
@@ -1072,7 +1083,7 @@ impl Studio {
         egui::CollapsingHeader::new("Hahmon puheääni").default_open(true).show(ui, |ui| {
             ui.add_enabled_ui(!self.busy && !self.diagnostics_busy && !self.export_busy, |ui| {
                 if let Some(draft) = &mut self.voice_draft { apply = draft.ui(ui); }
-                reset = ui.button("Palauta puheäänen luonnos").clicked();
+                reset = ui.button("Palauta puheäänen luonnos").on_hover_text("Hylkää keskeneräiset muutokset ja palaa tallennettuun puheääneen").clicked();
             });
             ui.weak("Käytä tyhjentää keskeneräiset tapahtumamuokkaukset ja valmistellun kohtausäänen. Valmistele ääni uudelleen kuullaksesi valinnan.");
         });
@@ -1284,6 +1295,7 @@ impl Studio {
                     "{} lisätty hahmolle {actor}. Kumoa peruu lisäyksen.",
                     block.label()
                 );
+                self.tour.notify(tour::Event::BlockAdded);
             }
             Err(error) => self.set_error(format!("Palikkaa ei voitu lisätä: {error}")),
         }
@@ -2671,34 +2683,41 @@ impl Studio {
         if !self.editing_idle() {
             return;
         }
-        match direct_manipulation::new_episode(&self.episode_title) {
+        let template = self.welcome.template;
+        match templates::build(template, &self.episode_title) {
             Ok(source) => {
-                self.flush_text_edit();
-                let before = self.snapshot();
-                self.stop_playback();
-                self.source = source;
-                self.project_document = None;
-                self.production = Default::default();
-                self.character_builder.set_recipes(Default::default());
-                self.drag_recorder.clear();
-                self.shot_board.reset();
-                self.script_path.clear();
-                self.asset_dirty = false;
-                self.art_editor.reset();
-                self.alignment.clear();
-                self.scene_alignment.clear();
-                self.preview = None;
-                self.scene_index = 0;
-                self.selected_actor = None;
-                self.reset_scene();
-                self.document_changed();
-                self.validate();
-                self.history.record(before, self.snapshot());
+                self.adopt_new_document(source);
                 self.confirm_new_episode = false;
                 self.status = "Uusi jakso valmis. Tallenna se uutena tiedostona. Kumoa palauttaa edellisen projektin sisällön.".into();
             }
             Err(error) => self.set_error(format!("Jakson luominen epäonnistui: {error}")),
         }
+    }
+    /// Replace the project with a new, unsaved one built from `source`; one
+    /// undo step restores the previous project.
+    fn adopt_new_document(&mut self, source: String) {
+        self.flush_text_edit();
+        let before = self.snapshot();
+        self.stop_playback();
+        self.source = source;
+        self.project_document = None;
+        self.production = Default::default();
+        self.character_builder.set_recipes(Default::default());
+        self.drag_recorder.clear();
+        self.shot_board.reset();
+        self.script_path.clear();
+        self.asset_dirty = false;
+        self.art_editor.reset();
+        self.alignment.clear();
+        self.scene_alignment.clear();
+        self.preview = None;
+        self.scene_index = 0;
+        self.selected_actor = None;
+        self.selected_event = None;
+        self.reset_scene();
+        self.document_changed();
+        self.validate();
+        self.history.record(before, self.snapshot());
     }
     fn load_stick_studio(&mut self) {
         if !self.editing_idle() {
@@ -3050,8 +3069,8 @@ impl Studio {
     fn creation_ui(&mut self, ui: &mut egui::Ui) {
         ui.add_enabled_ui(self.editing_idle(), |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui.button("+ Uusi kohtaus").clicked() { self.create_empty_scene(); }
-                if ui.button("+ Uusi jakso").clicked() { self.confirm_new_episode = true; }
+                if ui.button("+ Uusi kohtaus").on_hover_text("Lisää tyhjän 10 sekunnin kohtauksen nykyiseen projektiin").clicked() { self.create_empty_scene(); }
+                if ui.button("+ Uusi jakso").on_hover_text("Aloittaa uuden, tyhjän projektin. Kumoa palauttaa edellisen.").clicked() { self.confirm_new_episode = true; }
                 if ui.button("Tikku-ukkostudio")
                     .on_hover_text("Avaa kuusi alkuperäistä nivelhahmoa, taustat ja esineet. Tallentamattomista muutoksista kysytään ensin. Kumoa palauttaa edellisen sisällön.")
                     .clicked() { self.request_discard(unsaved_guard::Action::StickStudio); }
@@ -3066,6 +3085,14 @@ impl Studio {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
                 ui.label("Uuden jakson nimi");
                 ui.add(crate::a11y::line(&mut self.episode_title)).named("Uuden jakson nimi");
+                ui.label("Mistä jakso alkaa?");
+                for template in templates::Template::ALL {
+                    let choice = ui
+                        .selectable_value(&mut self.welcome.template, template, template.label())
+                        .on_hover_text(template.description());
+                    a11y::radio(choice, self.welcome.template == template);
+                }
+                ui.weak(self.welcome.template.description());
                 ui.horizontal(|ui| {
                     if ui.button("Luo jakso").clicked() { self.create_new_episode(); }
                     if ui.button("Jatka nykyistä").clicked() { self.confirm_new_episode = false; }
@@ -3438,6 +3465,7 @@ impl Studio {
     fn screen_cues_ui(&mut self, ui: &mut egui::Ui) {
         ui.separator();
         egui::CollapsingHeader::new("Näyttö: kuva tai video puhelimessa").show(ui, |ui| {
+            ui.weak("Näyttö on puhelimen tai taulun ruutu hahmon kädessä. Täällä valitset, mikä kuva tai video siinä näkyy ja milloin. Se vaatii hahmon, jolla on näyttöpaikka.");
             let Some(script) = self.script.as_ref() else {
                 ui.weak("Korjaa käsikirjoitus ensin.");
                 return;
@@ -3605,7 +3633,7 @@ impl Studio {
         ui.add_enabled_ui(enabled, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for shot in camera_framing::Shot::ALL {
-                    if ui.button(shot.label()).clicked() {
+                    if ui.button(shot.label()).on_hover_text(shot.hint()).clicked() {
                         selected = Some(shot);
                     }
                 }
@@ -3667,7 +3695,7 @@ impl Studio {
                 }
                 if let Some(degrees) = self.webcam_pose.take_roll_degrees() { draft.tilt_degrees = degrees; }
             } else { ui.weak("Oletushahmon päätä voi siirtää X/Y-suunnassa. Kamerakallistus tarvitsee mukautetun hahmon head-nivelen."); }
-            apply = ui.button("Lisää pään avainruutu").clicked();
+            apply = ui.button("Lisää pään avainruutu").on_hover_text("Tallentaa pään asennon nykyiseen toistokohtaan. Kumoa peruu.").clicked();
         });
         if let Some(samples) = self.webcam_pose.take_recording() {
             let actor = draft.actor.clone();
@@ -4568,6 +4596,9 @@ impl Studio {
                         .export_job
                         .take()
                         .unwrap_or((self.export_format, false));
+                    if result.is_ok() {
+                        self.tour.notify(tour::Event::Exported);
+                    }
                     self.status = match result {
                         Ok(report) if silent => format!(
                             "Viety pelkkä liike {format:?} ({} kuvaruutua, scene.wav on hiljaisuutta) kansioon {}",
@@ -5124,7 +5155,7 @@ impl Studio {
                         ui.add(egui::DragValue::new(&mut job.at).range(0.0..=86_400.0).speed(0.01).prefix("Repliikin aloitusaika (s) ")).named("Repliikin aloitusaika (s)");
                         ui.label("Aloitusaika vaikuttaa seuraavaan äänen valmisteluun. Muuta myös käsikirjoitusta tallentaaksesi ajan.");
                     }
-                    if ui.add_enabled(!self.jobs.is_empty(), egui::Button::new("Valmistele valitun repliikin ääni")).clicked() { self.generate(); }
+                    if ui.add_enabled(!self.jobs.is_empty(), egui::Button::new("Valmistele valitun repliikin ääni")).on_hover_text("Tekee valitun repliikin puheen tällä koneella, jotta sen voi kuunnella").clicked() { self.generate(); }
         });
     }
     fn line_preview_ui(&mut self, ui: &mut egui::Ui) {
@@ -5176,14 +5207,22 @@ impl Studio {
                         }
                     }
                 }
-                if ui.button("Tauko").clicked() {
+                if ui
+                    .button("Tauko")
+                    .on_hover_text("Pysäyttää toiston tähän kohtaan")
+                    .clicked()
+                {
                     if let Some(p) = &self.playback {
                         if let Err(e) = p.pause() {
                             self.playback_error = Some(e);
                         }
                     }
                 }
-                if ui.button("Jatka").clicked() {
+                if ui
+                    .button("Jatka")
+                    .on_hover_text("Jatkaa toistoa keskeytyskohdasta")
+                    .clicked()
+                {
                     self.sequence_panel.stop_transport();
                     if let Some(p) = &self.playback {
                         if let Err(e) = p.resume() {
@@ -5295,11 +5334,11 @@ impl Studio {
                         if ui.button(open_label).on_hover_text(open_help).clicked() {
                             self.open_dialog();
                         }
-                        if ui
+                        let save = ui
                             .button("Tallenna")
-                            .on_hover_text("Tallenna projekti annettuun polkuun; korvaa samannimisen tiedoston · Cmd+S")
-                            .clicked()
-                        {
+                            .on_hover_text("Tallenna projekti annettuun polkuun; korvaa samannimisen tiedoston · Cmd+S");
+                        self.tour.mark(ui, tour::Target::Save, &save);
+                        if save.clicked() {
                             self.save_now();
                         }
                         if self.file_picker.is_some()
@@ -5354,7 +5393,7 @@ impl Studio {
                         }
                     });
                     if narrow {
-                        ui.menu_button("Lisää", |ui| {
+                        let more = ui.menu_button("Lisää", |ui| {
                             let idle = !self.busy && !self.diagnostics_busy;
                             if self.file_picker.is_some()
                                 && ui
@@ -5377,11 +5416,16 @@ impl Studio {
                                 self.help_open = true;
                                 ui.close_menu();
                             }
+                            if ui.button("Tervetuloikkuna").on_hover_text("Aloitusikkuna: esimerkki, opastettu animaatio ja projektin avaus").clicked() {
+                                self.welcome.show_window();
+                                ui.close_menu();
+                            }
                             if ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() {
                                 self.about_open = true;
                                 ui.close_menu();
                             }
                         });
+                        more.response.on_hover_text("Harvemmin tarvittavat toiminnot: Tallenna nimellä, Ääniesimerkki, Ohjeet, Tervetuloikkuna ja Tietoja");
                     }
                     if !narrow && ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
                     if !narrow && ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() { self.about_open = true; }
@@ -5411,8 +5455,10 @@ impl Studio {
                     });
             });
         self.refresh_status();
+        self.tour_ui(ctx);
         self.docked_workspace_ui(ctx);
         studio_help::show(ctx, &mut self.help_open, &mut self.help_topic);
+        self.welcome_ui(ctx);
         about::show(
             ctx,
             &mut self.about_open,
@@ -5596,6 +5642,7 @@ impl Studio {
             return true;
         }
         for open in [
+            &mut self.welcome.open,
             &mut self.help_open,
             &mut self.about_open,
             &mut self.settings.window_open,
@@ -5910,7 +5957,7 @@ impl Studio {
                 ui.label("2. Valmistele puhe");
             ui.weak("Avaa oikealta Puhe: valitse Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite. Piper tarvitsee erikseen asennetun mallin ja profiilin.");
                 ui.add_enabled_ui(idle && self.script.is_some(), |ui| {
-                    if ui.button("Valmistele kohtauksen ääni").clicked() {
+                    if ui.button("Valmistele kohtauksen ääni").on_hover_text("Tekee kohtauksen kaikkien repliikkien puheen tällä koneella").clicked() {
                         self.prepare_scene_audio();
                     }
                 });
@@ -5993,9 +6040,15 @@ impl Studio {
             section_label(ui, "KOHTAUKSET");
             let scenes: Vec<_> = self.script.as_ref().map(|s| s.scenes.iter().enumerate()
                 .map(|(i, scene)| (i, scene.id.clone(), scene.duration)).collect()).unwrap_or_default();
+            if scenes.is_empty() {
+                ui.label("Projektissa ei ole vielä kohtauksia.");
+                if ui.button("+ Uusi kohtaus").on_hover_text("Lisää tyhjä 10 sekunnin kohtaus").clicked() {
+                    self.create_empty_scene();
+                }
+            }
             ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
                 for (index, id, duration) in scenes {
-                    if ui.selectable_label(self.scene_index == index, format!("{}     {}", direct_manipulation::scene_label(&id), fmt_ui::sec(duration, 2))).clicked()
+                    if ui.selectable_label(self.scene_index == index, format!("{}     {}", direct_manipulation::scene_label(&id), fmt_ui::sec(duration, 2))).on_hover_text("Valitse kohtaus näyttämölle ja aikajanalle").clicked()
                         && self.scene_index != index
                     {
                         self.scene_index = index; self.reset_scene(); self.preview = None;
@@ -6006,10 +6059,18 @@ impl Studio {
             section_label(ui, "HAHMOT");
             let characters: Vec<_> = self.script.as_ref().map(|s| s.characters.iter()
                 .map(|(id, c)| (id.clone(), c.asset.clone())).collect()).unwrap_or_default();
+            if characters.is_empty() {
+                ui.label("Projektissa ei ole vielä hahmoja. Lisää ensimmäinen hahmo.");
+                if ui.button("Avaa Hahmonrakentaja").on_hover_text("Rakenna oma hahmo ja lisää se kohtaukseen").clicked() {
+                    self.character_builder.open = true;
+                }
+            }
             for (id, asset) in characters {
                 // The asset path is an internal reference; it stays as a tooltip.
-                if ui.selectable_label(self.selected_actor.as_deref() == Some(id.as_str()), &id)
-                    .on_hover_text(format!("Hahmon aineisto: {asset}")).clicked() {
+                let item = ui.selectable_label(self.selected_actor.as_deref() == Some(id.as_str()), &id)
+                    .on_hover_text(format!("Hahmon aineisto: {asset}"));
+                self.tour.mark(ui, tour::Target::Character, &item);
+                if item.clicked() {
                     self.selected_actor = Some(id); self.selected_event = None;
                 }
                 ui.add_space(5.0);
@@ -6903,6 +6964,9 @@ impl Studio {
                     continue;
                 }
                 let r = ui.selectable_value(&mut self.inspector_tab, tab, label);
+                if tab == InspectorTab::Export {
+                    self.tour.mark(ui, tour::Target::ExportTab, &r);
+                }
                 a11y::tab(r, self.inspector_tab == tab);
             }
         });
@@ -7064,6 +7128,7 @@ impl Studio {
                             self.script.is_some(),
                             egui::Button::new("Valmistele kohtauksen ääni"),
                         )
+                        .on_hover_text("Tekee kohtauksen kaikkien repliikkien puheen tällä koneella. Ilman tätä voit viedä pelkän liikkeen.")
                         .clicked()
                     {
                         self.prepare_scene_audio();
@@ -7174,15 +7239,15 @@ impl Studio {
                 {
                     start = Some(false);
                 }
-                if ui
+                let silent = ui
                     .add_enabled(
                         self.script.is_some() && path_ok && tool_ok,
                         egui::Button::new("Vie pelkkä liike (äänetön)"),
                     )
                     .on_hover_text("Kuvat ilman ääntä: ääniraita on hiljaisuutta, repliikkejä ei puhuta eikä suu liiku. Ei vaadi äänen valmistelua.")
-                    .on_disabled_hover_text(self.export_blocked_reason(true, path_ok, tool_ok))
-                    .clicked()
-                {
+                    .on_disabled_hover_text(self.export_blocked_reason(true, path_ok, tool_ok));
+                self.tour.mark(ui, tour::Target::ExportButton, &silent);
+                if silent.clicked() {
                     start = Some(true);
                 }
             });
@@ -7385,7 +7450,7 @@ impl Studio {
             self.script.is_some() && !self.busy && !self.diagnostics_busy && !self.export_busy,
             |ui| {
                 ui.horizontal(|ui| {
-                    ui.menu_button("+ Tapahtuma", |ui| {
+                    let add_event = ui.menu_button("+ Tapahtuma", |ui| {
                         for (label, kind) in [
                             ("Liike", event_factory::Kind::Move),
                             ("Ilme", event_factory::Kind::Emotion),
@@ -7393,12 +7458,21 @@ impl Studio {
                             ("Suunta", event_factory::Kind::Face),
                             ("Repliikki", event_factory::Kind::Speak),
                         ] {
-                            if ui.button(label).clicked() {
+                            let item = ui.button(label);
+                            if kind == event_factory::Kind::Speak {
+                                self.tour.mark(ui, tour::Target::AddEvent, &item);
+                            }
+                            if item.clicked() {
                                 create = Some(kind);
                                 ui.close_menu();
                             }
                         }
                     });
+                    self.tour
+                        .mark(ui, tour::Target::AddEvent, &add_event.response);
+                    add_event.response.clone().on_hover_text(
+                        "Lisää valitulle hahmolle liikkeen, ilmeen, eleen, suunnan tai repliikin",
+                    );
                     let existing = self.selected_event.is_some() && !self.inserting_event;
                     duplicate = ui
                         .add_enabled(existing, egui::Button::new("Kopioi"))
@@ -7661,6 +7735,7 @@ impl Studio {
 
     /// Play the scene's motion from the playhead without audio.
     fn play_scene_motion(&mut self) {
+        self.tour.notify(tour::Event::Played);
         self.scene_audio_active = false;
         self.stop_playback();
         if let Some(clock) = &mut self.scene_transport {
@@ -7985,6 +8060,45 @@ impl Studio {
         });
     }
 
+    /// One sentence and one button when the timeline has nothing to show yet.
+    fn timeline_empty_state_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(script) = self.script.as_ref() else {
+            return;
+        };
+        let no_actors = script.characters.is_empty();
+        let no_events = script
+            .scenes
+            .get(self.scene_index)
+            .is_some_and(|scene| scene.events.is_empty());
+        if no_actors {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Aikajanalla on jokaiselle hahmolle oma raita. Lisää ensin hahmo.");
+                if ui
+                    .button("Avaa Hahmonrakentaja")
+                    .on_hover_text("Rakenna oma hahmo ja lisää se kohtaukseen")
+                    .clicked()
+                {
+                    self.character_builder.open = true;
+                }
+            });
+        } else if no_events {
+            let actor = self
+                .selected_actor
+                .clone()
+                .or_else(|| script.characters.keys().next().cloned());
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Kohtauksessa ei ole vielä tapahtumia. Napsauta palikkaa vasemmalta tai lisää ensimmäinen liike tästä.");
+                let first = ui
+                    .add_enabled(self.editing_idle(), egui::Button::new("Lisää Vilkutus-palikka"))
+                    .on_hover_text("Lisää valitulle hahmolle vilkutuksen toistopään kohtaan");
+                if first.clicked() {
+                    if let Some(actor) = actor {
+                        self.apply_block_drop(&motion_blocks::Block::Gesture("wave"), &actor, self.playhead);
+                    }
+                }
+            });
+        }
+    }
     fn timeline_ui(&mut self, ui: &mut egui::Ui) {
         if self.busy || self.diagnostics_busy {
             self.cancel_timeline_drag();
@@ -7999,7 +8113,11 @@ impl Studio {
             ui.add_enabled_ui(
                 self.script.is_some() && !self.busy && !self.diagnostics_busy,
                 |ui| {
-                    if ui.button("Toista liike").clicked() {
+                    let play = ui
+                        .button("Toista liike")
+                        .on_hover_text("Toistaa kohtauksen liikkeet alusta tai toistopäästä. Välilyönti tekee saman.");
+                    self.tour.mark(ui, tour::Target::Play, &play);
+                    if play.clicked() {
                         self.play_scene_motion();
                     }
                     if ui
@@ -8011,10 +8129,10 @@ impl Studio {
                     {
                         self.play_scene_audio();
                     }
-                    if ui.button("Tauko").clicked() {
+                    if ui.button("Tauko").on_hover_text("Pysäyttää toiston tähän kohtaan. Jatka-painike jatkaa siitä.").clicked() {
                         self.pause_scene();
                     }
-                    if ui.button("Jatka").clicked() {
+                    if ui.button("Jatka").on_hover_text("Jatkaa toistoa keskeytyskohdasta").clicked() {
                         self.resume_scene();
                     }
                     if ui
@@ -8224,6 +8342,9 @@ impl Studio {
                                 for block in blocks {
                                     let index = palette_ids.len();
                                     let response = block_chip(ui, block.clone(), editable, index == palette_cursor);
+                                    if block == motion_blocks::Block::Gesture("wave") {
+                                        self.tour.mark(ui, tour::Target::Block, &response);
+                                    }
                                     if palette_focus == Some(index) {
                                         response.request_focus();
                                     }
@@ -8271,6 +8392,7 @@ impl Studio {
             return;
         }
         ui.add_space(4.0);
+        self.timeline_empty_state_ui(ui);
         // The audio section is a nested bottom panel, so the tracks below only get
         // the height that is left. Content taller than the resizable timeline panel
         // would otherwise grow the panel a few pixels every frame.
