@@ -1,0 +1,88 @@
+project:
+  title: Tervetuloa
+  fps: 24
+  width: 1920
+  height: 1080
+characters:
+  EMMA:
+    asset: characters/emma
+    default_pose: idle
+    voice:
+      provider: piper
+      preset: piper_harri
+      language: fi-fi
+      speed: 1.0
+  ALEX:
+    asset: characters/alex
+    default_pose: idle
+    voice:
+      provider: piper
+      preset: piper_harri
+      language: fi-fi
+      speed: 1.0
+scenes:
+  - id: scene_1
+    duration: 12.0
+    background: studio
+    events:
+      - type: move
+        at: 0.0
+        actor: EMMA
+        x: 500
+        y: 740
+        duration: 2.0
+      - type: move
+        at: 0.0
+        actor: ALEX
+        x: 1400
+        y: 740
+        duration: 2.0
+      - type: emotion
+        at: 2.0
+        actor: EMMA
+        value: happy
+      - type: gesture
+        at: 2.0
+        actor: EMMA
+        value: wave
+        duration: 1.0
+      - type: speak
+        at: 3.0
+        actor: EMMA
+        text: Hei! Tervetuloa Koeta Studioon.
+        emotion: happy
+      - type: speak
+        at: 7.0
+        actor: ALEX
+        text: Tämä on esimerkki. Kokeile muuttaa jotakin!
+  - id: scene_2
+    duration: 10.0
+    background: studio
+    events:
+      - type: move
+        at: 0.0
+        actor: EMMA
+        x: 700
+        y: 740
+        duration: 1.0
+      - type: move
+        at: 0.0
+        actor: ALEX
+        x: 1200
+        y: 740
+        duration: 1.0
+      - type: speak
+        at: 1.0
+        actor: ALEX
+        text: Valitse hahmo, lisää palikka ja paina Toista liike.
+      - type: move
+        at: 2.0
+        actor: EMMA
+        x: 1000
+        y: 740
+        duration: 3.0
+      - type: speak
+        at: 5.5
+        actor: EMMA
+        text: Kun olet valmis, tallenna työ ja vie video.
+        emotion: happy

@@ -6,24 +6,63 @@ tunnisteet ja ulkoisten ohjelmien alkuperäiset virhetiedot säilyvät ennallaan
 
 ## 1. Aloita tästä
 
-Vasen Projekti-paneeli: luo jakso ja kohtauksia, valitse kohtaus ja hahmo.
+Koeta Studiolla teet animaation hahmoista, jotka liikkuvat ja puhuvat. Kirjoitat
+repliikit, lisäät liikkeitä ja viet valmiin videon. Kaikki tapahtuu tällä
+koneella, eikä sovellus tarvitse verkkoyhteyttä.
 
-Keskellä Näyttämö: näet valitun kohtauksen ja siirrät hahmoja hiirellä.
+**Nopein tapa aloittaa.** Ensimmäisellä käynnistyksellä aukeaa Tervetuloa-ikkuna
+kolmella valinnalla: Aloita esimerkistä, Tee uusi animaatio ja Avaa projekti.
+Valitse Tee uusi animaatio, niin ohjelma neuvoo ensimmäisen animaatiosi
+vaihe vaiheelta ruudun yläreunassa ja näyttää, mitä painiketta painetaan:
 
-Alhaalla Aikajana: siirrä toistopäätä haluttuun aikaan ja toista animaatiota.
+- 1. Valitse hahmo vasemmalta Hahmot-listasta.
+- 2. Napsauta alhaalla palikkaa, esimerkiksi Vilkutus.
+- 3. Paina Toista liike ja katso, mitä tapahtuu.
+- 4. Lisää repliikki: + Tapahtuma, Repliikki, kirjoita sanat ja paina Käytä.
+- 5. Paina Tallenna ja anna työlle nimi.
+- 6. Valitse oikealta Vie video.
+- 7. Paina Vie pelkkä liike (äänetön). Kansio ehdotetaan valmiiksi.
 
-Oikealla Muokkaa: hahmon pää, avainruudut ja kuvituksen työkalut.
-Puhe: vuorosanat, suomenkielinen Piper, omat WAV-äänet ja englanninkielisen
-Kokoron asennus. Vie video: valitun kohtauksen
-vienti tai koko projektin kohtauskooste. Lisäasetukset: tekniset tarkistukset.
+Voit ohittaa vaiheen, keskeyttää opastuksen tai aloittaa alusta milloin tahansa.
+Opastus ei estä muuta työtä. Tervetuloa-ikkunan ja opastuksen saat takaisin
+Ohjeet-ikkunan painikkeista (kapealla ikkunalla myös Lisää-valikosta).
 
-Yläpalkin Taso määrää, mitä työkaluja näkyy. Sovellus aukeaa tasolla
-1 · Käsikirjoitus. Pään asento, avainruudut, Esine käteen, Näyttö ja Kamera ja
-kuvakoko näkyvät Muokkaa-välilehdellä tasolla 2 · Visuaalinen.
-Lisäasetukset-välilehti, säännöt ja nivelten työkalut näkyvät tasolla 3 · Syvä.
+**Sanat, joita ohjelma käyttää.**
 
-Ensimmäinen kokeilu: valitse hahmo näyttämöltä, siirrä aikajanan toistopäätä,
-vedä hahmo uuteen paikkaan ja paina Toista liike. Tallenna projekti ennen sulkemista.
+- **Kohtaus**: yksi pätkä animaatiota, esimerkiksi yksi huone ja yksi tilanne.
+  Animaatiossa voi olla monta kohtausta. Ne näkyvät vasemmalla.
+- **Hahmo**: animaation esiintyjä. Hahmot näkyvät vasemmalla Hahmot-listassa ja
+  kukin saa aikajanalle oman raitansa.
+- **Palikka**: valmis liike tai ele, esimerkiksi kävely tai vilkutus. Palikat
+  ovat alhaalla aikajanan vasemmalla puolella. Napsauta palikkaa, niin se
+  lisätään valitulle hahmolle toistopään kohtaan. Voit myös vetää sen raidalle.
+- **Aikajana**: alhaalla oleva viiva, joka näyttää, mitä tapahtuu ja milloin.
+  Napsauta viivainta siirtääksesi toistopäätä.
+- **Näyttämö**: keskellä oleva kuva kohtauksesta. Voit vetää hahmoa hiirellä.
+- **Vie**: tekee valmiista kohtauksesta videon tai kuvasarjan oikealla olevalla
+  Vie video -välilehdellä.
+
+**Näin tallennat.** Paina Tallenna ylhäältä (Cmd+S) ja valitse nimi ja kansio.
+Esimerkkiä ja uutta projektia ei ole tallennettu, ennen kuin teet tämän.
+Kumoa peruu viimeisen muutoksen.
+
+**Näin viet videon.** Valitse oikealta Vie video. Anna uusi tuloskansio tai
+paina Valitse kansio. Jos kohtauksessa on repliikkejä ja haluat niille äänen,
+valmistele ääni Puhe-välilehdellä ja paina Vie kohtaus. Ilman ääntä paina Vie
+pelkkä liike (äänetön).
+
+**Mistä saat apua.** Vie hiiri painikkeen päälle, niin näet mitä se tekee.
+Alapalkki kertoo, mitä juuri tapahtui. Pikanäppäimet löytyvät tämän oppaan
+viimeiseltä sivulta. Jos jokin ei toimi, katso sivu Jos jokin ei toimi.
+
+**Lisää työkaluja.** Ylhäällä oleva Taso määrää, kuinka monta työkalua näkyy.
+Sovellus aukeaa tasolla 1 · Käsikirjoitus. Pään asento, avainruudut, Esine
+käteen, Näyttö ja Kamera ja kuvakoko näkyvät Muokkaa-välilehdellä tasolla
+2 · Visuaalinen. Lisäasetukset-välilehti, säännöt ja nivelten työkalut
+näkyvät tasolla 3 · Syvä.
+
+**Uusi jakso** (vasemmalla) aloittaa uuden projektin mallipohjasta: Tyhjä,
+Yhden hahmon esittely tai Kahden hahmon keskustelu.
 
 ## 2. Avaa ja tallenna projekti
 
@@ -284,6 +323,7 @@ valmistellun kohtauksen.
 Avaa oikealta Vie video. Valitse MP4 ja anna paikallisen FFmpeg-ohjelman koko
 polku. Ohjelma ei lataa videokooderia automaattisesti. Anna uudelle tuloskansiolle
 koko polku; kansiota ei saa olla vielä olemassa. Paina Vie kohtaus.
+Ilman ääntä paina Vie pelkkä liike (äänetön): se ei vaadi äänen valmistelua.
 
 MP4 tarvitsee parillisen kuvaleveyden ja -korkeuden. Viennin mukana jäävät myös
 PNG-kuvaruudut ja WAV-ääni. SVG/PNG-vaihtoehdot löytyvät samasta paikasta.

@@ -30,6 +30,16 @@ impl Shot {
             Self::PropClose => "Kädessä oleva esine",
         }
     }
+
+    pub(crate) fn hint(self) -> &'static str {
+        match self {
+            Self::Wide => "Koko kohtaus näkyy kerralla",
+            Self::TwoActors => "Kuvaan mahtuvat kaikki valitun kohtauksen hahmot",
+            Self::Medium => "Valittu hahmo näkyy puolivartalona",
+            Self::CloseUp => "Kamera tulee lähelle valitun hahmon kasvoja",
+            Self::PropClose => "Kamera rajaa hahmon kädessä olevan esineen",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
