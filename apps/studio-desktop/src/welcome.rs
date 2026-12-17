@@ -332,6 +332,8 @@ mod tests {
                 modifiers: Default::default(),
             };
             self.frame(vec![egui::Event::PointerMoved(at)]);
+            // Hover is resolved from the previous frame, so let it settle before pressing.
+            self.frame(vec![]);
             self.frame(vec![button(true)]);
             self.frame(vec![button(false)]);
             self.frames(2);
@@ -444,7 +446,7 @@ mod tests {
             assert!(harness.studio.export_busy, "{}", harness.studio.status);
             harness.wait_for_export();
             assert!(
-                harness.studio.status.starts_with("Viety pelkkä liike Png"),
+                harness.studio.status.starts_with("Viety pelkkä liike PNG"),
                 "{}",
                 harness.studio.status
             );
