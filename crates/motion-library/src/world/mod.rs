@@ -4,6 +4,8 @@
 //!   openings (doors and windows) and a minimal environment. Pure data;
 //!   geometry is kept apart from its visual representation.
 //! * [`validate`] — typed [`WorldError`]s and the bounded structural checks.
+//! * [`program`], [`placement`], [`nav`] — room programs, furniture placement,
+//!   conflict reports, walkable area, visibility graph and A* (W2).
 //! * [`view`] — [`DerivedView`]: the existing `motion_art::Document` layers,
 //!   [`Anchor`](crate::Anchor)s and lights derived from a model.
 //!
@@ -12,6 +14,9 @@
 //! clock, no global state. [`WorldModel::try_from`]`(&RoomSpec)` expresses a
 //! parametric room as zones and openings of the same model.
 pub mod model;
+pub mod nav;
+pub mod placement;
+pub mod program;
 pub mod validate;
 pub mod view;
 
@@ -20,6 +25,9 @@ pub use model::{
     WorldModel, Zone, ZoneKind, MAX_ARCS, MAX_ENTITIES, MAX_ID_LEN, MAX_OPENINGS, MAX_ZONES,
     WORLD_SCHEMA_VERSION,
 };
+pub use nav::{NavGrid, VisibilityGraph};
+pub use placement::{audit, Conflict, ConflictCode, Severity};
+pub use program::{generate_room, GeneratedRoom, InteriorError, RoomProgram};
 pub use validate::WorldError;
 pub use view::DerivedView;
 
