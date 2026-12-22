@@ -7,6 +7,37 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## Procedural world engine (W1–W6, W8) — PRs #252, #253, #255 (2026-12-22)
+
+Merged with the user's authorisation, merge commits, no squash, no force-push, branches kept.
+- #252 `adaa951`: [world engine plan](procedural-world-engine-plan.md). #253 `46b9c09`: agents W1–W8 and the world
+  orchestrator ([world-engine-agents.md](world-engine-agents.md)).
+- #255 `453d6e7`: integration branch `feat/world-engine` with W1 model (`motion-library::world`: `WorldModel`, derived
+  views, byte-identical legacy `RoomSpec` view), W2 server-room program/placement/navigation, W3 astronomy
+  (`motion-art::astronomy`), W4 weather (`motion-art::weather`), W5 buildings and stairs, W6 terrain/nature, W8 QC
+  with undo, plus the cross-module test `world_engine_chain.rs`.
+
+Checks actually run: each agent ran fmt/check/clippy and its own tests. Integration ran `cargo test -p motion-art -p
+motion-library` (green) and fmt/clippy. **The orchestrator's claim of a clean `cargo test --workspace` was wrong:** the
+desktop test `fi_errors::no_library_error_reaches_the_user_as_bare_english` failed (207/257 messages translated, needs
+85%) because the new world errors had no Finnish templates. Fixed in `30c91d1` (34 templates in `fi_errors.rs`); after
+the fix only the 8 `fi_errors` tests, `cargo fmt --check` and `clippy -p studio-desktop` were run locally. No full
+workspace test run after the fix. CI at merge (head `30c91d1`): both `rust` jobs (ubuntu, macOS), `apple-silicon-preview`,
+`library-macos`, `g2-export-macos`, `ipad-build`, `media-encoding`, `real-asset-pack` and ubuntu `gpu-contracts` green;
+one `gpu-contracts (macos-latest)` instance was cancelled three times without ever getting a runner (the same check
+passed in the sibling run), so it is unconfirmed. Earlier CI failures on #258/#261 were this same `fi_errors` test.
+
+Still open:
+- Nothing is wired to rendering or the desktop; tests are structural and determinism tests, not art, hardware or human review.
+- W7 (Fresco environment import) not started; waits for the user's real Fresco test file and the V1 import decision.
+- Contract requests recorded, not decided: `Fog` vs `Atmosphere` (motion-render vs motion-art), storey/elevation field,
+  exterior-door opening kind, extra `ZoneKind`/`EntityKind` for flora/water, a lock field (W8 uses `QcOptions.locked`);
+  W8 `ItemUnplaceable`/`BelowMinimum` are never emitted by `audit()`.
+- W3 astronomy tolerances are checked against USNO-based values and Meeus examples written from memory (unverified).
+- W6's earlier `motion-export` test failure (`export_streams_decoded_video_frames_from_the_cache`) did not reproduce;
+  suspected disk exhaustion, unconfirmed.
+- Controlled-English module (#250) is still not wired into the desktop.
+
 ## Controlled English interpreter (V3, first slice) — PR #250 (2026-12-22)
 
 Merged with the user's authorisation (merge commit recorded on the PR; no squash, no force-push, branch kept).
