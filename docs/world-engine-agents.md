@@ -47,8 +47,10 @@ olemassa olevaan koodiin tehdään vain lyhyt kytkentä. Kaksi agenttia ei muokk
 | Agentti | Tila |
 | --- | --- |
 | W1 | Toteutettu PR #254:ssä (`feat/world-model-v0`, `crates/motion-library/src/world/`), yhdistetty integraatiohaaraan `feat/world-engine`; ei vielä mainissa. Integraatiohaarassa ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1816 läpi, 0 kaatunutta). W1:n CI ei vielä vahvistettu tässä. |
-| W2–W8 | Ei ajettu (vain tehtävänanto) |
-| WORK | Integraatiohaara avattu; W1→W2→W3-integraatiotesti puuttuu (W2/W3 ei ole olemassa) |
+| W2 | Toteutettu PR #257:ssä (`feat/world-interior`: `world/{program,placement,nav}.rs`), yhdistetty integraatiohaaraan; ei mainissa. Integraatiohaarassa (W2 yksin) ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1826 läpi, 0 kaatunutta). Vain rakennetestit (1000 siementä); ei taiteellista laatua eikä laitetestiä. |
+| W3 | Toteutettu PR #256:ssa (`feat/world-astronomy`: `motion-art/src/astronomy.rs`), yhdistetty integraatiohaaraan; ei mainissa. Integraatiohaarassa (W2+W3) ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1844 läpi, 0 kaatunutta). USNO-taulukko haettu; Meeus-esimerkkiarvot muistista (ks. PR #256). Likiarvot; taivasgradientti ja CCT eivät ole taidehyväksyttyjä, eikä sitä ole kytketty renderöintiin. |
+| W4–W8 | Ei ajettu (vain tehtävänanto) |
+| WORK | Integraatiohaara `feat/world-engine`, PR #255 auki. Integraatiotesti `crates/motion-library/tests/world_engine_chain.rs` (W1→W2→W3, yksi siemen, determinismi kahdella ajolla, seek = peräkkäin sunstatella) lisätty ja ajettu paikallisesti. CI vahvistamatta. |
 
 W1-huomiot W2–W8:lle: geometria kvantisoidaan 1/64-yksikköön (serde_json ei takaa f64-kierrosta); `RoomSpec`-muunnos ei tuota kehys-/jalkalistataidetta; `world` ei ole vielä kytketty projektiin tai assembleriin.
 
