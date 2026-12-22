@@ -17,6 +17,7 @@ pub mod library;
 pub mod manifest;
 pub mod room;
 pub mod store;
+pub mod world;
 
 pub use assemble::{
     assemble_location, assemble_set, AssembleError, Assembled, WorldAnchor, WorldMark,

@@ -1,0 +1,27 @@
+//! Versioned semantic world model (workstream W1).
+//!
+//! * [`model`] — [`WorldModel`]: entities, arcs (relations), semantic zones,
+//!   openings (doors and windows) and a minimal environment. Pure data;
+//!   geometry is kept apart from its visual representation.
+//! * [`validate`] — typed [`WorldError`]s and the bounded structural checks.
+//! * [`view`] — [`DerivedView`]: the existing `motion_art::Document` layers,
+//!   [`Anchor`](crate::Anchor)s and lights derived from a model.
+//!
+//! The model is deterministic: collections are plain vectors validated for
+//! unique ids, and every derived output is produced in sorted id order. No
+//! clock, no global state. [`WorldModel::try_from`]`(&RoomSpec)` expresses a
+//! parametric room as zones and openings of the same model.
+pub mod model;
+pub mod validate;
+pub mod view;
+
+pub use model::{
+    Arc, ArcKind, Entity, EntityKind, EntityLight, Environment, GeoPoint, Opening, OpeningKind,
+    WorldModel, Zone, ZoneKind, MAX_ARCS, MAX_ENTITIES, MAX_ID_LEN, MAX_OPENINGS, MAX_ZONES,
+    WORLD_SCHEMA_VERSION,
+};
+pub use validate::WorldError;
+pub use view::DerivedView;
+
+#[cfg(test)]
+mod tests;
