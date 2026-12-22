@@ -1,6 +1,6 @@
 # Maailmamoottorin agentit W1–W8 ja orkestroija
 
-Tila: **tehtävänannot ja rekisteri; yhtäkään agenttia ei ole ajettu.** Laadittu 2026-12-22,
+Tila: **tehtävänannot ja rekisteri; W1 on toteutettu ja integroitu `feat/world-engine`-haaraan (ei mainissa), muita agentteja ei ole ajettu.** Laadittu 2026-12-22,
 `main` `adaa951`. Perustuu suunnitelmaan [procedural-world-engine-plan.md](procedural-world-engine-plan.md).
 Agenttien olemassaolo ei tarkoita, että ominaisuus olisi toteutettu. Agenttimääritykset:
 `.claude/agents/kilsat-w01-model.md` … `kilsat-w08-qc.md` ja `kilsat-world-orchestrator.md`.
@@ -46,7 +46,11 @@ olemassa olevaan koodiin tehdään vain lyhyt kytkentä. Kaksi agenttia ei muokk
 
 | Agentti | Tila |
 | --- | --- |
-| W1–W8, WORK | Ei ajettu (vain tehtävänanto) |
+| W1 | Toteutettu PR #254:ssä (`feat/world-model-v0`, `crates/motion-library/src/world/`), yhdistetty integraatiohaaraan `feat/world-engine`; ei vielä mainissa. Integraatiohaarassa ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1816 läpi, 0 kaatunutta). W1:n CI ei vielä vahvistettu tässä. |
+| W2–W8 | Ei ajettu (vain tehtävänanto) |
+| WORK | Integraatiohaara avattu; W1→W2→W3-integraatiotesti puuttuu (W2/W3 ei ole olemassa) |
+
+W1-huomiot W2–W8:lle: geometria kvantisoidaan 1/64-yksikköön (serde_json ei takaa f64-kierrosta); `RoomSpec`-muunnos ei tuota kehys-/jalkalistataidetta; `world` ei ole vielä kytketty projektiin tai assembleriin.
 
 ## Rajaukset
 
