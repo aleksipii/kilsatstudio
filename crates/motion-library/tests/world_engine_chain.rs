@@ -4,6 +4,10 @@
 //! ("seek") evaluation must agree exactly.
 
 use motion_art::astronomy::{lights_for_sun, sun_state, GeoPosition, SunState, UtcInstant};
+use motion_art::weather::{clouds, fog, precipitation, Precipitation, WeatherParams, Wind};
+use motion_library::world::checks::{check, QcOptions};
+use motion_library::world::plan::{generate_plan, PlanProgram};
+use motion_library::world::repair::{apply, plan_repairs, undo};
 use motion_library::world::{generate_room, GeoPoint, NavGrid, RoomProgram, WorldModel};
 
 const SEED: u64 = 20_261_222;
@@ -46,9 +50,25 @@ fn chain_is_deterministic_across_runs() {
     // Routing over the generated room is repeatable.
     let n1 = NavGrid::from_model(&a, 0.25);
     let n2 = NavGrid::from_model(&b, 0.25);
-    let from = (a.width / 2.0, a.height / 2.0);
-    let to = (a.width / 2.0, a.height / 2.0);
-    assert_eq!(n1.find_path(from, to), n2.find_path(from, to));
+    // Route between two distinct cells of the largest reachable region
+    // (a degenerate from == to route would prove nothing).
+    let (cols, rows) = (n1.cols(), n1.rows());
+    let walkable: Vec<(usize, usize)> = (0..rows)
+        .flat_map(|r| (0..cols).map(move |c| (c, r)))
+        .filter(|&(c, r)| n1.is_walkable(c, r))
+        .collect();
+    let first = *walkable.first().expect("room has walkable cells");
+    let reach = n1.reachable_from(first);
+    let last = *walkable
+        .iter()
+        .rev()
+        .find(|&&(c, r)| n1.is_reached(&reach, c, r))
+        .unwrap();
+    assert_ne!(first, last);
+    let (from, to) = (n1.centre(first.0, first.1), n1.centre(last.0, last.1));
+    let path = n1.find_path(from, to).expect("route exists");
+    assert!(path.len() >= 2, "route has real length");
+    assert_eq!(Some(path), n2.find_path(from, to));
 }
 
 #[test]
@@ -73,4 +93,71 @@ fn sun_seek_equals_sequential() {
     }
     // Physically certain: midday altitude exceeds the early-morning altitude.
     assert!(sequential[20].altitude_deg > sequential[2].altitude_deg);
+}
+
+fn weather(seed: u64) -> WeatherParams {
+    WeatherParams {
+        seed,
+        width: 640.0,
+        height: 360.0,
+        wind: Wind {
+            speed: 30.0,
+            direction_deg: 20.0,
+            gustiness: 0.4,
+        },
+        cloud_cover: 0.7,
+        cloud_layers: 3,
+        precipitation: Precipitation::Rain,
+        intensity: 0.5,
+        max_particles: 200,
+        fog_density: 0.3,
+    }
+}
+
+/// world -> building -> QC -> weather, one seed, identical when re-run and
+/// when time is sampled out of order.
+#[test]
+fn world_building_qc_weather_chain() {
+    let run = |seed: u64| {
+        let plan = generate_plan(&PlanProgram::small_house(), seed, "h", &[]).expect("plan");
+        let mut house = plan.to_world_model("house", seed).expect("building model");
+        house.environment.location = Some(GeoPoint {
+            latitude: 60.1699,
+            longitude: 24.9384,
+        });
+        assert!(house.validate().is_ok());
+        let opts = QcOptions::default();
+        let issues = check(&house, &opts).expect("qc");
+        // Repair is minimal and undoable: undo restores the exact model.
+        let before = house.to_json().unwrap();
+        let rp = plan_repairs(&house, &opts).expect("repair plan");
+        let u = apply(&mut house, &rp, &opts).expect("apply");
+        undo(&mut house, &u).expect("undo");
+        assert_eq!(before, house.to_json().unwrap());
+        // Weather conditioned on the sun at the building's location.
+        let sun = sun_on(&house, 12, 21, 12.0);
+        let w = weather(seed);
+        let frame = |t: f64| {
+            (
+                clouds(&w, t).unwrap(),
+                precipitation(&w, t).unwrap(),
+                fog(&w, sun.altitude_deg).unwrap(),
+            )
+        };
+        (before, format!("{issues:?}"), frame(1.0), frame(7.5))
+    };
+    let a = run(SEED);
+    let b = run(SEED);
+    assert_eq!(a.0, b.0);
+    assert_eq!(a.1, b.1);
+    assert_eq!(a.2, b.2);
+    assert_eq!(a.3, b.3);
+    assert_ne!(a.0, run(SEED + 1).0);
+
+    // Weather seek: evaluating t=7.5 first, then t=1.0, gives the same frames.
+    let w = weather(SEED);
+    let late = precipitation(&w, 7.5).unwrap();
+    let early = precipitation(&w, 1.0).unwrap();
+    assert_eq!(early, a.2 .1);
+    assert_eq!(late, a.3 .1);
 }
