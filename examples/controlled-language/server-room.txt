@@ -1,0 +1,14 @@
+Title: Server Room Noise
+Set: toimisto
+Language: en
+Time: night
+Cast: Veikko, Sisu
+Start: Veikko left, Sisu far_right
+---
+Veikko walks to the center.
+Suddenly a strange noise comes from the cabinet.
+Veikko stops and is startled.
+Sisu approaches Veikko carefully.
+Veikko whispers: "Did you hear that?"
+Sisu turns slowly to look at Veikko.
+Pause 1.5 seconds.
