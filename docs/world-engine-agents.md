@@ -1,0 +1,56 @@
+# Maailmamoottorin agentit W1–W8 ja orkestroija
+
+Tila: **tehtävänannot ja rekisteri; yhtäkään agenttia ei ole ajettu.** Laadittu 2026-12-22,
+`main` `adaa951`. Perustuu suunnitelmaan [procedural-world-engine-plan.md](procedural-world-engine-plan.md).
+Agenttien olemassaolo ei tarkoita, että ominaisuus olisi toteutettu. Agenttimääritykset:
+`.claude/agents/kilsat-w01-model.md` … `kilsat-w08-qc.md` ja `kilsat-world-orchestrator.md`.
+
+Kohdeyleisö: omistaja ja orkestroija-agentti.
+
+## Jako ja omistus
+
+Tiedostopolut ovat **ehdotettuja uusia moduuleja** (tarkistetaan koodista ennen aloitusta);
+olemassa olevaan koodiin tehdään vain lyhyt kytkentä. Kaksi agenttia ei muokkaa samaa tiedostoa.
+
+| Agentti | Vaihe | Haara | Uudet moduulit (ehdotus) | Riippuu | Portti (tiivistelmä) |
+| --- | --- | --- | --- | --- | --- |
+| W1 `kilsat-w01-model` | Maailmamalli | `feat/world-model-v0` | `crates/motion-library/src/world/{model,view,validate}.rs` | – | Vanhat projektit byte-identtisiä; vakaat id:t |
+| W2 `kilsat-w02-interior` | Sisätilat K1 | `feat/world-interior` | `…/world/{program,placement,nav}.rs` | W1 | Rakennetestit 1000 siemenellä; reitit |
+| W3 `kilsat-w03-astronomy` | Astronomia ja valo | `feat/world-astronomy` | `crates/motion-art/src/astronomy.rs` | W1 (ympäristötyyppi) | Vertailutaulukkotestit |
+| W4 `kilsat-w04-weather` | Sää | `feat/world-weather` | `crates/motion-art/src/weather.rs` | W1, W3 | Seek = peräkkäistoisto |
+| W5 `kilsat-w05-buildings` | Rakennukset | `feat/world-buildings` | `…/world/{plan,envelope,stairs}.rs` | W1, W2 | Rakenne- ja ristiriitatestit |
+| W6 `kilsat-w06-nature` | Luonto | `feat/world-nature` | `…/world/{terrain,flora,water,wear}.rs` | W1 | Determinismi; ihmisarvio |
+| W7 `kilsat-w07-fresco` | Fresco-ympäristö | `feat/world-fresco-import` | `…/world/import.rs` | W1; V0/V1-päätös | Oikea Fresco-tiedosto |
+| W8 `kilsat-w08-qc` | Laadunvalvonta | `feat/world-qc` | `…/world/{checks,repair}.rs` | W1, W2 | Tahalliset viat löytyvät |
+| WORK `kilsat-world-orchestrator` | Integraatio | `feat/world-engine` | `docs/world-engine-agents.md`, integraatiotestit | – | Koko työtilan tarkistukset vihreinä |
+
+## Ajojärjestys
+
+1. **W1** yksin (omistaa jaetun `WorldModel`-sopimuksen).
+2. **W2** ja **W3** rinnakkain W1:n integroinnin jälkeen.
+3. **W4** (W3:n jälkeen), **W5** ja **W8** (W2:n jälkeen), **W6** (W1:n jälkeen) rinnakkain.
+4. **W7** vasta, kun tuontipäätös (PSD vai SVG) on kirjattu [psd-import-prestudy.md](psd-import-prestudy.md):hen.
+
+## Orkestroijan työnkulku
+
+1. Tarkista `git fetch origin`, `gh pr list`, `git worktree list`.
+2. Luo integraatiohaara `feat/world-engine` `origin/main`ista.
+3. Käynnistä agentti omaan worktreehensä; vahvista rajapinta ja omistus ensin.
+4. Kun agentin PR on vihreä ja katselmoitu: yhdistä se **integraatiohaaraan** (merge-commit),
+   ratkaise konfliktit, aja koko työtilan tarkistukset, ja lisää integraatiotesti (W1→W2→W3-ketju
+   yhdellä siemenellä: sama tulos seekillä ja peräkkäin).
+5. Avaa integraatiohaarasta PR mainia vasten. **Mainiin vain käyttäjän luvalla ja vihreällä CI:llä.**
+6. Merkitse tila tähän tiedostoon ja `master-progress.md`:hen vasta vahvistetun yhdistämisen jälkeen.
+
+## Tila
+
+| Agentti | Tila |
+| --- | --- |
+| W1–W8, WORK | Ei ajettu (vain tehtävänanto) |
+
+## Rajaukset
+
+- Rekisteri ei todista ominaisuuksia: mikään W-vaihe ei ole toteutettu.
+- Moduulipolut ja riippuvuudet ovat ehdotuksia; ensimmäinen agentti vahvistaa ne koodista.
+- Taiteellista laatua, laitetestejä ja lisenssejä ei voi merkitä hyväksytyiksi tämän rekisterin
+  perusteella.
