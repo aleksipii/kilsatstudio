@@ -7,6 +7,25 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## Controlled English interpreter (V3, first slice) — PR #250 (2026-12-22)
+
+Merged with the user's authorisation (merge commit recorded on the PR; no squash, no force-push, branch kept).
+`motion_script::controlled_language::interpret_en` turns one scene of closed-vocabulary English into
+`kilsat_story: 1` YAML for the existing `compile_story`; see [controlled-language-en.md](controlled-language-en.md).
+
+Checks actually run locally (macOS, Apple Silicon): `cargo fmt --all --check`, `cargo check --workspace`,
+`cargo clippy --workspace --all-targets` (0 warnings), `cargo test --workspace` 1805 passed / 0 failed / 16 ignored
+(10 new tests). CI at merge: Linux jobs, media-encoding, real-asset-pack, screen-slots-macos and
+apple-silicon-preview green; `rust (macos-latest)`, `gpu-contracts (macos-latest)`, `g2-export-macos` and `ipad-build`
+were still queued/in progress (runner capacity) and not confirmed.
+
+Still open:
+- Not wired into the desktop editor; no window test.
+- English only, one scene; no plural subjects, reference words, camera/lighting/sound sentences; Finnish not started.
+- Vocabulary coverage only: `coverage()` says nothing about animation quality.
+- The story format has no fear emotion (`scared`/`startled` map to `surprised`); whisper is spoken normally.
+- Planned server-room set and cat characters do not exist yet (V1, V4).
+
 ## Planning docs and V0 baseline — PRs #247, #248 (2026-12-22)
 
 Merged with the user's authorisation (merge commits `61f5a42`, `690bff5`; no squash, no force-push,
