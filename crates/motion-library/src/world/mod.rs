@@ -13,6 +13,7 @@
 //! unique ids, and every derived output is produced in sorted id order. No
 //! clock, no global state. [`WorldModel::try_from`]`(&RoomSpec)` expresses a
 //! parametric room as zones and openings of the same model.
+pub mod checks;
 pub mod envelope;
 pub mod flora;
 pub mod model;
@@ -20,6 +21,7 @@ pub mod nav;
 pub mod placement;
 pub mod plan;
 pub mod program;
+pub mod repair;
 pub mod stairs;
 pub mod terrain;
 pub mod validate;
