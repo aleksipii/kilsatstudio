@@ -1,6 +1,6 @@
 # Maailmamoottorin agentit W1–W8 ja orkestroija
 
-Tila: **tehtävänannot ja rekisteri; W1 on toteutettu ja integroitu `feat/world-engine`-haaraan (ei mainissa), muita agentteja ei ole ajettu.** Laadittu 2026-12-22,
+Tila: **tehtävänannot ja rekisteri; W1–W6 ja W8 on toteutettu ja integroitu `feat/world-engine`-haaraan (ei mainissa); W7 ei ole ajettu.** Laadittu 2026-12-22,
 `main` `adaa951`. Perustuu suunnitelmaan [procedural-world-engine-plan.md](procedural-world-engine-plan.md).
 Agenttien olemassaolo ei tarkoita, että ominaisuus olisi toteutettu. Agenttimääritykset:
 `.claude/agents/kilsat-w01-model.md` … `kilsat-w08-qc.md` ja `kilsat-world-orchestrator.md`.
@@ -49,10 +49,21 @@ olemassa olevaan koodiin tehdään vain lyhyt kytkentä. Kaksi agenttia ei muokk
 | W1 | Toteutettu PR #254:ssä (`feat/world-model-v0`, `crates/motion-library/src/world/`), yhdistetty integraatiohaaraan `feat/world-engine`; ei vielä mainissa. Integraatiohaarassa ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1816 läpi, 0 kaatunutta). W1:n CI ei vielä vahvistettu tässä. |
 | W2 | Toteutettu PR #257:ssä (`feat/world-interior`: `world/{program,placement,nav}.rs`), yhdistetty integraatiohaaraan; ei mainissa. Integraatiohaarassa (W2 yksin) ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1826 läpi, 0 kaatunutta). Vain rakennetestit (1000 siementä); ei taiteellista laatua eikä laitetestiä. |
 | W3 | Toteutettu PR #256:ssa (`feat/world-astronomy`: `motion-art/src/astronomy.rs`), yhdistetty integraatiohaaraan; ei mainissa. Integraatiohaarassa (W2+W3) ajettu: fmt, check, clippy (0 varoitusta), `cargo test --workspace` (1844 läpi, 0 kaatunutta). USNO-taulukko haettu; Meeus-esimerkkiarvot muistista (ks. PR #256). Likiarvot; taivasgradientti ja CCT eivät ole taidehyväksyttyjä, eikä sitä ole kytketty renderöintiin. |
-| W4–W8 | Ei ajettu (vain tehtävänanto) |
-| WORK | Integraatiohaara `feat/world-engine`, PR #255 auki. Integraatiotesti `crates/motion-library/tests/world_engine_chain.rs` (W1→W2→W3, yksi siemen, determinismi kahdella ajolla, seek = peräkkäin sunstatella) lisätty ja ajettu paikallisesti. CI vahvistamatta. |
+| W4 | Toteutettu PR #260:ssä (`motion-art/src/weather.rs`), merge-commit integraatiohaarassa; ei mainissa. Seek-determinismi testattu; sää ei ole kytketty renderöintiin eikä taidehyväksytty. |
+| W6 | Toteutettu PR #259:ssä (`world/{terrain,flora,water,wear}.rs`), merge-commit integraatiohaarassa; ei mainissa. Vain rakenne- ja determinismitestit; ihmisarvio puuttuu. |
+| W5 | Toteutettu PR #261:ssä (`world/{plan,envelope,stairs}.rs`), merge-commit integraatiohaarassa; ei mainissa. Rakennetestit; ei taidehyväksyntää. |
+| W8 | Toteutettu PR #258:ssa (`world/{checks,repair}.rs`), merge-commit integraatiohaarassa; ei mainissa. PR #258:n oma CI (rust ubuntu/macos) epäonnistui ennen integrointia; syytä ei ole selvitetty tässä (paikallisesti `cargo test -p motion-export` ja `-p motion-library` läpi). |
+| W7 | Ei ajettu (odottaa V0/V1-tuontipäätöstä) |
+| WORK | Integraatiohaara `feat/world-engine`, PR #255 auki. Integraatiotesti `crates/motion-library/tests/world_engine_chain.rs` (W1→W2→W3 sekä world→rakennus→QC (korjaus + undo)→sää, yksi siemen, determinismi, seek = peräkkäin; reittitesti käyttää kahta eri pistettä) lisätty ja ajettu paikallisesti. CI vahvistamatta. |
 
 W1-huomiot W2–W8:lle: geometria kvantisoidaan 1/64-yksikköön (serde_json ei takaa f64-kierrosta); `RoomSpec`-muunnos ei tuota kehys-/jalkalistataidetta; `world` ei ole vielä kytketty projektiin tai assembleriin.
+
+## Avoimet W1-sopimuspyynnöt (ei tehty, vaatii käyttäjän hyväksynnän)
+
+- Fog vs Atmosphere -käsittely (W4 `Fog` on erillinen `WorldModel.environment`ista).
+- Kerros-/korkeuskenttä (storey/elevation) entiteeteille ja vyöhykkeille (W5).
+- `ZoneKind`- ja `EntityKind`-laajennukset (W5/W6).
+- Lukkokenttä (W8 käyttää toistaiseksi `QcOptions.locked`-joukkoa).
 
 ## Rajaukset
 
