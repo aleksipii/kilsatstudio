@@ -13,12 +13,16 @@
 //! unique ids, and every derived output is produced in sorted id order. No
 //! clock, no global state. [`WorldModel::try_from`]`(&RoomSpec)` expresses a
 //! parametric room as zones and openings of the same model.
+pub mod flora;
 pub mod model;
 pub mod nav;
 pub mod placement;
 pub mod program;
+pub mod terrain;
 pub mod validate;
 pub mod view;
+pub mod water;
+pub mod wear;
 
 pub use model::{
     Arc, ArcKind, Entity, EntityKind, EntityLight, Environment, GeoPoint, Opening, OpeningKind,
@@ -31,5 +35,7 @@ pub use program::{generate_room, GeneratedRoom, InteriorError, RoomProgram};
 pub use validate::WorldError;
 pub use view::DerivedView;
 
+#[cfg(test)]
+mod nature_tests;
 #[cfg(test)]
 mod tests;
