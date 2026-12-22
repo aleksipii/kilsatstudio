@@ -57,6 +57,37 @@ Havaintoja:
   Photoshop käyttävät todennäköisesti RLE:tä tai ZIP:iä; tämä on testattava oikealla
   Fresco-viennillä.
 
+## 2.3 Käyttäjän toimittamat PSD:t (2026-12-22)
+
+Kaksi kerroksellista PSD:tä (`~/Downloads/Cartoon1`, `Cartoon2`; tiedostonimet numeerisia).
+**Ne eivät näytä Fresco-vienneiltä** (nimet viittaavat valmiisiin aineistopaketteihin) ja
+niiden lähde ja käyttöoikeudet ovat tuntemattomia; niitä ei ole tuotu repoon.
+Jäsennetty samalla koe-ohjelmalla (vain luku).
+
+| Tiedosto | Koko | Sisältö | Tulos |
+| --- | --- | --- | --- |
+| Cartoon1 | 2000×2000, RGB 8 bit | Litteä 2D-hahmo; 21 kerrosta, 3 ryhmää (`Young Person`, `OBJECTS`, `BACKGROUND`) | Luettu, pikselit dekoodattu (esim. `Head` 24 129 peittävää pikseliä) |
+| Cartoon2 | 4000×2800, RGB 8 bit | 3D-renderöity hahmo; 10 kerrosta, 4 ryhmää | Luettu, pikselit dekoodattu |
+
+Cartoon1: osat `Hair Front/Back`, `Head`, `Jacket Front/Back`, `Shirt`, `Hands`,
+`Trousers`, `Shoes`; lisäksi tyhjiä `Change the color here` -kerroksia. **Kasvonpiirteet
+(silmät, suu) ovat osa `Head`-kerrosta, kädet yhdessä `Hands`-kerroksessa, molemmat
+jalat yhdessä `Trousers`-kerroksessa.** Hahmoa ei voi rigata nivelittäin ilman
+lisäpilkontaa; suun viseemit ja räpäytys puuttuvat. Cartoon2: koko hahmo on yksi
+`Design`-kerros (+ `Shape1–7`, `Shadow`, `Background`); renderöity 3D-kuva, ei
+piirretty tyyli eikä pilkottavissa osiin.
+
+Johtopäätökset:
+- Jäsennin selviää oikeista, Photoshop-tyyppisistä tiedostoista (ryhmät, nimet,
+  rajat, pikselit). Käytetty pakkaus ei selvinnyt (kirjasto ei kerro); ZIP-/RLE-tuki
+  on edelleen varmistamatta nimenomaan.
+- **Käyttökelpoisuus riippuu taiteilijan kerrosjaosta, ei jäsentimestä.** Cartoon1:ssä
+  olisi 5–6 käyttökelpoista osaa, mutta raajat ja kasvot vaativat jakamista
+  (päätelty, `inferred`); Cartoon2 ei sovi.
+- `visible()` palautti taas epätosi kaikille kerroksille, joten kirjaston näkyvyystietoa
+  ei pidä käyttää.
+- Tämä ei vastaa kysymykseen, säilyttääkö **Frescon** PSD-vienti kerrokset.
+
 ## 3. Mitä tästä seuraa
 
 1. **Tekninen toteutettavuus on uskottava**: PSD:n kerrosrakenne ja nimet ovat luettavissa
