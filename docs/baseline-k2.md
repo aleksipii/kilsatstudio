@@ -78,6 +78,19 @@ PSD (jos kerrokset säilyvät, ja tuontia ei ole vielä) tai Illustrator-väliva
 - Tämä on testifixture, ei Fresco- tai Illustrator-tiedosto. Tuonnin toimivuus
   oikeilla taiteilijatiedostoilla on edelleen **tuntematon**.
 
+## 4b. Adoben Character Animator -mallit (haettu 2026-12-22)
+
+Haettu sivulta `pages.adobe.com/character/en/resources` (linkit osoittavat osoitteeseen
+`okaysamurai.com`). Ladattu vain `TemplateBlank.zip` (SHA-256
+`5c991f39…0ae134`) ja `CHMouthPack.zip` (`1e8b6ded…26410e`) työhakemistoon repon
+ulkopuolelle. **Aineistoja ei ole tuotu repoon tai sovellukseen**: sivulla ja paketeissa ei
+ole lisenssi- tai käyttöehtoja, joten jakeluoikeus on selvittämättä (`AGENTS.md`).
+Sisältö: tyhjät PSD- ja AI-pohjat (Basic, Walking, Head Turns) ja suut (Mouth1, Mouth2).
+Pohjissa on Character Animatorin nimeämiskäytäntö (`+Character`, `Head`, `+Mouth`,
+`Left Eyeball`, `Left Blink`, suun asennot `Ah`, `Oh`, `W-Oo` jne.), mutta kerrokset ovat
+**tyhjiä** (ei pikseleitä). Ne eivät ole Fresco-tiedostoja. Jäsennystulokset:
+[psd-import-prestudy.md](psd-import-prestudy.md).
+
 ## 5. Avoimet kohdat ja seuraava askel
 
 1. **Tarvitaan käyttäjältä:** 2–3 oikeaa Fresco-hahmoa PSD:nä (tasoineen) ja, jos
