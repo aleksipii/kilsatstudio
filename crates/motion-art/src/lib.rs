@@ -1,7 +1,9 @@
 //! Persisted scene artwork and bounded raster resources shared by preview/export.
+pub mod astronomy;
 pub mod background;
 mod lighting;
 mod time_of_day;
+pub mod weather;
 pub use time_of_day::{scene_time_of_day, with_time_of_day, TimeOfDay, TIMES_OF_DAY};
 mod resource;
 pub mod style;
