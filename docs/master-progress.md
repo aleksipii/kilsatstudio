@@ -7,6 +7,28 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## Planning docs and V0 baseline — PRs #247, #248 (2026-12-22)
+
+Merged with the user's authorisation (merge commits `61f5a42`, `690bff5`; no squash, no force-push,
+branches kept). Docs only; no source changed.
+- #247: [procedural 2.5D audit](procedural-2-5d-studio-audit.md), [autonomous studio vision plan](autonomous-studio-vision-plan.md)
+  and [development plan](autonomous-studio-development-plan.md) (phases V0–V9, vertical slice "server-room cats").
+- #248: [V0 baseline](baseline-k2.md) and [PSD import pre-study](psd-import-prestudy.md).
+
+Checks actually run: K2 `kahvitauko.yaml` compiled with `compile_story` (0 errors, ~11 ms single debug run, 25.00 s
+estimated, 11 shots, 5 lines), `cargo test -p motion-svg-import` 13 passed, `svg_to_puppet` on a self-made character
+(no warnings, preview inspected). PSD parsing with `psd` 0.3.5 in a throwaway prototype outside the repo.
+No workspace fmt/clippy/test run (docs only). CI at merge: Linux and most macOS jobs green; some macOS jobs were
+cancelled on #247 (runner capacity) and #248's checks were still pending when merged.
+
+Still open:
+- No real Fresco export yet: whether Fresco's PSD export keeps layers is unknown. The user's supplied PSD/EPS files
+  were stock assets, not Fresco exports, and are not in the repo (licences unknown).
+- K2 human timing and hand-run desktop measurement not done.
+- PSD RLE/ZIP compression, 16-bit and masks untested; `psd` crate `visible()` looked inverted (unverified).
+- Adobe Character Animator templates downloaded for study only; usage terms unknown, not in the repo.
+- Owner decisions listed in section 5 of the development plan.
+
 ## Release 1.0 integration: speech bundle, principles, cut-outs, city — PRs #163, #164, #162, #165 (2026-11-02)
 
 Merged by the master orchestrator (`docs/master-orchestrator.md`) with the user's
