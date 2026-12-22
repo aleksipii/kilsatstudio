@@ -1,4 +1,5 @@
 //! Persisted scene artwork and bounded raster resources shared by preview/export.
+pub mod astronomy;
 pub mod background;
 mod lighting;
 mod time_of_day;
