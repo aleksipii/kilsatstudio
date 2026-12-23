@@ -7,6 +7,27 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## Manifest.world — PR #265 (2026-12-23)
+
+Merged with the user's authorisation (merge commit recorded on the PR; no squash, no force-push, branch kept).
+`Manifest.world: Option<WorldModel>` lets a `Location` carry a semantic world model instead of a `RoomSpec`
+(not both; Location only; must fit the manifest bounds). `room_art()` yields the same layers and anchors from either,
+so assembly is unchanged; world lights reach `Assembled.document` (new `AssembleError::World`, Finnish template added).
+Legacy manifests keep their bytes (no `world` key); schema version stays 1. Also fixed `WorldModel::scaled`: edges are
+snapped to 1/64 unit because rounding made generated rooms fail validation at some scale factors (found while writing
+the manifest tests).
+
+Checks actually run locally (macOS, Apple Silicon): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets`
+(0 warnings), `cargo test --workspace` 1908 passed / 0 failed / 16 ignored (4 new). CI at merge: apple-silicon-preview,
+library-macos, ipad-build, media-encoding, real-asset-pack and ubuntu gpu-contracts green; `rust` (ubuntu, macOS),
+`g2-export-macos` and macOS gpu-contracts were still pending and are not confirmed.
+
+Still open:
+- No library pack uses `world` yet; the desktop cannot pick a world location; no window test.
+- Older readers (`deny_unknown_fields`) reject world manifests.
+- World lights are not transformed when a part places a location with an offset or scale (assembled at identity today).
+- Weather (W4) is not in the assembled document. No art-quality validation.
+
 ## World engine rendering — PR #263 (2026-12-23)
 
 Merged with the user's authorisation (merge commit `cf6ff39`; no squash, no force-push, branch kept).
