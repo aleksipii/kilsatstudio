@@ -1602,3 +1602,37 @@ fn world_location_assembles_layers_anchors_and_lights_deterministically() {
     assert_eq!(art.layers.len(), a.document.layers.len());
     assert!(art.door.is_some());
 }
+
+#[test]
+fn mark_anchor_references_accept_world_style_ids_only_in_a_valid_shape() {
+    let mark = |anchor: &str| {
+        mutated(set(), |v| {
+            v["marks"] = json!([{"id": "m", "kind": "stand", "anchor": anchor}]);
+        })
+    };
+    // Anchors derived from a world are `doorway/<id>` or `ground/<id>`.
+    for ok in [
+        "room/doorway",
+        "room/doorway/door_1",
+        "room/ground/Floor-A.1",
+    ] {
+        validate(&mark(ok)).unwrap_or_else(|e| panic!("{ok}: {e}"));
+    }
+    for bad in [
+        "room",
+        "room/",
+        "room//door",
+        "room/door/",
+        "room/do or",
+        "Room/door",
+        "room/d\u{e4}\u{e4}",
+    ] {
+        assert!(
+            matches!(
+                validate(&mark(bad)),
+                Err(ManifestError::InvalidField { ref field, .. }) if field == "marks[0].anchor"
+            ),
+            "{bad:?} must be rejected"
+        );
+    }
+}

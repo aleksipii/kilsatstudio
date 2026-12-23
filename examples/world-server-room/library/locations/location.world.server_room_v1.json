@@ -1,0 +1,405 @@
+{
+  "bounds": {
+    "height": 1245.0,
+    "width": 1920.0,
+    "x": 0,
+    "y": 0
+  },
+  "depth": "far",
+  "geometry": {
+    "type": "composite"
+  },
+  "id": "location.world.server_room_v1",
+  "kind": "location",
+  "license": {
+    "author": "Koeta Studio",
+    "license": "MIT",
+    "origin": "original",
+    "redistribution": "allowed"
+  },
+  "name": "Server room (generated)",
+  "schema_version": 1,
+  "tags": [
+    "world",
+    "server_room",
+    "interior"
+  ],
+  "world": {
+    "arcs": [
+      {
+        "from": "room",
+        "id": "contains_rack_00",
+        "kind": "contains",
+        "to": "rack_00"
+      },
+      {
+        "from": "room",
+        "id": "contains_rack_01",
+        "kind": "contains",
+        "to": "rack_01"
+      },
+      {
+        "from": "room",
+        "id": "contains_rack_02",
+        "kind": "contains",
+        "to": "rack_02"
+      },
+      {
+        "from": "room",
+        "id": "contains_rack_03",
+        "kind": "contains",
+        "to": "rack_03"
+      },
+      {
+        "from": "room",
+        "id": "contains_rack_04",
+        "kind": "contains",
+        "to": "rack_04"
+      },
+      {
+        "from": "room",
+        "id": "contains_rack_05",
+        "kind": "contains",
+        "to": "rack_05"
+      },
+      {
+        "from": "room",
+        "id": "contains_cooling_00",
+        "kind": "contains",
+        "to": "cooling_00"
+      },
+      {
+        "from": "room",
+        "id": "contains_cooling_01",
+        "kind": "contains",
+        "to": "cooling_01"
+      },
+      {
+        "from": "room",
+        "id": "contains_console_00",
+        "kind": "contains",
+        "to": "console_00"
+      },
+      {
+        "from": "room",
+        "id": "contains_floor",
+        "kind": "contains",
+        "to": "floor"
+      },
+      {
+        "from": "room",
+        "id": "contains_wall_n",
+        "kind": "contains",
+        "to": "wall_n"
+      },
+      {
+        "from": "room",
+        "id": "contains_wall_s",
+        "kind": "contains",
+        "to": "wall_s"
+      },
+      {
+        "from": "room",
+        "id": "contains_wall_w",
+        "kind": "contains",
+        "to": "wall_w"
+      },
+      {
+        "from": "room",
+        "id": "contains_wall_e",
+        "kind": "contains",
+        "to": "wall_e"
+      },
+      {
+        "from": "wall_e",
+        "id": "contains_door",
+        "kind": "contains",
+        "to": "door"
+      }
+    ],
+    "entities": [
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 52,
+          "g": 44,
+          "r": 40
+        },
+        "id": "rack_00",
+        "kind": "fixture",
+        "rect": {
+          "height": 177.765625,
+          "width": 106.65625,
+          "x": 35.5625,
+          "y": 35.5625
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 52,
+          "g": 44,
+          "r": 40
+        },
+        "id": "rack_01",
+        "kind": "fixture",
+        "rect": {
+          "height": 177.78125,
+          "width": 106.65625,
+          "x": 35.5625,
+          "y": 213.328125
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 52,
+          "g": 44,
+          "r": 40
+        },
+        "id": "rack_02",
+        "kind": "fixture",
+        "rect": {
+          "height": 177.78125,
+          "width": 106.65625,
+          "x": 35.5625,
+          "y": 391.109375
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 52,
+          "g": 44,
+          "r": 40
+        },
+        "id": "rack_03",
+        "kind": "fixture",
+        "rect": {
+          "height": 177.78125,
+          "width": 106.65625,
+          "x": 35.5625,
+          "y": 568.890625
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 52,
+          "g": 44,
+          "r": 40
+        },
+        "id": "rack_04",
+        "kind": "fixture",
+        "rect": {
+          "height": 177.765625,
+          "width": 106.65625,
+          "x": 35.5625,
+          "y": 746.671875
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 52,
+          "g": 44,
+          "r": 40
+        },
+        "id": "rack_05",
+        "kind": "fixture",
+        "rect": {
+          "height": 106.671875,
+          "width": 177.765625,
+          "x": 35.5625,
+          "y": 1102.21875
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 190,
+          "g": 170,
+          "r": 150
+        },
+        "id": "cooling_00",
+        "kind": "fixture",
+        "rect": {
+          "height": 106.65625,
+          "width": 142.234375,
+          "x": 284.4375,
+          "y": 35.5625
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 190,
+          "g": 170,
+          "r": 150
+        },
+        "id": "cooling_01",
+        "kind": "fixture",
+        "rect": {
+          "height": 106.65625,
+          "width": 142.21875,
+          "x": 568.890625,
+          "y": 35.5625
+        }
+      },
+      {
+        "depth": "mid",
+        "fill": {
+          "a": 255,
+          "b": 70,
+          "g": 90,
+          "r": 110
+        },
+        "id": "console_00",
+        "kind": "fixture",
+        "light": {
+          "color": {
+            "a": 255,
+            "b": 255,
+            "g": 200,
+            "r": 120
+          },
+          "intensity": 0.4,
+          "radius": 426.6666666666667
+        },
+        "rect": {
+          "height": 106.671875,
+          "width": 213.328125,
+          "x": 1671.109375,
+          "y": 462.21875
+        }
+      }
+    ],
+    "environment": {
+      "seed": 20261222,
+      "time_of_day": "day"
+    },
+    "height": 1244.4375,
+    "id": "server_room",
+    "openings": [
+      {
+        "fill": {
+          "a": 255,
+          "b": 50,
+          "g": 80,
+          "r": 120
+        },
+        "host": "wall_e",
+        "id": "door",
+        "kind": "door",
+        "rect": {
+          "height": 177.78125,
+          "width": 35.5625,
+          "x": 1884.4375,
+          "y": 604.4375
+        }
+      }
+    ],
+    "schema_version": 1,
+    "width": 1920.0,
+    "zones": [
+      {
+        "id": "room",
+        "kind": "room",
+        "rect": {
+          "height": 1244.4375,
+          "width": 1920.0,
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      {
+        "fill": {
+          "a": 255,
+          "b": 104,
+          "g": 96,
+          "r": 90
+        },
+        "id": "floor",
+        "kind": "floor",
+        "rect": {
+          "height": 1173.328125,
+          "width": 1848.875,
+          "x": 35.5625,
+          "y": 35.5625
+        }
+      },
+      {
+        "fill": {
+          "a": 255,
+          "b": 208,
+          "g": 204,
+          "r": 200
+        },
+        "id": "wall_n",
+        "kind": "wall",
+        "rect": {
+          "height": 35.5625,
+          "width": 1920.0,
+          "x": 0.0,
+          "y": 0.0
+        }
+      },
+      {
+        "fill": {
+          "a": 255,
+          "b": 208,
+          "g": 204,
+          "r": 200
+        },
+        "id": "wall_s",
+        "kind": "wall",
+        "rect": {
+          "height": 35.546875,
+          "width": 1920.0,
+          "x": 0.0,
+          "y": 1208.890625
+        }
+      },
+      {
+        "fill": {
+          "a": 255,
+          "b": 208,
+          "g": 204,
+          "r": 200
+        },
+        "id": "wall_w",
+        "kind": "wall",
+        "rect": {
+          "height": 1173.328125,
+          "width": 35.5625,
+          "x": 0.0,
+          "y": 35.5625
+        }
+      },
+      {
+        "fill": {
+          "a": 255,
+          "b": 208,
+          "g": 204,
+          "r": 200
+        },
+        "id": "wall_e",
+        "kind": "wall",
+        "rect": {
+          "height": 1173.328125,
+          "width": 35.5625,
+          "x": 1884.4375,
+          "y": 35.5625
+        }
+      }
+    ]
+  }
+}

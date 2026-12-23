@@ -683,6 +683,19 @@ pub fn local_id(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
 }
+/// Shape of the anchor part of a mark reference. Anchors derived from a
+/// `WorldModel` are named `doorway/<id>` or `ground/<id>` and may use the
+/// world's id characters, so `/`-separated segments of `[A-Za-z0-9_.-]` are
+/// accepted. Existence is checked separately against the real anchors.
+fn mark_anchor_id(s: &str) -> bool {
+    s.len() <= crate::world::MAX_ID_LEN
+        && s.split('/').all(|seg| {
+            !seg.is_empty()
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b'.'))
+        })
+}
 fn text_ok(s: &str) -> bool {
     !s.trim().is_empty() && s.len() <= MAX_NAME && !s.chars().any(char::is_control)
 }
@@ -1330,7 +1343,7 @@ impl Manifest {
                 (None, Some(_)) => {
                     let ok = m
                         .anchor_ref()
-                        .is_some_and(|(inst, a)| local_id(inst) && local_id(a));
+                        .is_some_and(|(inst, a)| local_id(inst) && mark_anchor_id(a));
                     if !ok {
                         return Err(invalid(
                             format!("{f}.anchor"),
