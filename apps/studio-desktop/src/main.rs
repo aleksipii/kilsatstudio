@@ -85,6 +85,7 @@ mod viseme_lane;
 mod voice_editor;
 mod webcam_pose;
 mod welcome;
+mod world_panel;
 mod xsheet_panel;
 
 use crate::a11y::Named;
@@ -310,6 +311,7 @@ struct Studio {
     /// Set dressing and time-of-day panel; UI state only.
     set_dressing: set_dressing::SetDressing,
     background_panel: background_panel::BackgroundPanel,
+    world_panel: world_panel::WorldPanel,
     sequence_revision: u64,
     document_revision: u64,
     sequence_images: Option<Arc<std::collections::BTreeMap<String, motion_art::ImageResource>>>,
@@ -519,6 +521,7 @@ impl Default for Studio {
             onion_skin: Default::default(),
             set_dressing: Default::default(),
             background_panel: Default::default(),
+            world_panel: Default::default(),
             sequence_revision: 0,
             document_revision: 0,
             sequence_images: None,
@@ -6274,6 +6277,8 @@ impl Studio {
                         (script.project.width, script.project.height),
                         &mut self.art_editor,
                     );
+                    self.world_panel
+                        .ui(ui, &mut document.art, &scene.id, &mut self.art_editor);
                     self.set_dressing.ui(
                         ui,
                         &mut document.art,
