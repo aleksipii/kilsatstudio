@@ -68,6 +68,7 @@ mod shot_board;
 mod status;
 mod stick_studio;
 mod story_import;
+mod story_worker;
 mod studio_help;
 mod svg_import_panel;
 mod swap_triggers;
@@ -231,7 +232,19 @@ struct PendingDirection {
     root: String,
     piper_profile: String,
 }
+/// A story build or automatic direction running on `story_worker`; the result
+/// is dropped if the project or its inputs changed meanwhile.
+struct PendingStoryJob {
+    generation: u64,
+    revision: u64,
+    source: String,
+    /// Story text or dialogue the job was started with.
+    input: String,
+}
 struct Studio {
+    story_worker: story_worker::Worker,
+    story_generation: u64,
+    story_pending: Option<PendingStoryJob>,
     direction_worker: direction_worker::Worker,
     direction_generation: u64,
     direction_pending: Option<PendingDirection>,
@@ -554,6 +567,9 @@ impl Default for Studio {
             timeline_seek_drag: false,
             direction_worker: direction_worker::Worker::new(),
             direction_generation: 0,
+            story_worker: story_worker::Worker::new(),
+            story_generation: 0,
+            story_pending: None,
             direction_pending: None,
             direction_imports: std::collections::BTreeMap::new(),
             direction_imports_for: String::new(),
@@ -2650,7 +2666,7 @@ impl Studio {
             })
     }
     fn editing_idle(&self) -> bool {
-        !self.busy && !self.diagnostics_busy && !self.export_busy
+        !self.busy && !self.diagnostics_busy && !self.export_busy && self.story_pending.is_none()
     }
     /// Ghost poses around the playhead over the stage (character mode, paused).
     fn paint_onion_skin(
@@ -2790,18 +2806,85 @@ impl Studio {
         if !self.editing_idle() {
             return;
         }
-        let built = match story_import::build_with(&self.story_text, None, &self.story_project()) {
-            Ok(built) => built,
-            Err(issues) => {
-                self.status = format!(
-                    "Käsikirjoitusta ei hyväksytty: {} korjattavaa kohtaa. Kopioi virheet tekoälylle ja liitä korjattu versio.",
-                    issues.len()
-                );
-                self.story_issues = issues;
-                return;
-            }
+        let job = story_worker::Job::Story {
+            text: self.story_text.clone(),
+            project: Box::new(self.story_project()),
+            purpose: story_worker::StoryPurpose::Draft,
         };
-        self.apply_story(built);
+        if self.submit_story_job(job, self.story_text.clone()) {
+            self.status = "Luodaan animaatiota käsikirjoituksesta…".into();
+        }
+    }
+    /// Queue a story/direction job; the result arrives through `poll_story`.
+    fn submit_story_job(&mut self, job: story_worker::Job, input: String) -> bool {
+        self.story_generation = self.story_generation.wrapping_add(1);
+        let generation = self.story_generation;
+        match self
+            .story_worker
+            .submit(story_worker::Request { generation, job })
+        {
+            Ok(()) => {
+                self.story_pending = Some(PendingStoryJob {
+                    generation,
+                    revision: self.document_revision,
+                    source: self.source.clone(),
+                    input,
+                });
+                true
+            }
+            Err(error) => {
+                self.set_error(format!("Taustatyön käynnistys epäonnistui: {error}"));
+                false
+            }
+        }
+    }
+    fn poll_story(&mut self) {
+        while let Some(update) = self.story_worker.poll() {
+            let Some(pending) = self
+                .story_pending
+                .take_if(|p| p.generation == update.generation)
+            else {
+                continue;
+            };
+            let current_input = match &update.output {
+                story_worker::Output::Direct(_) => &self.quick_start.dialogue,
+                _ => &self.story_text,
+            };
+            if pending.revision != self.document_revision
+                || pending.source != self.source
+                || &pending.input != current_input
+            {
+                self.status = "Projekti tai syöte vaihtui kesken; tulos hylättiin.".into();
+                continue;
+            }
+            match update.output {
+                story_worker::Output::Crashed => {
+                    self.set_error("Taustatyö keskeytyi; projektia ei muutettu");
+                }
+                story_worker::Output::Story { purpose, result } => match result {
+                    Err(issues) => {
+                        self.status = format!(
+                            "Käsikirjoitusta ei hyväksytty: {} korjattavaa kohtaa.{}",
+                            issues.len(),
+                            if purpose == story_worker::StoryPurpose::Draft {
+                                " Kopioi virheet tekoälylle ja liitä korjattu versio."
+                            } else {
+                                ""
+                            }
+                        );
+                        self.story_issues = issues;
+                    }
+                    Ok(built) => match purpose {
+                        story_worker::StoryPurpose::Draft => self.apply_story(*built),
+                        story_worker::StoryPurpose::SpeechCheck => {
+                            self.story_issues.clear();
+                            self.submit_story_speech();
+                        }
+                    },
+                },
+                story_worker::Output::Direct(result) => self.apply_direction_draft(result),
+            }
+        }
     }
     fn apply_story(&mut self, built: story_import::Built) {
         self.story_issues.clear();
@@ -2877,16 +2960,26 @@ impl Studio {
             self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
             return;
         }
-        if let Err(issues) = story_import::build_with(&self.story_text, None, &self.story_project())
-        {
-            self.status = format!(
-                "Käsikirjoitusta ei hyväksytty: {} korjattavaa kohtaa.",
-                issues.len()
-            );
-            self.story_issues = issues;
+        let job = story_worker::Job::Story {
+            text: self.story_text.clone(),
+            project: Box::new(self.story_project()),
+            purpose: story_worker::StoryPurpose::SpeechCheck,
+        };
+        if self.submit_story_job(job, self.story_text.clone()) {
+            self.status = "Tarkistetaan käsikirjoitusta…".into();
+        }
+    }
+    /// Second half of "Luo animaatio oikealla puheella", after the story was
+    /// validated off-thread.
+    fn submit_story_speech(&mut self) {
+        if !self.editing_idle() || self.setup_busy {
             return;
         }
-        self.story_issues.clear();
+        let root = std::path::PathBuf::from(self.project_root.trim());
+        if !root.is_absolute() || !root.is_dir() {
+            self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
+            return;
+        }
         self.direction_generation = self.direction_generation.wrapping_add(1);
         let generation = self.direction_generation;
         let cancel = CancellationToken::new();
@@ -4577,6 +4670,7 @@ impl Studio {
     }
     fn poll(&mut self) {
         self.poll_screen_videos();
+        self.poll_story();
         self.poll_direction();
         self.poll_kokoro_setup();
         if let Some(result) = self.asset_worker.poll() {
@@ -5923,12 +6017,28 @@ impl Studio {
     }
 
     fn auto_direct_dialogue(&mut self) {
-        if self.busy || self.diagnostics_busy || self.export_busy || self.setup_busy {
+        if self.busy
+            || self.diagnostics_busy
+            || self.export_busy
+            || self.setup_busy
+            || self.story_pending.is_some()
+        {
             return;
         }
         self.flush_text_edit();
-        match motion_script::auto_direction::direct(&self.source, &self.quick_start.dialogue, None)
-        {
+        let job = story_worker::Job::Direct {
+            source: self.source.clone(),
+            dialogue: self.quick_start.dialogue.clone(),
+        };
+        if self.submit_story_job(job, self.quick_start.dialogue.clone()) {
+            self.status = "Automaattiohjaus käynnissä…".into();
+        }
+    }
+    fn apply_direction_draft(
+        &mut self,
+        result: Result<motion_script::auto_direction::DirectionResult, String>,
+    ) {
+        match result {
             Ok(plan) => {
                 self.apply_structure(Ok(plan.source.clone()));
                 if self.source == plan.source {
@@ -5952,7 +6062,7 @@ impl Studio {
                     script.characters.keys().cloned().collect::<Vec<_>>().join(", ")
                 }).unwrap_or_default();
                 ui.weak(format!("HAHMO: vuorosana · {actors}"));
-                let idle = !self.busy && !self.diagnostics_busy && !self.export_busy && !self.setup_busy;
+                let idle = !self.busy && !self.diagnostics_busy && !self.export_busy && !self.setup_busy && self.story_pending.is_none();
                 ui.add_enabled_ui(idle, |ui| {
                     ui.add(egui::TextEdit::multiline(&mut self.quick_start.dialogue)
                         .desired_rows(6).desired_width(f32::INFINITY).char_limit(16_000)).named("Vuorosanat");
@@ -11114,11 +11224,60 @@ mod scene_preview_tests {
         studio.settings_draft_source = Some(studio.source.clone());
         studio
     }
+    fn finish_story_job(studio: &mut Studio) {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while studio.story_pending.is_some() {
+            studio.poll_story();
+            assert!(Instant::now() < deadline, "{}", studio.status);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+    #[test]
+    fn story_draft_is_built_off_thread_with_one_undo() {
+        let mut studio = settings_studio();
+        let original = studio.source.clone();
+        studio.story_text = include_str!("../../../examples/story/kahvitauko.yaml").into();
+        studio.load_story();
+        assert!(studio.story_pending.is_some());
+        assert_eq!(studio.source, original);
+        assert!(!studio.editing_idle());
+        finish_story_job(&mut studio);
+        assert_ne!(studio.source, original);
+        assert!(studio.status.contains("Animaatio luotu käsikirjoituksesta"));
+        studio.undo_edit(false);
+        assert_eq!(studio.source, original);
+    }
+    #[test]
+    fn invalid_story_reports_issues_without_changing_the_project() {
+        let mut studio = settings_studio();
+        let original = studio.source.clone();
+        studio.story_text = "not a story".into();
+        studio.load_story();
+        finish_story_job(&mut studio);
+        assert_eq!(studio.source, original);
+        assert!(!studio.story_issues.is_empty());
+        assert!(studio.status.contains("Käsikirjoitusta ei hyväksytty"));
+    }
+    #[test]
+    fn stale_story_result_is_discarded_when_the_input_changes() {
+        let mut studio = settings_studio();
+        let original = studio.source.clone();
+        studio.story_text = include_str!("../../../examples/story/kahvitauko.yaml").into();
+        studio.load_story();
+        studio.story_text.push('\n');
+        finish_story_job(&mut studio);
+        assert_eq!(studio.source, original);
+        assert!(studio.status.contains("hylättiin"));
+    }
     #[test]
     fn automatic_direction_appends_shots_with_project_undo() {
         let mut studio = settings_studio();
         let original = studio.source.clone();
         studio.auto_direct_dialogue();
+        // The work runs on the story worker, not in this call.
+        assert!(studio.story_pending.is_some());
+        assert_eq!(studio.source, original);
+        finish_story_job(&mut studio);
         assert_eq!(studio.scene_index, 1);
         assert_eq!(studio.script.as_ref().unwrap().scenes.len(), 3);
         assert!(studio.status.contains("Ohjausluonnos"));
