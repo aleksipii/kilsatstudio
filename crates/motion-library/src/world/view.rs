@@ -2,7 +2,9 @@
 use super::model::*;
 use super::validate::WorldError;
 use crate::manifest::Anchor;
-use motion_art::{BlendMode, Content, Document, Layer, Light, LightSource, Plane, Point, Rect};
+use motion_art::{
+    BlendMode, Content, Document, Layer, Light, LightSource, Plane, Point, Rect, MAX_COORDINATE,
+};
 
 /// Everything the existing renderer and assembler already understand, derived
 /// from a [`WorldModel`]. Order is deterministic: zones, openings, then
@@ -35,6 +37,43 @@ fn layer(id: &str, scene_id: &str, plane: Plane, rect: Rect, color: motion_art::
 }
 
 impl WorldModel {
+    /// A copy with every length multiplied by `factor` (world units to output
+    /// units, e.g. metres to pixels): extent, zone, opening and entity
+    /// rectangles and light radii. Ids, relations, colours and the
+    /// environment are unchanged. The renderer works in pixels, so scale the
+    /// model before [`derive`](Self::derive) when it is authored in metres.
+    pub fn scaled(&self, factor: f64) -> Result<WorldModel, WorldError> {
+        if !factor.is_finite() || factor <= 0.0 || factor > MAX_COORDINATE {
+            return Err(WorldError::InvalidNumber {
+                id: "scale".into(),
+                field: "factor",
+            });
+        }
+        let rect = |r: Rect| Rect {
+            x: r.x * factor,
+            y: r.y * factor,
+            width: r.width * factor,
+            height: r.height * factor,
+        };
+        let mut out = self.clone();
+        out.width *= factor;
+        out.height *= factor;
+        for z in &mut out.zones {
+            z.rect = rect(z.rect);
+        }
+        for o in &mut out.openings {
+            o.rect = rect(o.rect);
+        }
+        for e in &mut out.entities {
+            e.rect = rect(e.rect);
+            if let Some(l) = &mut e.light {
+                l.radius *= factor;
+            }
+        }
+        out.validate()?;
+        Ok(out)
+    }
+
     /// Validate, then derive layers, anchors and lights for `scene_id`.
     pub fn derive(&self, scene_id: &str) -> Result<DerivedView, WorldError> {
         self.validate()?;

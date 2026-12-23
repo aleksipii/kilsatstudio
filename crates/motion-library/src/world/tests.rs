@@ -341,3 +341,34 @@ fn legacy_artifacts_are_byte_identical() {
     assert_eq!(serde_json::to_string(&back).unwrap(), json);
     assert!(!json.contains("world"));
 }
+
+#[test]
+fn scaling_multiplies_every_length_and_keeps_ids_and_relations() {
+    let m = sample();
+    let s = m.scaled(4.0).unwrap();
+    assert_eq!((s.width, s.height), (m.width * 4.0, m.height * 4.0));
+    assert_eq!(s.arcs, m.arcs);
+    assert_eq!(s.environment, m.environment);
+    for (a, b) in m.zones.iter().zip(&s.zones) {
+        assert_eq!(a.id, b.id);
+        assert_eq!(b.rect.width, a.rect.width * 4.0);
+        assert_eq!(b.rect.x, a.rect.x * 4.0);
+    }
+    for (a, b) in m.entities.iter().zip(&s.entities) {
+        assert_eq!(a.light.map(|l| l.radius * 4.0), b.light.map(|l| l.radius));
+    }
+    // Identity factor is exact, and the scaled model still derives.
+    assert_eq!(m.scaled(1.0).unwrap(), m);
+    s.derive("s").unwrap();
+}
+
+#[test]
+fn scaling_rejects_bad_factors() {
+    let m = sample();
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e300] {
+        assert!(
+            matches!(m.scaled(bad), Err(WorldError::InvalidNumber { .. })),
+            "{bad}"
+        );
+    }
+}
