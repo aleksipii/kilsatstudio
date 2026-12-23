@@ -35,13 +35,24 @@ impl fmt::Display for ClockError {
 }
 impl std::error::Error for ClockError {}
 
-/// Nearest sample for a finite, non-negative time in seconds.
-pub fn seconds_to_sample(seconds: f64) -> Result<u64, ClockError> {
-    let value = (seconds * f64::from(DIALOGUE_SAMPLE_RATE)).round();
-    if !seconds.is_finite() || seconds < 0.0 || value >= u64::MAX as f64 {
+/// The one seconds -> sample rule: nearest sample (halves away from zero) of a
+/// finite, non-negative time at `sample_rate`. Placement, trim, durations, scene
+/// length and transport seeks all call this, so they cannot differ by a sample.
+/// `sample_rate` must be positive; production uses [`DIALOGUE_SAMPLE_RATE`].
+pub fn seconds_to_sample_at(seconds: f64, sample_rate: u32) -> Result<u64, ClockError> {
+    if sample_rate == 0 {
+        return Err(ClockError::InvalidFrameRate);
+    }
+    let value = (seconds * f64::from(sample_rate)).round();
+    if !seconds.is_finite() || seconds < 0.0 || !value.is_finite() || value >= u64::MAX as f64 {
         return Err(ClockError::InvalidTime);
     }
     Ok(value as u64)
+}
+
+/// [`seconds_to_sample_at`] at the canonical dialogue rate.
+pub fn seconds_to_sample(seconds: f64) -> Result<u64, ClockError> {
+    seconds_to_sample_at(seconds, DIALOGUE_SAMPLE_RATE)
 }
 
 /// Seconds from the scene start for a sample.
@@ -74,6 +85,40 @@ pub fn sample_to_frame(sample: u64, fps: u32) -> Result<u64, ClockError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rate_parameterised_rule_matches_canonical_and_rejects_zero_rate() {
+        for t in [0.0, 1e-5, 0.1, 1.0 / 3.0, 12.345678, 3600.0] {
+            assert_eq!(seconds_to_sample_at(t, 24_000), seconds_to_sample(t));
+        }
+        assert_eq!(seconds_to_sample_at(0.499, 4), Ok(2));
+        assert_eq!(
+            seconds_to_sample_at(1.0, 0),
+            Err(ClockError::InvalidFrameRate)
+        );
+        assert_eq!(
+            seconds_to_sample_at(f64::NAN, 4),
+            Err(ClockError::InvalidTime)
+        );
+    }
+
+    #[test]
+    fn frame_grid_boundaries_round_trip_for_common_fps() {
+        for fps in [24, 25, 30, 60] {
+            for frame in [0u64, 1, 2, fps as u64 - 1, fps as u64, 1_000, 86_400 * 60] {
+                let exact = frame_to_sample(frame, fps).unwrap();
+                let secs = frame_to_seconds(frame, fps).unwrap();
+                assert_eq!(seconds_to_sample(secs), Ok(exact), "{fps} {frame}");
+                // One sample either side of a frame edge keeps its own sample.
+                let before = sample_to_seconds(exact.saturating_sub(1));
+                let after = sample_to_seconds(exact + 1);
+                assert_eq!(seconds_to_sample(before), Ok(exact.saturating_sub(1)));
+                assert_eq!(seconds_to_sample(after), Ok(exact + 1));
+            }
+        }
+        let large = 100_000.0 * 3600.0;
+        assert_eq!(seconds_to_sample(large), Ok(large as u64 * 24_000));
+    }
 
     #[test]
     fn seconds_round_half_away_from_zero_and_reject_bad_input() {

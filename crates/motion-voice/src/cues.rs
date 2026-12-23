@@ -60,8 +60,11 @@ fn is_default<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 
-fn frames(seconds: f64) -> u64 {
-    (seconds * SAMPLE_RATE as f64).round() as u64
+/// Seconds -> sample through the single shared clock rule. Invalid (non-finite or
+/// negative) times are errors rather than silently becoming sample 0.
+fn frames(seconds: f64) -> Result<u64, SpeechError> {
+    motion_audio::clock::seconds_to_sample(seconds)
+        .map_err(|e| SpeechError(format!("invalid time {seconds}: {e}")))
 }
 
 /// Builds a clip from decoded PCM. Placement, trim and duration use the dialogue rounding.
@@ -89,18 +92,18 @@ pub fn build_clip(
     {
         return Err(fail("invalid pan or fade"));
     }
-    let start = frames(cue.at);
+    let start = frames(cue.at).map_err(|e| fail(&e.0))?;
     if start >= scene_frames {
         return Err(fail("starts at or after the scene end"));
     }
-    let trim = frames(cue.trim_start);
+    let trim = frames(cue.trim_start).map_err(|e| fail(&e.0))?;
     let source = audio.frames() as u64;
     if trim >= source {
         return Err(fail("trim_start leaves no audio"));
     }
     let mut length = source - trim;
     if let Some(d) = cue.duration {
-        length = length.min(frames(d).max(1));
+        length = length.min(frames(d).map_err(|e| fail(&e.0))?.max(1));
     }
     length = length.min(scene_frames - start);
     Ok(CueClip {
@@ -112,8 +115,8 @@ pub fn build_clip(
         gain: cue.gain as f32,
         track: cue.track,
         pan: cue.pan as f32,
-        fade_in_frames: frames(cue.fade_in),
-        fade_out_frames: frames(cue.fade_out),
+        fade_in_frames: frames(cue.fade_in).map_err(|e| fail(&e.0))?,
+        fade_out_frames: frames(cue.fade_out).map_err(|e| fail(&e.0))?,
         audio,
         reservation: None,
     })
@@ -142,7 +145,7 @@ pub fn prepare_cues_in(
     if cues.is_empty() {
         return Ok(Vec::new());
     }
-    let scene_frames = frames(scene.duration);
+    let scene_frames = frames(scene.duration)?;
     let root = root
         .canonicalize()
         .map_err(|e| SpeechError(format!("audio cue project root: {e}")))?;
