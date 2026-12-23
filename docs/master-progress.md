@@ -1,7 +1,8 @@
 # Master prompt implementation and acceptance tracker
 
-Source of requirements: [master build prompt](master-build-prompt.md). Updated
-2026-11-02. A checked item identifies integrated, inspected implementation, not a
+Source of requirements: [master build prompt](master-build-prompt.md). Header
+last edited 2026-11-02; the newest entries are dated 2026-12-23, and a consolidated status is in
+[status-audit-2026-12-23.md](status-audit-2026-12-23.md). A checked item identifies integrated, inspected implementation, not a
 claim that every hardware or product acceptance test has passed. An unchecked
 item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
