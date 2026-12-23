@@ -90,7 +90,8 @@ pub fn render_scene_mixed(
             "export requires a scene ID and finite duration within one hour".into(),
         ));
     }
-    let total_frames = (duration_seconds * SAMPLE_RATE as f64).round() as u64;
+    let total_frames = motion_audio::clock::seconds_to_sample(duration_seconds)
+        .map_err(|e| SpeechError(e.to_string()))?;
     let mut dialogue = Vec::with_capacity(clips.len());
     for clip in clips {
         clip.audio
@@ -233,7 +234,10 @@ pub fn render_scene_mixed(
     })
 }
 
-/// First source sample at or after a boundary, clipped to audio EOF. Correct the
+/// Viseme-interval edges are half-open and tested with the same `sample / rate >= edge`
+/// comparison as `mouth_at`, so they use this exact ceil rule (not the authored-time
+/// rounding of `motion_audio::clock::seconds_to_sample`). First source sample at or
+/// after a boundary, clipped to audio EOF. Correct the
 /// floating multiplication estimate using exactly the division used by mouth_at.
 pub(crate) fn sample_boundary(seconds: f64, audio_frames: u64) -> u64 {
     let mut sample = ((seconds * SAMPLE_RATE as f64).ceil() as u64).min(audio_frames);
