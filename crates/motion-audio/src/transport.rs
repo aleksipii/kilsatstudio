@@ -77,17 +77,23 @@ impl AudioTransport {
         }
     }
 
-    /// Seeks to the frame containing this time (rounding down), clamped at the end.
-    /// Invalid times leave the transport unchanged.
+    /// Seeks to the nearest frame of this time (the shared
+    /// [`crate::clock::seconds_to_sample_at`] rule, so a seek lands on the same
+    /// sample as placement), clamped at the end. Invalid times leave the transport
+    /// unchanged.
     pub fn seek_seconds(&mut self, seconds: f64) -> Result<(), AudioError> {
-        if !seconds.is_finite() || seconds < 0.0 {
-            return Err(AudioError(
-                "transport seek time must be finite and nonnegative".into(),
-            ));
-        }
-        // Rust's saturating float-to-integer conversion also handles multiplication
-        // overflow for huge, but finite, input. Frame clamping remains exact.
-        let frame = (seconds * self.sample_rate as f64).floor() as u64;
+        let frame = match crate::clock::seconds_to_sample_at(seconds, self.sample_rate) {
+            Ok(frame) => frame,
+            // Finite but beyond the u64 sample range: clamp to the end like any late seek.
+            Err(crate::clock::ClockError::InvalidTime) if seconds.is_finite() && seconds >= 0.0 => {
+                u64::MAX
+            }
+            Err(e) => {
+                return Err(AudioError(format!(
+                    "transport seek time must be finite and nonnegative: {e}"
+                )))
+            }
+        };
         self.seek_frame(frame);
         Ok(())
     }
@@ -139,6 +145,8 @@ mod tests {
     fn seeks_clamp_and_preserve_state_except_at_end() {
         let mut transport = AudioTransport::new(4, 8).unwrap();
         transport.seek_seconds(0.499).unwrap();
+        assert_eq!(transport.position_frame(), 2);
+        transport.seek_seconds(0.374).unwrap();
         assert_eq!(transport.position_frame(), 1);
         assert!(!transport.is_playing());
         transport.play();
@@ -152,6 +160,32 @@ mod tests {
         assert!(!transport.is_playing());
         transport.seek_seconds(f64::MAX).unwrap();
         assert_eq!(transport.position_frame(), 8);
+    }
+
+    #[test]
+    fn seek_and_placement_agree_on_the_sample_at_edge_cases() {
+        use crate::clock::{
+            frame_to_seconds, sample_to_seconds, seconds_to_sample, DIALOGUE_SAMPLE_RATE,
+        };
+        let mut times = vec![0.0, 1.0 / 3.0, 0.5 / 24_000.0, 1.5 / 24_000.0, 7.123456789];
+        for fps in [24, 25, 30, 60] {
+            for frame in [0, 1, 2, 23, 24, 25, 59, 60, 1_000, 216_000] {
+                let t = frame_to_seconds(frame, fps).unwrap();
+                times.extend([t, t + 1e-9, (t - 1e-9).max(0.0)]);
+            }
+        }
+        times.push(sample_to_seconds(1) * 0.5);
+        times.push(100_000.0 * 3600.0);
+        for t in times {
+            let mut transport = AudioTransport::new(DIALOGUE_SAMPLE_RATE, u64::MAX).unwrap();
+            transport.seek_seconds(t).unwrap();
+            assert_eq!(Ok(transport.position_frame()), seconds_to_sample(t), "{t}");
+        }
+        let mut t = AudioTransport::new(DIALOGUE_SAMPLE_RATE, u64::MAX).unwrap();
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1e-9] {
+            assert!(t.seek_seconds(bad).is_err());
+            assert!(seconds_to_sample(bad).is_err());
+        }
     }
 
     #[test]
