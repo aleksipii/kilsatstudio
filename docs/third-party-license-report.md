@@ -11,7 +11,7 @@ This is collected evidence, not legal approval. Python speech runtimes,
 models, voices, Rhubarb and FFmpeg are outside this report; see
 `docs/dependency-audit.md` and `NOTICE`.
 
-- Third-party crates: **274** (desktop 274, iPad core 100)
+- Third-party crates: **277** (desktop 277, iPad core 100)
 - Crates without a permissive-only alternative: **0**
 - Crates whose licence text is still missing: **2**
 
@@ -19,9 +19,9 @@ models, voices, Rhubarb and FFmpeg are outside this report; see
 
 | Crates | Expression |
 | ---: | --- |
-| 129 | `MIT OR Apache-2.0` |
+| 130 | `MIT OR Apache-2.0` |
 | 55 | `MIT` |
-| 18 | `Apache-2.0 OR MIT` |
+| 20 | `Apache-2.0 OR MIT` |
 | 18 | `Unicode-3.0` |
 | 12 | `Apache-2.0` |
 | 9 | `Zlib OR Apache-2.0 OR MIT` |
