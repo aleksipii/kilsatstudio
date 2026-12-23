@@ -9,3 +9,10 @@ __pycache__/
 /cache/
 /dist/
 /.claude/worktrees/
+*.safetensors
+*.gguf
+.env
+*.p12
+*.pem
+.DS_Store
+*.dmg
