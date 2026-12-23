@@ -7,6 +7,25 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## World engine rendering — PR #263 (2026-12-23)
+
+Merged with the user's authorisation (merge commit `cf6ff39`; no squash, no force-push, branch kept).
+`WorldModel::scaled(factor)` (metres to pixels) and `crates/motion-export/tests/world_render.rs`: a generated server
+room is derived, lit with `lights_for_sun`, and rendered through `render_svg_with_art` and `rasterize_svg_png`
+(deterministic, independent of evaluation order, sun-dependent). `examples/world_render.rs` writes the room at four
+times of day.
+
+Checks actually run locally (macOS, Apple Silicon): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets`
+(0 warnings), `cargo test -p motion-library -p motion-export` (301 passed, 0 failed; 6 new). No full
+`cargo test --workspace` on the branch. PNGs inspected by eye: recognisable room, day and night differ, but flat rectangles.
+CI at merge: only the ubuntu `gpu-contracts` jobs had finished (green); `rust`, macOS and other jobs were still pending
+and are not confirmed.
+
+Still open:
+- Not wired into the desktop editor or the manifest/assembler path (`Manifest.room` still uses `RoomSpec`); a `world`
+  manifest field is a schema decision for the owner.
+- Weather (W4) is not part of the render. No perceptual or art-quality validation; no window test.
+
 ## Procedural world engine (W1–W6, W8) — PRs #252, #253, #255 (2026-12-22)
 
 Merged with the user's authorisation, merge commits, no squash, no force-push, branches kept.
