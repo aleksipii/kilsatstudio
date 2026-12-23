@@ -2318,13 +2318,13 @@ impl Studio {
     fn validate(&mut self) {
         self.flush_text_edit();
         self.stop_playback();
-        match motion_script::parse(&self.source)
-            .map_err(|e| e.to_string())
-            .and_then(|script| {
-                let jobs = dialogue_jobs(&script, Path::new(&self.project_root))
-                    .map_err(|e| e.to_string())?;
-                Ok((script, jobs))
-            }) {
+        let parsed = motion_script::parse(&self.source);
+        let headline = script_editor::failure_headline(parsed.as_ref().err());
+        match parsed.map_err(|e| e.to_string()).and_then(|script| {
+            let jobs =
+                dialogue_jobs(&script, Path::new(&self.project_root)).map_err(|e| e.to_string())?;
+            Ok((script, jobs))
+        }) {
             Ok((script, jobs)) => {
                 self.scene_index = self.scene_index.min(script.scenes.len().saturating_sub(1));
                 self.script = Some(script);
@@ -2346,7 +2346,7 @@ impl Studio {
                 self.jobs.clear();
                 self.preview = None;
                 self.source_error = script_editor::syntax_error(&self.source);
-                self.set_error(format!("Käsikirjoituksen tarkistus epäonnistui: {e}"));
+                self.set_error(format!("{headline}: {e}"));
             }
         }
     }
