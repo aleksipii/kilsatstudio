@@ -74,6 +74,7 @@ fn base(id: &str, kind: Kind, name: &str, bounds: Rect, depth: Depth, t: &[&str]
         variants: Vec::new(),
         states: Vec::new(),
         room: None,
+        world: None,
         parts: Vec::new(),
         location: None,
         cameras: Vec::new(),

@@ -1,7 +1,8 @@
 //! Derived view: the world model as existing art-layer, anchor and light types.
-use super::model::*;
+use super::model::{quantize, *};
 use super::validate::WorldError;
-use crate::manifest::Anchor;
+use crate::manifest::{Anchor, ArtLayer, Depth};
+use crate::room::RoomArt;
 use motion_art::{
     BlendMode, Content, Document, Layer, Light, LightSource, Plane, Point, Rect, MAX_COORDINATE,
 };
@@ -39,7 +40,8 @@ fn layer(id: &str, scene_id: &str, plane: Plane, rect: Rect, color: motion_art::
 impl WorldModel {
     /// A copy with every length multiplied by `factor` (world units to output
     /// units, e.g. metres to pixels): extent, zone, opening and entity
-    /// rectangles and light radii. Ids, relations, colours and the
+    /// rectangles (edges snapped to 1/64 unit; a rectangle thinner than that
+    /// after scaling is rejected) and light radii. Ids, relations, colours and the
     /// environment are unchanged. The renderer works in pixels, so scale the
     /// model before [`derive`](Self::derive) when it is authored in metres.
     pub fn scaled(&self, factor: f64) -> Result<WorldModel, WorldError> {
@@ -49,15 +51,25 @@ impl WorldModel {
                 field: "factor",
             });
         }
-        let rect = |r: Rect| Rect {
-            x: r.x * factor,
-            y: r.y * factor,
-            width: r.width * factor,
-            height: r.height * factor,
+        // Edges are snapped to 1/64 unit (the model's own grid) and the size is
+        // their difference, so containment (openings in walls, rects in the
+        // world) stays exact: snapping is monotonic and 1/64 sums are binary-exact.
+        let rect = |r: Rect| {
+            let (left, top) = (quantize(r.x * factor), quantize(r.y * factor));
+            let (right, bottom) = (
+                quantize((r.x + r.width) * factor),
+                quantize((r.y + r.height) * factor),
+            );
+            Rect {
+                x: left,
+                y: top,
+                width: right - left,
+                height: bottom - top,
+            }
         };
         let mut out = self.clone();
-        out.width *= factor;
-        out.height *= factor;
+        out.width = quantize(out.width * factor);
+        out.height = quantize(out.height * factor);
         for z in &mut out.zones {
             z.rect = rect(z.rect);
         }
@@ -72,6 +84,47 @@ impl WorldModel {
         }
         out.validate()?;
         Ok(out)
+    }
+
+    /// The same layers, anchors and window/door rectangles as
+    /// [`derive`](Self::derive), in the location-local [`RoomArt`] form that
+    /// `Manifest::room_art` hands to the assembler. Colours stay inline (no
+    /// palette slots). Zones and openings sit in the far band; entities keep
+    /// their own depth. Lights are not part of `RoomArt`; the assembler takes
+    /// them from `derive`.
+    pub fn to_room_art(&self) -> Result<RoomArt, WorldError> {
+        let view = self.derive("room")?;
+        let depth_of = |id: &str| {
+            self.entities
+                .iter()
+                .find(|e| e.id == id)
+                .map_or(Depth::Far, |e| e.depth)
+        };
+        let layers = view
+            .document
+            .layers
+            .into_iter()
+            .map(|l| ArtLayer {
+                depth: Some(depth_of(&l.id)),
+                id: l.id,
+                parallax: None,
+                paint: None,
+                content: l.content,
+            })
+            .collect();
+        let door = self
+            .openings
+            .iter()
+            .filter(|o| o.kind == OpeningKind::Door)
+            .min_by(|a, b| a.id.cmp(&b.id))
+            .map(|o| o.rect);
+        Ok(RoomArt {
+            palette: Default::default(),
+            layers,
+            anchors: view.anchors,
+            windows: view.windows,
+            door,
+        })
     }
 
     /// Validate, then derive layers, anchors and lights for `scene_id`.
