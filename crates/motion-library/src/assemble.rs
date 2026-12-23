@@ -46,6 +46,8 @@ pub enum AssembleError {
     UnsupportedGeometry { id: String, geometry: &'static str },
     #[error("asset `{id}`: palette slot `{slot}` is not defined")]
     UnknownPaletteSlot { id: String, slot: String },
+    #[error("asset `{id}`: world model does not derive: {reason}")]
+    World { id: String, reason: String },
     #[error("mark `{mark}`: anchor `{anchor}` does not resolve")]
     UnresolvedMark { mark: String, anchor: String },
     #[error("scene id must be non-empty text without control characters")]
@@ -208,6 +210,7 @@ struct Builder<'a> {
     bands: [Vec<motion_art::Layer>; 3],
     anchors: Vec<WorldAnchor>,
     parallax: BTreeMap<String, f64>,
+    lights: Vec<motion_art::Light>,
 }
 impl<'a> Builder<'a> {
     fn new(scene: &'a str) -> Builder<'a> {
@@ -216,6 +219,7 @@ impl<'a> Builder<'a> {
             bands: Default::default(),
             anchors: Vec::new(),
             parallax: BTreeMap::new(),
+            lights: Vec::new(),
         }
     }
     #[allow(clippy::too_many_arguments)]
@@ -352,6 +356,14 @@ impl<'a> Builder<'a> {
             None,
             Transform::IDENTITY,
         )?;
+        if let Some(world) = &loc.world {
+            // Lights are not part of `RoomArt`; they come from the derived view.
+            let view = world.derive(self.scene).map_err(|e| AssembleError::World {
+                id: loc.id.clone(),
+                reason: e.to_string(),
+            })?;
+            self.lights.extend(view.document.lights);
+        }
         let room_anchors = room.iter().flat_map(|r| r.anchors.iter());
         self.add_anchors(
             &loc.id,
@@ -373,6 +385,7 @@ impl<'a> Builder<'a> {
         let [far, mid, near] = self.bands;
         let document = Document {
             layers: far.into_iter().chain(mid).chain(near).collect(),
+            lights: self.lights,
             ..Default::default()
         };
         document.validate()?;

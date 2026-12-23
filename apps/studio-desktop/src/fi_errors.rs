@@ -269,6 +269,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("{} is locked and cannot be changed", "{0} on lukittu, eikä sitä voi muuttaa"),
     ("stale repair: {} no longer matches the plan", "korjausehdotus on vanhentunut: {0} ei enää vastaa suunnitelmaa"),
     ("min_passage must be finite and in 0..=100", "min_passage-arvon täytyy olla äärellinen ja välillä 0–100"),
+    ("asset {}: world model does not derive: {}", "kohde {0}: maailmamallista ei saada johdettua kuvaa: {1}"),
     ("astronomy: {}", "tähtitiede: {0}"),
     ("Weather: {} must be finite", "sää: arvon {0} täytyy olla äärellinen"),
     ("Weather: {} out of range", "sää: arvo {0} on sallitun alueen ulkopuolella"),

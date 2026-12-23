@@ -4,6 +4,7 @@
 //! manifest in isolation; references between manifests are checked by
 //! [`crate::Library::load`].
 use crate::room::{self, RoomSpec};
+use crate::world::WorldModel;
 use motion_art::{Color, Content, Document, Layer, Plane, Point, Rect};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
@@ -584,6 +585,11 @@ pub struct Manifest {
     pub states: Vec<PropState>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub room: Option<RoomSpec>,
+    /// Semantic world model for a location (alternative to `room`; a location
+    /// has at most one). Its zones, openings and entities become the location's
+    /// art layers and anchors, and its lights reach the assembled document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<WorldModel>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<Part>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -905,9 +911,15 @@ impl Manifest {
     pub fn variant(&self, name: &str) -> Option<&Variant> {
         self.variants.iter().find(|v| v.name == name)
     }
-    /// Generated room art, if this is a location with `room`.
+    /// Generated room art, if this is a location with `room` or `world`.
+    /// A `world` that does not derive (rejected by [`Manifest::validate`])
+    /// yields `None`.
     pub fn room_art(&self) -> Option<room::RoomArt> {
-        self.room.as_ref().map(room::generate)
+        match (&self.room, &self.world) {
+            (Some(spec), _) => Some(room::generate(spec)),
+            (None, Some(world)) => world.to_room_art().ok(),
+            (None, None) => None,
+        }
     }
 
     /// Validate this manifest in isolation. `pack_root` resolves `rig_project` paths.
@@ -1008,6 +1020,15 @@ impl Manifest {
                 kind,
             });
         }
+        if self.world.is_some() && kind != Kind::Location {
+            return Err(ManifestError::NotAllowed {
+                field: "world",
+                kind,
+            });
+        }
+        if self.world.is_some() && self.room.is_some() {
+            return Err(invalid("world", "cannot be combined with room"));
+        }
         if !self.parts.is_empty() && !matches!(kind, Kind::Location | Kind::Set) {
             return Err(ManifestError::NotAllowed {
                 field: "parts",
@@ -1079,7 +1100,28 @@ impl Manifest {
                 }
                 Some(room::generate(spec))
             }
-            None => None,
+            None => match &self.world {
+                Some(world) => {
+                    let art = world
+                        .to_room_art()
+                        .map_err(|e| invalid("world", e.to_string()))?;
+                    if !inside(&self.bounds, Point { x: 0.0, y: 0.0 })
+                        || !inside(
+                            &self.bounds,
+                            Point {
+                                x: world.width,
+                                y: world.height,
+                            },
+                        )
+                    {
+                        return Err(ManifestError::OutOfBounds {
+                            field: "world".into(),
+                        });
+                    }
+                    Some(art)
+                }
+                None => None,
+            },
         };
         let mut slots: BTreeSet<&str> = self.palette.keys().map(String::as_str).collect();
         if let Some(art) = &room_art {

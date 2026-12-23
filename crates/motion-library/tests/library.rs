@@ -3,6 +3,7 @@ use motion_art::style::{check_background, BackgroundStyle};
 use motion_art::{Content, Plane, Point, Rect};
 use motion_library::manifest::ManifestError;
 use motion_library::room::{self, DoorSide, RoomSpec, TimeOfDay};
+use motion_library::world::{generate_room, RoomProgram};
 use motion_library::{
     assemble_location, assemble_set, Anchor, AssembleError, AssetId, Kind, Library, LibraryError,
     Manifest, Policy, Query,
@@ -1497,4 +1498,107 @@ fn parallax_and_atmosphere_are_validated() {
         Err(ManifestError::InvalidField { ref field, .. }) if field == "atmosphere.strength"
     ));
     validate(&mutated(location(), |v| v["atmosphere"] = atmosphere)).unwrap();
+}
+
+// ---- Manifest.world -------------------------------------------------------
+
+/// A location whose room is a generated server room (a `WorldModel`) scaled to
+/// 1920 px wide, instead of a `RoomSpec`.
+fn world_location() -> Value {
+    let room = generate_room(&RoomProgram::server_room(), 20_261_222).unwrap();
+    assert!(!room.has_errors());
+    let model = room.model.scaled(1920.0 / room.model.width).unwrap();
+    json!({
+        "schema_version": 1,
+        "id": "location.test.server_v1",
+        "kind": "location",
+        "name": "Test server room",
+        "bounds": {"x": 0, "y": 0, "width": 1920, "height": model.height.ceil()},
+        "depth": "far",
+        "tags": ["test", "world"],
+        "license": license(),
+        "geometry": {"type": "composite"},
+        "world": serde_json::to_value(&model).unwrap(),
+    })
+}
+
+#[test]
+fn world_location_validates_round_trips_and_legacy_bytes_are_unchanged() {
+    let v = world_location();
+    validate(&v).unwrap();
+    let m = Manifest::from_json(&serde_json::to_vec(&v).unwrap()).unwrap();
+    let again = Manifest::from_json(m.to_json_pretty().unwrap().as_bytes()).unwrap();
+    assert_eq!(m, again);
+    // Manifests without a world never serialise the key.
+    for legacy in [chair(), wall_bg(), location(), set()] {
+        let m = Manifest::from_json(&serde_json::to_vec(&legacy).unwrap()).unwrap();
+        assert!(m.world.is_none());
+        assert!(!m.to_json_pretty().unwrap().contains("\"world\""));
+    }
+}
+
+#[test]
+fn world_field_is_rejected_where_it_does_not_belong() {
+    let world = world_location()["world"].clone();
+    // Not on a prop, and not together with a room.
+    let on_prop = mutated(chair(), |v| v["world"] = world.clone());
+    assert!(matches!(
+        validate(&on_prop),
+        Err(ManifestError::NotAllowed { field: "world", .. })
+    ));
+    let both = mutated(location(), |v| v["world"] = world.clone());
+    assert!(matches!(
+        validate(&both),
+        Err(ManifestError::InvalidField { ref field, .. }) if field == "world"
+    ));
+    // Larger than the manifest bounds.
+    let small = mutated(world_location(), |v| v["bounds"]["width"] = json!(100));
+    assert!(matches!(
+        validate(&small),
+        Err(ManifestError::OutOfBounds { ref field }) if field == "world"
+    ));
+    // A world that is itself invalid (duplicate id) is a typed error, not a panic.
+    let dup = mutated(world_location(), |v| {
+        let zones = v["world"]["zones"].as_array_mut().unwrap();
+        let first = zones[0].clone();
+        zones.push(first);
+    });
+    assert!(matches!(
+        validate(&dup),
+        Err(ManifestError::InvalidField { ref field, .. }) if field == "world"
+    ));
+}
+
+#[test]
+fn world_location_assembles_layers_anchors_and_lights_deterministically() {
+    let pack = Pack::new();
+    pack.put(&world_location());
+    let (lib, _) = pack.load(Policy::Distribution).unwrap();
+    let a = assemble_location(&lib, "location.test.server_v1", None, "s1").unwrap();
+    let b = assemble_location(&lib, "location.test.server_v1", None, "s1").unwrap();
+    assert_eq!(a, b);
+    assert!(!a.document.layers.is_empty());
+    assert!(
+        a.anchors
+            .iter()
+            .any(|w| matches!(w.anchor, Anchor::Ground { .. })),
+        "the floor must yield a ground anchor"
+    );
+    assert!(
+        a.anchors
+            .iter()
+            .any(|w| matches!(w.anchor, Anchor::Doorway { .. })),
+        "the door must yield a doorway anchor"
+    );
+    assert!(
+        !a.document.lights.is_empty(),
+        "entity lights must reach the assembled document"
+    );
+    assert!(a.document.lights.iter().all(|l| l.scene_id == "s1"));
+    a.document.validate().unwrap();
+    // The same model through `Manifest::room_art` (used by anchor checks).
+    let m = lib.get("location.test.server_v1").unwrap();
+    let art = m.room_art().expect("world yields room art");
+    assert_eq!(art.layers.len(), a.document.layers.len());
+    assert!(art.door.is_some());
 }

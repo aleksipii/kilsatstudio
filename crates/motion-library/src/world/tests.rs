@@ -372,3 +372,15 @@ fn scaling_rejects_bad_factors() {
         );
     }
 }
+
+#[test]
+fn scaling_a_generated_room_by_awkward_factors_stays_valid() {
+    // Rounding at the world edge used to push rectangles a hair outside the
+    // world (InvalidRect); snapped edges keep containment exact.
+    let room = generate_room(&RoomProgram::server_room(), 20_261_222).unwrap();
+    for target in [640.0, 1280.0, 1920.0, 2560.0, 3840.0, 1000.0 / 3.0] {
+        let s = room.model.scaled(target / room.model.width).unwrap();
+        s.validate().unwrap();
+        s.derive("s").unwrap();
+    }
+}
