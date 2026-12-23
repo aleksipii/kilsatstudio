@@ -64,6 +64,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("scene and output dimensions must be between 1 and 8192 pixels", "kohtauksen ja tulosteen koon täytyy olla 1-8192 kuvapistettä"),
     ("scene exceeds the 256 actor limit", "kohtauksessa on enemmän kuin 256 hahmoa"),
     ("scene export cancelled", "kohtauksen vienti peruttu"),
+    ("export duration {} s must be finite and not negative", "viennin kesto {0} s ei ole kelvollinen: sen täytyy olla äärellinen eikä negatiivinen"),
     ("invalid scene export: {}", "kohtauksen vienti on virheellinen: {0}"),
     ("invalid sequence: {}", "virheellinen jakso: {0}"),
     ("unknown actor {}; characters are {}", "tuntematon hahmo {0}; hahmot: {1}"),

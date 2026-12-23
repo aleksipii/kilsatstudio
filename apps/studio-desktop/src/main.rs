@@ -7555,7 +7555,17 @@ impl Studio {
                 .show_percentage(),
             );
             if progress.completed_frames >= progress.total_frames {
-                ui.label("Kuvaruudut valmiit; viimeistellään ja pakataan…");
+                if progress.encoded_frames > 0 {
+                    ui.label(format!(
+                        "Pakataan videota: {:.0} %",
+                        motion_export::encode_fraction(
+                            progress.encoded_frames,
+                            progress.total_frames
+                        ) * 100.0
+                    ));
+                } else {
+                    ui.label("Kuvaruudut valmiit; viimeistellään ja pakataan…");
+                }
             }
             ui.label(format!(
                 "{} / {} kuvaruutua",
