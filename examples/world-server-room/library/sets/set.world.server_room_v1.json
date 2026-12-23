@@ -1,0 +1,56 @@
+{
+  "bounds": {
+    "height": 1245.0,
+    "width": 1920.0,
+    "x": 0,
+    "y": 0
+  },
+  "cameras": [
+    {
+      "id": "wide",
+      "x": 0,
+      "y": 0,
+      "zoom": 1
+    },
+    {
+      "id": "close",
+      "x": -300,
+      "y": 100,
+      "zoom": 2.0
+    }
+  ],
+  "depth": "far",
+  "geometry": {
+    "type": "composite"
+  },
+  "id": "set.world.server_room_v1",
+  "kind": "set",
+  "license": {
+    "author": "Koeta Studio",
+    "license": "MIT",
+    "origin": "original",
+    "redistribution": "allowed"
+  },
+  "location": "location.world.server_room_v1",
+  "marks": [
+    {
+      "anchor": "room/doorway/door",
+      "id": "door",
+      "kind": "stand"
+    },
+    {
+      "at": {
+        "x": 960.0,
+        "y": 622.2265625
+      },
+      "id": "floor_centre",
+      "kind": "stand"
+    }
+  ],
+  "name": "Server room set",
+  "schema_version": 1,
+  "tags": [
+    "world",
+    "server_room"
+  ]
+}
