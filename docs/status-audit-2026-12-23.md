@@ -1,6 +1,6 @@
 # Tilakatsaus 2026-12-23: mitä on tehty ja mitä ei
 
-Pohja: `main` kohdassa `51dbf88` (PR #268). Tämä on tilannekuva, ei hyväksyntä. Mikään tässä
+Pohja: `main` kohdassa `51dbf88` (PR #268); kolme teknisen velan korjausta (#271–#273) yhdistettiin tämän jälkeen, ks. kohta 3.5. Tämä on tilannekuva, ei hyväksyntä. Mikään tässä
 ei väitä, että tuote, malli, laite tai taide olisi hyväksytty.
 
 ## Luottamustasot
@@ -102,14 +102,14 @@ lukkokenttä (nyt `QcOptions.locked`). W8:n `ItemUnplaceable` ja `BelowMinimum` 
 
 | Kohde | Tila |
 | --- | --- |
-| Työpöydän UI-säie | Tarinan tuonti (`story_import::build_with`, `main.rs:2793`) ja `auto_direct_dialogue` (`main.rs:5930`) ajetaan UI-säikeessä; AGENTS.md kieltää raskaan työn siellä. Pahin kustannus mittaamatta (L) |
-| Näytekello | Aika→näyte pyöristetään eri tavoin (`clock.rs`/`cues.rs` pyöristävät, `transport.rs::seek_seconds` käyttää `floor`) → seek ja sijoittelu voivat erota yhden näytteen (L). AGENTS.md vaatii yhden kellon |
-| `motion_script::parse()` | Ei lähdekoon ylärajaa; raja on vain kääntäjässä ja `edit_source`:ssa (V: koodi luettu; kaikkia kutsupolkuja ei käyty) |
+| Työpöydän UI-säie | **Korjattu #273:lla (2026-12-23)**: tarinan tuonti, tarinan puheen esitarkistus ja `auto_direct_dialogue` ajetaan nyt `story_worker.rs`:ssä. Natiivia ikkunaa ei ajettu, kestoja ei mitattu; työtä ei voi keskeyttää (vanhentunut tulos hylätään) |
+| Näytekello | **Korjattu #271:llä (2026-12-23)**: `seconds_to_sample_at` on yksi sääntö (lähin näyte) sijoittelulle, seekille ja cue-ajoille. Viseemirajat (`sample_boundary`) ovat tarkoituksella `ceil`, eli yksi sääntö ei kata niitä; seek-pyöristys muuttui (esim. 4 Hz: 0,499 s antaa kehyksen 2, ennen 1) |
+| `motion_script::parse()` | **Korjattu #272:lla (2026-12-23)**: yli 1 MiB:n lähde hylätään ennen YAML-jäsennystä (`Error::Validation`). Kääntäjän uudelleenserialisoitu `script`-osa voi teoriassa ylittää rajan; ei testattu |
 | `main.rs` | 15 500 riviä (27 % työpöydän koodista); `motion-script/src/lib.rs` 4 890 ja `story.rs` 2 977 riviä |
 | `unwrap`/`expect` | Tuotantokoodissa muutamia, jotka nojaavat aiempaan validointiin (esim. `main.rs:3877, 4328, 4370, 5865`, `rules.rs:304, 338`); käyttäjäsyötteellä laukeavia ei varmistettu |
 | Viennin aikaraja | Koodausvaiheen aikaraja kiinteä 300 s, ei skaalaudu pituuden mukaan; ffmpeg-vaiheessa ei edistymistietoa (L) |
 | Pysyvä työjono | `motion-jobs` on rajattu työntekijäjoukko + DAG; uudelleenkäynnistyksen kestävää jonoa ei ole |
-| CI | Puuttuu: `rust-toolchain.toml` (toolchain `stable`, käännökset eivät toistettavia), `deny.toml`, `dependabot.yml`, cargo-audit. Testit ajetaan `macos-latest`-runnerilla, paketointi `macos-15`:llä. macOS-työt peruuntuvat usein ilman runneria (kapasiteetti), joten "vihreä" ei ole aina vahvistettu |
+| CI | (`.gitignore`-aukot ja `dependabot.yml` PR:ssä #270, ei yhdistetty; `deny.toml` jätetty pois: `cargo-deny` ei asennettu ja lisenssilistaa ei voitu johtaa.) Puuttuu: `rust-toolchain.toml` (toolchain `stable`, käännökset eivät toistettavia), `deny.toml`, `dependabot.yml`, cargo-audit. Testit ajetaan `macos-latest`-runnerilla, paketointi `macos-15`:llä. macOS-työt peruuntuvat usein ilman runneria (kapasiteetti), joten "vihreä" ei ole aina vahvistettu |
 | `.gitignore` | Puuttuu `*.safetensors`, `*.gguf`, `*.bin`, `*.p12`, `*.pem`, `.env`, `.DS_Store`, `*.dmg`; toisaalta kaikki `*.wav` on estetty |
 | iPad-sovellus | Ei yksikkötestikohdetta; CI vain `xcodebuild build` ilman allekirjoitusta/testejä; toteutuksen laajuus (8 Swift-tiedostoa) lukematta rivi riviltä (?) |
 | Epävarmat lähdearvot | Astronomian Meeus-esimerkit ja kuun vaiheiden almanakka-arvot kirjattu "muistista, ei haettu uudelleen" (testitiedostossa) |

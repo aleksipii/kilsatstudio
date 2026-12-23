@@ -8,6 +8,32 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## Technical-debt fixes from the status audit — PRs #271, #272, #273 (2026-12-23)
+
+Merged with the user's authorisation (merge commits `4afde02`, `8cef80c`, `425ccb0`; no squash, no force-push, branches kept).
+Each was written by a task agent in its own worktree; the three were merged together into a throwaway local branch and
+checked before merging.
+- #271: one seconds-to-sample rule (`motion_audio::clock::seconds_to_sample_at`, nearest sample, typed `ClockError`) used by
+  placement, seek and cue times. Behaviour changes: `seek_seconds` now rounds to nearest instead of `floor`; NaN, infinite or
+  negative `trim_start`/`duration`/`scene.duration` are now errors instead of silently becoming zero. Viseme boundaries
+  (`sample_boundary`) stay `ceil` on purpose.
+- #272: `motion_script::parse()` rejects sources over 1 MiB before YAML parsing (`Error::Validation`, no new enum variant);
+  Finnish template added in `fi_errors.rs`.
+- #273: story import, the story-speech pre-check and `auto_direct_dialogue` run in a new `story_worker.rs` (bounded
+  channels, stale results discarded) instead of on the UI thread.
+
+Checks actually run locally (macOS, Apple Silicon) on the three branches plus #270 merged together: `cargo fmt --all --check`,
+`cargo clippy --workspace --all-targets` (0 warnings), `cargo test --workspace` 1922 passed / 0 failed / 16 ignored.
+Not run: a native window (the UI-thread change is covered by unit and UI-logic tests only), durations were not measured.
+CI at merge was not checked.
+
+Still open:
+- #273 cannot cancel running work; a stale result is dropped instead. The `parse()` limit might in theory trip on a
+  re-serialised near-1 MiB script inside the compiler (untested). Seek and `scene.duration` callers in other crates are
+  covered only by the workspace test run.
+- #270 (`.gitignore` additions and `dependabot.yml`) is open; `deny.toml` was left out because `cargo-deny` is not
+  installed and the licence allow-list could not be derived reliably.
+
 ## World example pack — PR #267 (2026-12-23)
 
 Merged with the user's authorisation (merge commit `b5e4e3e`; no squash, no force-push, branch kept).
