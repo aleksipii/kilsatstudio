@@ -322,7 +322,7 @@ mod tests {
         let syntax = motion_script::parse("a: [").err();
         assert_eq!(
             failure_headline(syntax.as_ref()),
-            "Käsikirjoituksen kielioppivirhe"
+            "Käsikirjoituksen tarkistus epäonnistui"
         );
     }
 
