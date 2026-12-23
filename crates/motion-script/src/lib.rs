@@ -896,7 +896,16 @@ pub enum Error {
 pub const EVENT_TYPES: [&str; 8] = [
     "speak", "move", "emotion", "gesture", "face", "hold", "pose", "swap",
 ];
+/// Parse a MotionScript document. Sources over `compiler::MAX_SOURCE_BYTES`
+/// are rejected before any YAML parsing.
 pub fn parse(source: &str) -> Result<Script, Error> {
+    if source.len() > compiler::MAX_SOURCE_BYTES {
+        return Err(Error::Validation(format!(
+            "source is {} bytes; the limit is {} bytes",
+            source.len(),
+            compiler::MAX_SOURCE_BYTES
+        )));
+    }
     let document: serde_yaml::Value = serde_yaml::from_str(source)?;
     if let Some(scenes) = document
         .get("scenes")
@@ -2567,6 +2576,25 @@ fn validate_duration(duration: f64, at: f64, scene_duration: f64) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn parse_source_size_limit_is_enforced_before_yaml() {
+        let base = include_str!("../../../examples/dialogue.yaml");
+        assert!(parse(base).is_ok());
+        let limit = compiler::MAX_SOURCE_BYTES;
+        let pad = |len: usize| format!("{base}\n#{}", "x".repeat(len - base.len() - 2));
+        let exact = pad(limit);
+        assert_eq!(exact.len(), limit);
+        assert!(parse(&exact).is_ok());
+        let over = pad(limit + 1);
+        assert_eq!(over.len(), limit + 1);
+        // Invalid YAML past the limit must still report the size error, not a syntax error.
+        for source in [over, "a: [".repeat(limit / 4 + 1)] {
+            match parse(&source) {
+                Err(Error::Validation(m)) => assert!(m.contains("limit"), "{m}"),
+                other => panic!("expected size error, got {other:?}"),
+            }
+        }
+    }
     #[test]
     fn example_and_unknown_actor() {
         let s = include_str!("../../../examples/dialogue.yaml");

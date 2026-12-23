@@ -45,6 +45,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("cannot turn at {} s in the middle of a walk", "hahmo ei voi kääntyä kohdassa {0} s kesken kävelyn"),
     ("cannot {} in the middle of a walk", "asentoa {0} ei voi vaihtaa kesken kävelyn"),
     ("MotionScript unsupported: {}", "MotionScript-komentoa ei tueta: {0}"),
+    ("source is {} bytes; the limit is {} bytes", "käsikirjoitus on {0} tavua; raja on {1} tavua"),
     ("MotionScript validation: {}", "MotionScript-tarkistus: {0}"),
     ("screenplay intake failed with {} error(s); first: {}", "käsikirjoituksen tuonti epäonnistui ({0} virhettä); ensimmäinen: {1}"),
     ("Project I/O: {}", "Projektin luku tai kirjoitus: {0}"),
