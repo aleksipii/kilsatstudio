@@ -8,6 +8,6 @@ description = "Imports a layered SVG illustration as an editable puppet draft in
 [dependencies]
 motion-rig = { path = "../motion-rig" }
 roxmltree = "=0.20.0"
-svgtypes = "=0.15.3"
+svgtypes = "=0.16.2"
 serde_yaml = "0.9"
 thiserror.workspace = true
