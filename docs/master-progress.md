@@ -31,8 +31,11 @@ Still open:
 - #273 cannot cancel running work; a stale result is dropped instead. The `parse()` limit might in theory trip on a
   re-serialised near-1 MiB script inside the compiler (untested). Seek and `scene.duration` callers in other crates are
   covered only by the workspace test run.
-- #270 (`.gitignore` additions and `dependabot.yml`) is open; `deny.toml` was left out because `cargo-deny` is not
-  installed and the licence allow-list could not be derived reliably.
+- #270 (merged `669f58b`, 2026-12-23): `.gitignore` now ignores `*.safetensors`, `*.gguf`, `.env`, `*.p12`, `*.pem`,
+  `.DS_Store`, `*.dmg` (`git ls-files -ci --exclude-standard` is empty on main), and `.github/dependabot.yml` was added
+  (cargo and github-actions, weekly, at most 3 open PRs each). `deny.toml` was left out because `cargo-deny` is not
+  installed and the licence allow-list could not be derived reliably; it needs the owner's permission to install the tool.
+  `*.bin` was deliberately not added to `.gitignore`. CI at merge was not checked.
 
 ## World example pack — PR #267 (2026-12-23)
 
