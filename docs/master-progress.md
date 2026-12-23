@@ -7,6 +7,26 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## World example pack — PR #267 (2026-12-23)
+
+Merged with the user's authorisation (merge commit `b5e4e3e`; no squash, no force-push, branch kept).
+`examples/world-server-room/`: a location from `Manifest.world` (generated server room, seed 20261222, 1920 px wide)
+and a set with cameras `wide`/`close` and marks `door`/`floor_centre`, kept in sync by
+`crates/motion-library/tests/world_pack.rs` (`KILSAT_WRITE_PACK=1` regenerates; the test fails on stale files and loads
+the pack with `Policy::Distribution`). Fixes a gap in #265: mark anchor references rejected every world-derived anchor
+id (`doorway/<id>`, `ground/<id>`) because of the `/`; the anchor part now accepts `/`-separated segments of
+`[A-Za-z0-9_.-]` (shape check only; existence is still verified).
+
+Checks actually run locally (macOS, Apple Silicon): `cargo fmt --all --check`, `cargo clippy --workspace --all-targets`
+(0 warnings), `cargo test --workspace` 1911 passed / 0 failed / 16 ignored (3 new), `validate_library
+examples/world-server-room --distribution` (1 location, 1 set, 2 generated anchors, 0 warnings). CI at merge: all jobs
+were still pending, so none is confirmed.
+
+Still open:
+- The pack is not loaded by the desktop app; no window test; flat rectangles, no art-quality validation.
+- The relaxed anchor shape also admits uppercase, `.` and `-` in mark anchor parts for all manifests.
+- Weather (W4) is not in the assembled document; sun lights are added at render time, not in the manifest.
+
 ## Manifest.world — PR #265 (2026-12-23)
 
 Merged with the user's authorisation (merge commit recorded on the PR; no squash, no force-push, branch kept).
