@@ -4,6 +4,7 @@
 //! until "Käytä jouset", which writes the rig's `dangles` into the screenplay
 //! (one undoable structure edit). Scene evaluation, preview and export all use
 //! the same `dangles` (see `motion-scene/src/dangle.rs`).
+use crate::a11y::Named;
 use eframe::egui;
 use motion_animation::spring::{SpringParams, SpringProfile};
 use motion_rig::{DangleDefinition, RigDefinition};
@@ -190,7 +191,8 @@ impl Draft {
                             .range(motion_rig::MIN_DANGLE_COEFFICIENT..=motion_rig::MAX_DANGLE_MASS)
                             .speed(0.05)
                             .prefix("massa "),
-                    );
+                    )
+                    .named("Massa");
                     ui.add(
                         egui::DragValue::new(&mut dangle.stiffness)
                             .range(
@@ -199,7 +201,8 @@ impl Draft {
                             )
                             .speed(1.0)
                             .prefix("jäykkyys "),
-                    );
+                    )
+                    .named("Jäykkyys");
                     ui.add(
                         egui::DragValue::new(&mut dangle.damping)
                             .range(
@@ -208,7 +211,8 @@ impl Draft {
                             )
                             .speed(0.2)
                             .prefix("vaimennus "),
-                    );
+                    )
+                    .named("Vaimennus");
                 });
                 if let Ok(params) = SpringParams::new(dangle.mass, dangle.stiffness, dangle.damping)
                 {
@@ -225,12 +229,14 @@ impl Draft {
                         egui::DragValue::new(&mut dangle.tip[0])
                             .speed(0.5)
                             .prefix("x "),
-                    );
+                    )
+                    .named("Kärjen x");
                     ui.add(
                         egui::DragValue::new(&mut dangle.tip[1])
                             .speed(0.5)
                             .prefix("y "),
-                    );
+                    )
+                    .named("Kärjen y");
                 });
                 let mut degrees = dangle.limit.to_degrees();
                 if ui
@@ -299,6 +305,28 @@ mod tests {
         script.characters.insert("A".into(), character);
         let source = motion_script::to_source(&script).unwrap();
         (source.clone(), motion_script::parse(&source).unwrap())
+    }
+
+    #[test]
+    fn every_dangle_control_has_an_accessible_name_and_a_large_target() {
+        let (_, script) = script();
+        assert!(!Draft::for_actor(&script, "A").unwrap().dangles.is_empty());
+        let mut studio = crate::Studio::default();
+        studio.source = motion_script::to_source(&script).unwrap();
+        studio.script = Some(script);
+        studio.selected_actor = Some("A".into());
+        let ctx = egui::Context::default();
+        crate::studio_theme(&ctx);
+        ctx.enable_accesskit();
+        let mut output = None;
+        for _ in 0..2 {
+            output = Some(ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| studio.dangle_ui(ui));
+            }));
+        }
+        let (unnamed, small) = crate::a11y::audit(&output.unwrap());
+        assert!(unnamed.is_empty(), "{unnamed:?}");
+        assert!(small.is_empty(), "{small:?}");
     }
 
     #[test]

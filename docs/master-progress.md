@@ -3485,3 +3485,17 @@ Yhä auki:
   Säännöt-lomake leikkautuu oikealta; vedettävän raajan vapautus ei ole kytketty.
 - Tallenna nimellä (#229) ikkunassa, kilsat-season Aino/Rane, STAN, englanninkielinen demo.
 - Ääni, puhe, kamera, VoiceOver, suun ajoitus oikeaa puhetta vastaan: testaamatta.
+
+## Nimet ja lopetus (feat/a11y-names-quit)
+
+- Jousieditorin (`dangle_editor.rs`) viisi `DragValue`-kenttää (massa, jäykkyys, vaimennus,
+  kärjen x ja y) saivat AccessKit-nimen; uusi testi tarkistaa editorin nimet ja 28 pt:n
+  osumakohteet. Muissa `src/*.rs`-tiedostoissa kaikki `DragValue`-, `TextEdit`- ja
+  `ComboBox::from_id_salt` -kontrollit olivat jo nimettyjä (tarkistettu skriptillä).
+- Cmd+Q: `quit_menu.rs` ohjaa valikon Lopeta-kohdan ikkunan sulkemiseen ja
+  `request_quit` käyttää suojaikkunaa; testi `quit_and_close_shortcuts_respect_unsaved_changes`
+  kattaa tämän ilman ikkunaa. Yllä oleva "Cmd+Q ei kysy" -huomio on siis vanhentunut.
+- Yhä auki: Dockin "Lopeta" lähettää `terminate:`-viestin suoraan sovellukselle, ei valikon
+  kautta, joten se ohittaa suojaikkunan; `on_exit` kirjoittaa palautuskopion. Ratkaisu vaatii
+  sovellusdelegaatin `applicationShouldTerminate:`-koukun, jota ei voi turvallisesti
+  todentaa ilman oikeaa ikkunaa. Cmd+Q-ohjausta ei ole kokeiltu oikeassa macOS-ikkunassa.
