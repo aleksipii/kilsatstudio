@@ -142,7 +142,7 @@ jobs:
               print(f"| {fmt} | {s['width']}x{s['height']} | {s['fps']} | {s['frame_count']} | "
                     f"{t['run_ms_median']:.1f} | {t['run_ms_min']:.1f} | {t['run_ms_max']:.1f} | {t['measured_runs']} |")
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: g2-export-qa-${{ github.sha }}

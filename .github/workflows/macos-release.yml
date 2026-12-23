@@ -61,7 +61,7 @@ jobs:
       - name: Sign, notarize, staple and verify exact candidate
         run: |
           python3 scripts/developer_release.py --binary dist/universal/studio-desktop --gpu-probe dist/universal/gpu_probe --head-pose dist/universal/head_pose --arch universal --commit "$GITHUB_SHA" --identity "$SIGNING_IDENTITY" --team "$APPLE_TEAM_ID" --notary-profile kilsat-ci-notary --output dist/developer-candidate.zip --report dist/developer-candidate.json --allow-notarization
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: success()
         with:
           name: developer-id-candidate-${{ github.sha }}

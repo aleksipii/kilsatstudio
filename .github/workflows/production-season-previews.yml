@@ -75,7 +75,7 @@ jobs:
           if [ -d "out/season-group-$SEASON_GROUP" ] && [ -f "$RUNNER_TEMP/fi-voice/download-evidence.json" ]; then
             cp "$RUNNER_TEMP/fi-voice/download-evidence.json" "out/season-group-$SEASON_GROUP/download-evidence.json"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: kilsat-season-${{ steps.request.outputs.profile }}-group-${{ matrix.group }}-${{ github.sha }}
@@ -105,7 +105,7 @@ jobs:
           mkdir -p out/mac-benchmark
           python3 scripts/benchmark_animation_pipeline.py --exporter "$GITHUB_WORKSPACE/target/release/examples/production_export" --project "$GITHUB_WORKSPACE/examples/kilsat-season/ep01.kilsat" --ffmpeg "$(command -v ffmpeg)" --ffprobe "$(command -v ffprobe)" --piper-config "$RUNNER_TEMP/fi-voice/profile.json" --output "$GITHUB_WORKSPACE/out/mac-benchmark/full-hd" --report "$GITHUB_WORKSPACE/out/mac-benchmark/measurement.json" --retime-dialogue
           cp "$RUNNER_TEMP/fi-voice/download-evidence.json" out/mac-benchmark/download-evidence.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: kilsat-full-hd-mac-ci-${{ github.sha }}

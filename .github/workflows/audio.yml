@@ -32,7 +32,7 @@ jobs:
           cargo run --locked -p motion-export --example night_room_reference -- frames out/night-room-generated
           cargo run --locked -p motion-export --example night_room_reference -- report > out/night-room-generated/timing.txt
           git diff --exit-code -- examples/night-room-reference/night-room.kilsat
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always() && matrix.os == 'ubuntu-latest'
         with:
           name: night-room-canonical-fixture-${{ github.sha }}
@@ -44,7 +44,7 @@ jobs:
         run: |
           cargo run --locked -p motion-export --example night_room_reference -- frames out/night-room-review
           cargo run --locked -p motion-export --example night_room_reference -- report > out/night-room-review/timing.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest'
         with:
           name: night-room-visual-review-${{ github.sha }}
@@ -110,7 +110,7 @@ jobs:
         run: |
           mkdir -p out
           cargo run --locked -p motion-export --example night_room_reference -- export out/night-room-video --ffmpeg /usr/bin/ffmpeg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: night-room-placeholder-video-${{ github.sha }}
           path: |

@@ -60,7 +60,7 @@ jobs:
           done
           ls -la dist-ipad
           cat dist-ipad/*.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: koeta-studio-ipad-unsigned-${{ github.sha }}
           path: dist-ipad/
