@@ -401,7 +401,7 @@ pub fn value_structure(
             .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), &v| {
                 (lo.min(v), hi.max(v))
             });
-        (!values.is_empty()).then(|| (hi + 0.05) / (lo + 0.05))
+        (!values.is_empty()).then_some((hi + 0.05) / (lo + 0.05))
     };
     Ok(ValueReport {
         background: ratio(&background),

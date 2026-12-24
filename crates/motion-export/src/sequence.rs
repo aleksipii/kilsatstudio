@@ -630,7 +630,7 @@ pub fn export_mp4_sequence_captions(
     destination: &Path,
     ffmpeg: &Path,
     cancel: &CancellationToken,
-    progress: impl FnMut(Progress),
+    mut progress: impl FnMut(Progress),
     captions: CaptionMode,
 ) -> Result<Report, Error> {
     check(cancel)?;
@@ -641,7 +641,7 @@ pub fn export_mp4_sequence_captions(
         art,
         destination,
         cancel,
-        progress,
+        &mut progress,
         captions,
     )?;
     let result = media::encode_named(
@@ -649,6 +649,8 @@ pub fn export_mp4_sequence_captions(
         destination,
         ffmpeg,
         cancel,
+        report.frame_count,
+        &mut progress,
         "frame-%06d.png",
         "audio.wav",
         "sequence.mp4",
@@ -849,6 +851,7 @@ fn export_project_sequence(
             progress(Progress {
                 completed_frames: frame + 1,
                 total_frames: total,
+                encoded_frames: 0,
             });
         }
         check(cancel)?;

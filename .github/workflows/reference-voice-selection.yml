@@ -1,6 +1,7 @@
 name: Reference voice selection
 on:
   push:
+    branches: [main, kilsatstudio1.0]
     paths:
       - 'scripts/night_room_real_speech.py'
       - 'scripts/tests/test_night_room_real_speech.py'
@@ -23,6 +24,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   local-voice-preflight:
     runs-on: ubuntu-latest

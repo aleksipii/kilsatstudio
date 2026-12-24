@@ -291,6 +291,7 @@ pub fn export_storyboard(
             progress(Progress {
                 completed_frames: index as u64 + 1,
                 total_frames: total,
+                encoded_frames: 0,
             });
         }
         let length = timeline.total_samples() as f64 / f64::from(SAMPLE_RATE);
