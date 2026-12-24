@@ -1,4 +1,5 @@
 use super::*;
+use crate::encode_progress::{encode_timeout, parse_progress_line, ProgressLine};
 use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
@@ -163,7 +164,15 @@ fn export_mp4_inner(
         art,
         captions,
     )?;
-    let result = encode(script, destination, ffmpeg, cancel).map(|()| report);
+    let result = encode(
+        script,
+        destination,
+        ffmpeg,
+        cancel,
+        report.frame_count,
+        progress,
+    )
+    .map(|()| report);
     discard_partial(destination, result)
 }
 
@@ -184,14 +193,24 @@ fn encode(
     destination: &Path,
     ffmpeg: &Path,
     cancel: &CancellationToken,
+    frames: u64,
+    progress: &mut dyn FnMut(Progress),
 ) -> Result<(), Error> {
+    let timeout = timeout_for(script, frames)?;
     encode_with_timeout(
         script,
         destination,
         ffmpeg,
         cancel,
-        Duration::from_secs(300),
+        timeout,
+        frames,
+        progress,
     )
+}
+
+/// Encode timeout for `frames` frames at the project frame rate.
+fn timeout_for(script: &Script, frames: u64) -> Result<Duration, Error> {
+    encode_timeout(frames as f64 / f64::from(script.project.fps.max(1)))
 }
 
 fn encode_with_timeout(
@@ -200,6 +219,8 @@ fn encode_with_timeout(
     ffmpeg: &Path,
     cancel: &CancellationToken,
     timeout: Duration,
+    frames: u64,
+    progress: &mut dyn FnMut(Progress),
 ) -> Result<(), Error> {
     encode_files(
         script,
@@ -207,6 +228,8 @@ fn encode_with_timeout(
         ffmpeg,
         cancel,
         timeout,
+        frames,
+        progress,
         "frame_%06d.png",
         "scene.wav",
         "scene.mp4",
@@ -219,17 +242,22 @@ pub(super) fn encode_named(
     destination: &Path,
     ffmpeg: &Path,
     cancel: &CancellationToken,
+    frame_count: u64,
+    progress: &mut dyn FnMut(Progress),
     frames: &str,
     audio: &str,
     video_name: &str,
     manifest_name: &str,
 ) -> Result<(), Error> {
+    let timeout = timeout_for(script, frame_count)?;
     encode_files(
         script,
         destination,
         ffmpeg,
         cancel,
-        Duration::from_secs(300),
+        timeout,
+        frame_count,
+        progress,
         frames,
         audio,
         video_name,
@@ -243,6 +271,8 @@ fn encode_files(
     ffmpeg: &Path,
     cancel: &CancellationToken,
     timeout: Duration,
+    frame_count: u64,
+    progress: &mut dyn FnMut(Progress),
     frames: &str,
     audio: &str,
     video_name: &str,
@@ -261,6 +291,9 @@ fn encode_files(
             "-nostdin",
             "-v",
             "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
             "-n",
             "-protocol_whitelist",
             "file,pipe",
@@ -289,10 +322,43 @@ fn encode_files(
         .arg(remaining.to_string())
         .arg(directory.join(video_name))
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        .spawn()?;
-    let status = wait_encoder(child, cancel, timeout)?;
+        .spawn();
+    let mut child = child?;
+    // A reader thread drains the progress pipe so FFmpeg never blocks on it; the
+    // waiting loop below forwards the latest count. Nothing runs on the caller's UI thread.
+    let encoded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let reader = child.stdout.take().map(|pipe| {
+        let encoded = std::sync::Arc::clone(&encoded);
+        std::thread::spawn(move || {
+            use std::io::BufRead;
+            for line in std::io::BufReader::new(pipe).lines().map_while(Result::ok) {
+                if let Some(ProgressLine::Frame(n)) = parse_progress_line(&line) {
+                    encoded.store(n, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+        })
+    });
+    let mut reported = 0;
+    let status = wait_encoder_ticking(child, cancel, timeout, || {
+        let now = encoded
+            .load(std::sync::atomic::Ordering::Relaxed)
+            .min(frame_count);
+        if now != reported {
+            reported = now;
+            progress(Progress {
+                completed_frames: frame_count,
+                total_frames: frame_count,
+                encoded_frames: now,
+            });
+        }
+    });
+    // The child is reaped by now, so its pipe is closed and the reader ends.
+    if let Some(reader) = reader {
+        let _ = reader.join();
+    }
+    let status = status?;
     check(cancel)?;
     if !status.success() {
         return Err(invalid(format!(
@@ -322,9 +388,19 @@ fn encode_files(
 
 /// Wait for a spawned encoder, killing and reaping it on cancellation or timeout.
 pub(super) fn wait_encoder(
+    child: std::process::Child,
+    cancel: &CancellationToken,
+    timeout: Duration,
+) -> Result<std::process::ExitStatus, Error> {
+    wait_encoder_ticking(child, cancel, timeout, || {})
+}
+
+/// As [`wait_encoder`], calling `tick` on every poll (about every 25 ms).
+pub(super) fn wait_encoder_ticking(
     mut child: std::process::Child,
     cancel: &CancellationToken,
     timeout: Duration,
+    mut tick: impl FnMut(),
 ) -> Result<std::process::ExitStatus, Error> {
     let started = Instant::now();
     loop {
@@ -344,8 +420,14 @@ pub(super) fn wait_encoder(
             return Err(error);
         }
         match child.try_wait() {
-            Ok(Some(status)) => return Ok(status),
-            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Ok(Some(status)) => {
+                tick();
+                return Ok(status);
+            }
+            Ok(None) => {
+                tick();
+                std::thread::sleep(Duration::from_millis(25));
+            }
             Err(error) => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -390,7 +472,9 @@ mod tests {
             &destination,
             &encoder,
             &CancellationToken::new(),
-            Duration::from_millis(50)
+            Duration::from_millis(50),
+            1,
+            &mut |_| {}
         )
         .is_err());
         assert!(start.elapsed() < Duration::from_secs(5));
@@ -406,11 +490,58 @@ mod tests {
                     &destination,
                     &encoder,
                     &token,
-                    Duration::from_secs(5)
+                    Duration::from_secs(5),
+                    1,
+                    &mut |_| {}
                 ),
                 Err(Error::Cancelled)
             ));
         });
+        fs::remove_file(encoder).unwrap();
+        fs::remove_dir_all(destination).unwrap();
+    }
+
+    #[test]
+    fn encoder_progress_is_forwarded_as_clamped_encoded_frames() {
+        let (script, rendered) = crate::tests::fixture();
+        let destination = crate::tests::destination();
+        export_png_scene(
+            &script,
+            0,
+            &rendered,
+            &destination,
+            &CancellationToken::new(),
+            |_| {},
+        )
+        .unwrap();
+        // Fake encoder: emits a -progress block (one frame count above the total), then lingers.
+        let encoder = crate::tests::destination();
+        fs::write(
+            &encoder,
+            b"#!/bin/sh\nprintf 'frame=1\\nprogress=continue\\nframe=99\\nprogress=end\\n'\nsleep 0.5\n",
+        )
+        .unwrap();
+        fs::set_permissions(&encoder, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut seen = Vec::new();
+        let result = encode_with_timeout(
+            &script,
+            &destination,
+            &encoder,
+            &CancellationToken::new(),
+            Duration::from_secs(10),
+            4,
+            &mut |p| seen.push(p),
+        );
+        // No video file is produced by the fake encoder, so the stage fails afterwards.
+        assert!(result.is_err());
+        assert!(!seen.is_empty());
+        assert!(seen
+            .iter()
+            .all(|p| p.total_frames == 4 && p.encoded_frames <= 4));
+        assert_eq!(seen.last().unwrap().encoded_frames, 4);
+        assert!(seen
+            .windows(2)
+            .all(|w| w[0].encoded_frames < w[1].encoded_frames));
         fs::remove_file(encoder).unwrap();
         fs::remove_dir_all(destination).unwrap();
     }

@@ -493,7 +493,7 @@ impl State {
         }
         let mut switch_to = None;
         {
-            let draft = self.draft.as_ref().expect("draft loaded");
+            let draft = self.draft.as_ref()?;
             egui::ComboBox::from_id_salt("swap_actor")
                 .selected_text(draft.actor.as_str())
                 .show_ui(ui, |ui| {
@@ -512,8 +512,8 @@ impl State {
         if let Some(actor) = switch_to {
             self.reload(script, source, actor);
         }
-        let draft = self.draft.as_mut().expect("draft loaded");
-        let character = &script.characters[&draft.actor];
+        let draft = self.draft.as_mut()?;
+        let character = script.characters.get(&draft.actor)?;
         let rig = character.rig.as_ref();
         // Sets.
         ui.label(egui::RichText::new("Vaihtosarjat").strong());

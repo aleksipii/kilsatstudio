@@ -1,5 +1,8 @@
 # Remaining studio work and active agents
 
+> **Vanhentunut (superseded) 2026-12-23.** Tämä lista on päivätty 2026-10-25 eikä kuvaa nykytilaa. Ajantasainen tila: [status-audit-2026-12-23.md](status-audit-2026-12-23.md), [master-progress.md](master-progress.md), [release-checklist.md](release-checklist.md) ja [CHANGELOG.md](CHANGELOG.md). Sisältö säilytetty historiana; älä käytä sitä tehtävälistana.
+
+
 Updated 2026-10-25. The first packages below merged in PR #55 after PR #54.
 The authoritative requirements, completion marks and acceptance evidence remain
 in [master-progress.md](master-progress.md), based on the

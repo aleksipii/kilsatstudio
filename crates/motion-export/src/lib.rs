@@ -47,6 +47,7 @@ pub use preview_scene::ScenePreview;
 pub mod screen_video;
 mod storyboard;
 pub use storyboard::{export_storyboard, StoryboardReport, MAX_STORYBOARD_PANELS};
+mod encode_progress;
 mod sequence;
 mod streaming;
 pub use animated::{
@@ -54,6 +55,10 @@ pub use animated::{
     AnimatedOptions,
 };
 pub use color::ColorTag;
+pub use encode_progress::{
+    encode_timeout, fraction as encode_fraction, parse_progress_line, ProgressLine,
+    MAX_ENCODE_TIMEOUT, MIN_ENCODE_TIMEOUT,
+};
 pub use media::{export_mp4_scene, export_mp4_scene_with_art, export_mp4_scene_with_art_captions};
 use motion_lipsync::{AlignmentSource, Viseme};
 pub use motion_script::CaptionMode;
@@ -256,8 +261,12 @@ fn group_work(art: &ArtContext, script: &Script, frames: u64, overlap: bool) -> 
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Progress {
+    /// Frames rendered so far.
     pub completed_frames: u64,
     pub total_frames: u64,
+    /// Frames written by FFmpeg so far; zero until the encode stage of an MP4
+    /// export starts. Out of `total_frames`.
+    pub encoded_frames: u64,
 }
 #[derive(Debug)]
 pub struct Report {
@@ -270,6 +279,9 @@ pub enum Error {
     Cancelled,
     #[error("invalid scene export: {0}")]
     Invalid(String),
+    /// An output duration was NaN, infinite or negative.
+    #[error("export duration {seconds} s must be finite and not negative")]
+    InvalidDuration { seconds: f64 },
     #[error(transparent)]
     Io(#[from] std::io::Error),
     #[error(transparent)]
@@ -1005,6 +1017,7 @@ fn export_sequence(
         progress(Progress {
             completed_frames: 0,
             total_frames: total,
+            encoded_frames: 0,
         });
         let mut frames = Vec::with_capacity(total as usize);
         let mut config = frame_jobs(script, png);
@@ -1045,6 +1058,7 @@ fn export_sequence(
                 progress(Progress {
                     completed_frames: i + 1,
                     total_frames: total,
+                    encoded_frames: 0,
                 });
                 Ok(())
             },
