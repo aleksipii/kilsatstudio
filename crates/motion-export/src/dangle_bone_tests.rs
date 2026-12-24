@@ -119,7 +119,7 @@ fn red_centroid(rgba: &[u8], width: u32) -> Option<(f64, f64)> {
             n += 1.0;
         }
     }
-    (n > 20.0).then(|| (x / n + 0.5, y / n + 0.5))
+    (n > 20.0).then_some((x / n + 0.5, y / n + 0.5))
 }
 
 #[test]
