@@ -166,7 +166,8 @@ fn summarize(output: &str, code: Option<i32>, stderr: &str) -> Result<String, St
     } else {
         let errors = report["errors"]
             .as_array()
-            .unwrap()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
             .iter()
             .map(|v| {
                 v.as_str()

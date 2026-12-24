@@ -969,7 +969,9 @@ impl Document {
                     if depth >= MAX_GROUP_DEPTH {
                         return invalid("artwork exceeds group depth 8");
                     }
-                    let group = doc.groups.iter().find(|g| &g.id == id).unwrap();
+                    let Some(group) = doc.groups.iter().find(|g| &g.id == id) else {
+                        return invalid("unknown artwork order item");
+                    };
                     visit(doc, &group.children, Some(scope), depth + 1, seen)?;
                 }
             }
@@ -1007,13 +1009,17 @@ impl Document {
                 }
                 match unit {
                     ArtUnit::Layer(id) => {
-                        let l = doc.layers.iter().find(|l| &l.id == id).unwrap();
+                        let Some(l) = doc.layers.iter().find(|l| &l.id == id) else {
+                            continue;
+                        };
                         if angle.map_or(l.is_active(time), |a| l.shows(time, a)) {
                             out.push(CompositionStep::Layer(l));
                         }
                     }
                     ArtUnit::Group(id) => {
-                        let g = doc.groups.iter().find(|g| &g.id == id).unwrap();
+                        let Some(g) = doc.groups.iter().find(|g| &g.id == id) else {
+                            continue;
+                        };
                         if g.visible {
                             out.push(CompositionStep::EnterGroup(g));
                             emit(doc, &g.children, scene, plane, (time, angle), out);

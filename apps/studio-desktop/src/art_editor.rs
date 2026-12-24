@@ -1390,8 +1390,9 @@ impl Editor {
             }
         }
         if response.drag_stopped() && self.points.len() >= 2 {
-            let first = &self.points[0];
-            let last = self.points.last().unwrap();
+            let (Some(first), Some(last)) = (self.points.first(), self.points.last()) else {
+                return;
+            };
             let bounds = Rect {
                 x: first.x.min(last.x),
                 y: first.y.min(last.y),
