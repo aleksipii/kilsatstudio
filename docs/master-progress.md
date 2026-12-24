@@ -1,12 +1,28 @@
 # Master prompt implementation and acceptance tracker
 
 Source of requirements: [master build prompt](master-build-prompt.md). Header
-last edited 2026-11-02; the newest entries are dated 2026-12-23, and a consolidated status is in
-[status-audit-2026-12-23.md](status-audit-2026-12-23.md). A checked item identifies integrated, inspected implementation, not a
+last edited 2026-12-23 (entries run up to #280); a consolidated status is in
+[status-audit-2026-12-23.md](status-audit-2026-12-23.md), the changelog in
+[CHANGELOG.md](CHANGELOG.md) and the release state in [release-checklist.md](release-checklist.md). A checked item identifies integrated, inspected implementation, not a
 claim that every hardware or product acceptance test has passed. An unchecked
 item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
+
+## Status audit, repo hygiene bookkeeping and a dependency bump — PRs #269, #274, #280 (2026-12-23)
+
+Merged with the user's authorisation as merge commits (`89593de` for #269, `4ab5803` for #274, `6d6a080` for #280; #269's branch
+had `origin/main` merged into it first, `5dea28f`).
+- #269: added `docs/status-audit-2026-12-23.md` (done / not done with V/L/? confidence levels) and refreshed stale status
+  lines in `docs/world-engine-agents.md` and this file's header. Documentation only; no tests were part of it.
+- #274: recorded #270 in this file. Documentation only.
+- #280: Dependabot bump of `serde` 1.0.229 to 1.0.230 (`Cargo.lock`/manifest only). It is the first Dependabot PR merged after #270 added
+  `.github/dependabot.yml`. No separate local test run is recorded for it here; the combined wave-1 check below predates it.
+- Wave-1 combined local check (macOS, Apple Silicon; #270, #271, #272, #273 merged together in a throwaway branch):
+  `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` (0 warnings), `cargo test --workspace` 1922 passed /
+  0 failed / 16 ignored. That is the latest verified full test result; it was not re-run on `main` after #274 or #280.
+- CI on `main` at `6d6a080` was still queued/pending when this entry was written (several macOS jobs were cancelled or
+  queued on the previous commits), so "green" is not confirmed.
 
 ## Technical-debt fixes from the status audit — PRs #271, #272, #273 (2026-12-23)
 
