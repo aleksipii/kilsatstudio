@@ -1,0 +1,66 @@
+# Composite action: cache the Cargo registry and the target directory.
+#
+# Usage: call AFTER the Rust toolchain step and BEFORE any cargo command,
+# and only in jobs that run cargo:
+#
+#   - uses: ./.github/actions/setup-rust-cache
+#     with:
+#       key-suffix: check      # optional, separates caches of different jobs
+#       save: ''               # default: pull_request runs only restore, others also save
+#
+# The checkout step must run first so the local action and Cargo.lock exist.
+# Only actions/cache is used (no third-party cache action).
+#
+# Key: os + arch + rustc version + hash(Cargo.lock, rust-toolchain.toml) + suffix.
+# rust-toolchain.toml is optional; hashFiles ignores it when absent.
+# Trade-off: target/ can be large; the repository cache quota is 10 GB and
+# entries are evicted least-recently-used. Pull request runs should pass
+# save: 'false' so they restore main's cache without evicting it.
+name: setup-rust-cache
+description: Restore (and optionally save) the Cargo registry and target directory caches.
+
+inputs:
+  key-suffix:
+    description: Extra string appended to the cache key to separate caches of different jobs.
+    required: false
+    default: ''
+  save:
+    description: "'true' to save the cache at the end of the job, 'false' to only restore. Empty (default): save except on pull_request runs, so PRs never evict the main-branch cache."
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - name: Read rustc version
+      id: rustc
+      shell: bash
+      run: echo "version=$(rustc --version | tr ' ' '-' | tr -d '()')" >> "$GITHUB_OUTPUT"
+
+    - name: Restore and save Rust cache
+      if: inputs.save == 'true' || (inputs.save == '' && github.event_name != 'pull_request')
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ inputs.key-suffix }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: |
+          rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ inputs.key-suffix }}-
+          rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-
+
+    - name: Restore Rust cache (read-only)
+      if: inputs.save == 'false' || (inputs.save == '' && github.event_name == 'pull_request')
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          target
+        key: rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ inputs.key-suffix }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+        restore-keys: |
+          rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-${{ inputs.key-suffix }}-
+          rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-
