@@ -45,6 +45,9 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("cannot turn at {} s in the middle of a walk", "hahmo ei voi kääntyä kohdassa {0} s kesken kävelyn"),
     ("cannot {} in the middle of a walk", "asentoa {0} ei voi vaihtaa kesken kävelyn"),
     ("MotionScript unsupported: {}", "MotionScript-komentoa ei tueta: {0}"),
+    ("event {}: supported commands are {}", "tapahtumaa {0} ei tueta; tuetut komennot: {1}"),
+    ("UnsupportedSceneMarker at bytes {}: scene markers are not implemented in this intake slice; one story scene per file", "Kohtausmerkkejä ei tueta (tavut {0}); yhdessä tiedostossa on yksi tarinakohtaus"),
+    ("UnrecognizedLine at bytes {}: expected a timed line '[start–end] …'; continuation lines are not supported", "Tunnistamaton rivi (tavut {0}): odotettiin aikarivi '[alku–loppu] …'; jatkorivejä ei tueta"),
     ("source is {} bytes; the limit is {} bytes", "käsikirjoitus on {0} tavua; raja on {1} tavua"),
     ("MotionScript validation: {}", "MotionScript-tarkistus: {0}"),
     ("screenplay intake failed with {} error(s); first: {}", "käsikirjoituksen tuonti epäonnistui ({0} virhettä); ensimmäinen: {1}"),
@@ -64,6 +67,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("scene and output dimensions must be between 1 and 8192 pixels", "kohtauksen ja tulosteen koon täytyy olla 1-8192 kuvapistettä"),
     ("scene exceeds the 256 actor limit", "kohtauksessa on enemmän kuin 256 hahmoa"),
     ("scene export cancelled", "kohtauksen vienti peruttu"),
+    ("export duration {} s must be finite and not negative", "viennin kesto {0} s ei ole kelvollinen: sen täytyy olla äärellinen eikä negatiivinen"),
     ("invalid scene export: {}", "kohtauksen vienti on virheellinen: {0}"),
     ("invalid sequence: {}", "virheellinen jakso: {0}"),
     ("unknown actor {}; characters are {}", "tuntematon hahmo {0}; hahmot: {1}"),
@@ -656,5 +660,21 @@ mod tests {
             localize("Kohtaus scene_2: 24 fps"),
             "Kohtaus scene_2: 24 fps"
         );
+    }
+
+    #[test]
+    fn unsupported_command_and_intake_messages_have_finnish_templates() {
+        let cmd =
+            localize("MotionScript unsupported: event dance: supported commands are speak, move");
+        assert!(cmd.contains("ei tueta") && cmd.contains("dance"), "{cmd}");
+        assert!(!cmd.contains("supported commands"), "{cmd}");
+        for english in [
+            "UnsupportedSceneMarker at bytes 10..20: scene markers are not implemented in this intake slice; one story scene per file",
+            "UnrecognizedLine at bytes 4..9: expected a timed line '[start–end] …'; continuation lines are not supported",
+        ] {
+            let out = localize(english);
+            assert!(!out.contains("Virhe (tekninen"), "{out}");
+            assert!(!out.contains("not implemented") && !out.contains("continuation"), "{out}");
+        }
     }
 }

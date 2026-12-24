@@ -62,7 +62,7 @@ impl XSheetPanel {
     pub fn new() -> Self {
         let (tx, tasks) = mpsc::sync_channel::<Task>(1);
         let (done, rx) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name("xsheet".into())
             .spawn(move || {
                 while let Ok(task) = tasks.recv() {
@@ -90,13 +90,14 @@ impl XSheetPanel {
                     }
                 }
             })
-            .expect("spawn X-sheet worker");
+            .err()
+            .map(|e| format!("X-sheet-työsäiettä ei voitu käynnistää: {e}"));
         Self {
             tx,
             rx,
             requested: None,
             sheet: None,
-            status: String::new(),
+            status: spawned.unwrap_or_default(),
             path: String::new(),
             format: Format::Csv,
             follow: true,

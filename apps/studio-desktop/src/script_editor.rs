@@ -20,6 +20,15 @@ pub fn syntax_error(source: &str) -> Option<(usize, usize)> {
     }
 }
 
+/// Headline for a failed script check: unsupported commands are reported
+/// distinctly from syntax and validation errors.
+pub fn failure_headline(error: Option<&motion_script::Error>) -> &'static str {
+    match error {
+        Some(motion_script::Error::Unsupported(_)) => "Käsikirjoituksessa on tukematon komento",
+        _ => "Käsikirjoituksen tarkistus epäonnistui",
+    }
+}
+
 /// Character offset of a 1-based line and column, clamped to the text.
 pub fn char_index(source: &str, line: usize, column: usize) -> usize {
     let mut index = 0;
@@ -295,6 +304,27 @@ pub fn layouter(ui: &egui::Ui, text: &str, wrap_width: f32) -> std::sync::Arc<eg
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unsupported_commands_are_reported_distinctly_from_syntax_errors() {
+        let unsupported = motion_script::parse(
+            "version: 1\ncharacters: {}\nscenes:\n  - id: s\n    duration: 1\n    events:\n      - type: dance\n",
+        )
+        .err();
+        assert!(
+            matches!(unsupported, Some(motion_script::Error::Unsupported(_))),
+            "{unsupported:?}"
+        );
+        assert_eq!(
+            failure_headline(unsupported.as_ref()),
+            "Käsikirjoituksessa on tukematon komento"
+        );
+        let syntax = motion_script::parse("a: [").err();
+        assert_eq!(
+            failure_headline(syntax.as_ref()),
+            "Käsikirjoituksen tarkistus epäonnistui"
+        );
+    }
 
     fn kinds(line: &str) -> Vec<(String, Kind)> {
         let mut spans = Vec::new();

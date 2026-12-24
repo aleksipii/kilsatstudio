@@ -85,6 +85,7 @@ mod viseme_lane;
 mod voice_editor;
 mod webcam_pose;
 mod welcome;
+mod world_panel;
 mod xsheet_panel;
 
 use crate::a11y::Named;
@@ -310,6 +311,7 @@ struct Studio {
     /// Set dressing and time-of-day panel; UI state only.
     set_dressing: set_dressing::SetDressing,
     background_panel: background_panel::BackgroundPanel,
+    world_panel: world_panel::WorldPanel,
     sequence_revision: u64,
     document_revision: u64,
     sequence_images: Option<Arc<std::collections::BTreeMap<String, motion_art::ImageResource>>>,
@@ -519,6 +521,7 @@ impl Default for Studio {
             onion_skin: Default::default(),
             set_dressing: Default::default(),
             background_panel: Default::default(),
+            world_panel: Default::default(),
             sequence_revision: 0,
             document_revision: 0,
             sequence_images: None,
@@ -2318,13 +2321,13 @@ impl Studio {
     fn validate(&mut self) {
         self.flush_text_edit();
         self.stop_playback();
-        match motion_script::parse(&self.source)
-            .map_err(|e| e.to_string())
-            .and_then(|script| {
-                let jobs = dialogue_jobs(&script, Path::new(&self.project_root))
-                    .map_err(|e| e.to_string())?;
-                Ok((script, jobs))
-            }) {
+        let parsed = motion_script::parse(&self.source);
+        let headline = script_editor::failure_headline(parsed.as_ref().err());
+        match parsed.map_err(|e| e.to_string()).and_then(|script| {
+            let jobs =
+                dialogue_jobs(&script, Path::new(&self.project_root)).map_err(|e| e.to_string())?;
+            Ok((script, jobs))
+        }) {
             Ok((script, jobs)) => {
                 self.scene_index = self.scene_index.min(script.scenes.len().saturating_sub(1));
                 self.script = Some(script);
@@ -2346,7 +2349,7 @@ impl Studio {
                 self.jobs.clear();
                 self.preview = None;
                 self.source_error = script_editor::syntax_error(&self.source);
-                self.set_error(format!("Käsikirjoituksen tarkistus epäonnistui: {e}"));
+                self.set_error(format!("{headline}: {e}"));
             }
         }
     }
@@ -6274,6 +6277,8 @@ impl Studio {
                         (script.project.width, script.project.height),
                         &mut self.art_editor,
                     );
+                    self.world_panel
+                        .ui(ui, &mut document.art, &scene.id, &mut self.art_editor);
                     self.set_dressing.ui(
                         ui,
                         &mut document.art,
@@ -7555,7 +7560,17 @@ impl Studio {
                 .show_percentage(),
             );
             if progress.completed_frames >= progress.total_frames {
-                ui.label("Kuvaruudut valmiit; viimeistellään ja pakataan…");
+                if progress.encoded_frames > 0 {
+                    ui.label(format!(
+                        "Pakataan videota: {:.0} %",
+                        motion_export::encode_fraction(
+                            progress.encoded_frames,
+                            progress.total_frames
+                        ) * 100.0
+                    ));
+                } else {
+                    ui.label("Kuvaruudut valmiit; viimeistellään ja pakataan…");
+                }
             }
             ui.label(format!(
                 "{} / {} kuvaruutua",
