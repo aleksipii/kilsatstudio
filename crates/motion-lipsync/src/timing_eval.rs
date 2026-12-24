@@ -169,7 +169,7 @@ pub fn energy_envelope(samples: &[f32], config: EnvelopeConfig) -> Envelope {
 /// `X`. Unknown characters are treated as closed.
 pub fn common_shape(shape: char) -> char {
     match shape {
-        'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H' => shape,
+        'B'..='H' => shape,
         _ => 'X',
     }
 }
