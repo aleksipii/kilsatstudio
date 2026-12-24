@@ -550,6 +550,7 @@ pub(crate) fn encode(
             progress(Progress {
                 completed_frames: frame + 1,
                 total_frames: total,
+                encoded_frames: 0,
             });
         }
         drop(input);
