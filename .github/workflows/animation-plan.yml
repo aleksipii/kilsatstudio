@@ -1,6 +1,7 @@
 name: Animation design contracts
 on:
   push:
+    branches: [main, kilsatstudio1.0]
     paths:
       - 'docs/automation/**'
       - 'examples/automation/**'
@@ -17,6 +18,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   design-contracts:
     runs-on: ubuntu-latest
