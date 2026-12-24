@@ -1,11 +1,25 @@
 name: macOS practical preview
 on:
   pull_request:
+    # Skip docs-only and CI-unrelated PRs. The build packages
+    # docs/practical-testing.md, so that file still triggers the run. Push and
+    # workflow_dispatch runs are never path-filtered.
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/practical-testing.md'
+      - '!*.md'
+      - '!.github/**'
+      - '.github/workflows/macos-preview.yml'
+      - '.github/actions/**'
   push:
     branches: [main, kilsatstudio1.0]
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   apple-silicon-preview:
     runs-on: macos-15
