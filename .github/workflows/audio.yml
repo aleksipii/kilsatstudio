@@ -2,12 +2,14 @@ name: Audio foundation
 on:
   push:
     branches: [main, kilsatstudio1.0]
-    paths-ignore: &docs_only
+    paths-ignore:
       # The licence check compares docs/third-party-license-report.md, so keep it.
       - 'docs/**'
       - '!docs/third-party-license-report.md'
   pull_request:
-    paths-ignore: *docs_only
+    paths-ignore:
+      - 'docs/**'
+      - '!docs/third-party-license-report.md'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
