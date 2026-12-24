@@ -2,7 +2,9 @@ name: Production season renders
 on:
   push:
     branches: [feat/production-animation-pipeline, main]
-    paths: [.github/production-render-request.json]
+    paths:
+      - .github/production-render-request.json
+      - .github/workflows/production-season-previews.yml
   workflow_dispatch:
     inputs:
       allow_downloads:
@@ -13,7 +15,7 @@ permissions:
   contents: read
 concurrency:
   group: season-review-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   season-group:
     if: github.event_name == 'push' || inputs.allow_downloads
