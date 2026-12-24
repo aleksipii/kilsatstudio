@@ -6,7 +6,7 @@
 #   - uses: ./.github/actions/setup-rust-cache
 #     with:
 #       key-suffix: check      # optional, separates caches of different jobs
-#       save: ${{ github.event_name == 'push' }}   # only main/push runs write
+#       save: ''               # default: pull_request runs only restore, others also save
 #
 # The checkout step must run first so the local action and Cargo.lock exist.
 # Only actions/cache is used (no third-party cache action).
@@ -25,9 +25,9 @@ inputs:
     required: false
     default: ''
   save:
-    description: "'true' to save the cache at the end of the job, 'false' to only restore."
+    description: "'true' to save the cache at the end of the job, 'false' to only restore. Empty (default): save except on pull_request runs, so PRs never evict the main-branch cache."
     required: false
-    default: 'true'
+    default: ''
 
 runs:
   using: composite
@@ -38,7 +38,7 @@ runs:
       run: echo "version=$(rustc --version | tr ' ' '-' | tr -d '()')" >> "$GITHUB_OUTPUT"
 
     - name: Restore and save Rust cache
-      if: inputs.save == 'true'
+      if: inputs.save == 'true' || (inputs.save == '' && github.event_name != 'pull_request')
       uses: actions/cache@v4
       with:
         path: |
@@ -52,7 +52,7 @@ runs:
           rust-${{ runner.os }}-${{ runner.arch }}-${{ steps.rustc.outputs.version }}-
 
     - name: Restore Rust cache (read-only)
-      if: inputs.save != 'true'
+      if: inputs.save == 'false' || (inputs.save == '' && github.event_name == 'pull_request')
       uses: actions/cache/restore@v4
       with:
         path: |
