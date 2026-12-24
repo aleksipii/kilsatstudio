@@ -49,7 +49,7 @@ jobs:
           assert request['voices'] == {'AINO': 'af_heart', 'RANE': 'am_michael'}
           assert (request['render_profile'], request['fps']) == ('full_hd', 24)
           PY
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         id: python
         with:
           python-version: '3.12'
