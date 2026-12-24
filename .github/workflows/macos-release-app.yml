@@ -8,7 +8,7 @@ permissions:
   contents: read
 concurrency:
   group: release-app-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   release-app:
     runs-on: macos-15

@@ -9,6 +9,7 @@ on:
       - tests/test_stick_studio_pack.py
       - docs/professional-studio-next.md
       - crates/**
+      - Cargo.toml
       - Cargo.lock
   push:
     branches: [main, feat/stick-studio-asset-pack, feat/stick-studio-joints-and-props]
@@ -20,13 +21,14 @@ on:
       - tests/test_stick_studio_pack.py
       - docs/professional-studio-next.md
       - crates/**
+      - Cargo.toml
       - Cargo.lock
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: stick-studio-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   real-asset-pack:
     runs-on: ubuntu-latest

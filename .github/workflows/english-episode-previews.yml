@@ -22,7 +22,7 @@ permissions:
   contents: read
 concurrency:
   group: english-episodes-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 jobs:
   english-episodes:
     if: github.event_name == 'push' || inputs.allow_downloads

@@ -1,5 +1,8 @@
 # Koeta Studio 1.0
 
+> **Tilabanneri 2026-12-23.** Tämä dokumentti kuvaa suunniteltua 1.0-julkaisua. Todellinen tila: `v1.0.0`-tagia ei ole, Developer ID -allekirjoitusta ja notarisointia ei ole ajettu oikealla identiteetillä, fyysisen Macin hyväksyntää ei ole suoritettu, seitsemän lisenssikohtaa on auki ja `distribution_approved` on `false`. Katso [release-checklist.md](release-checklist.md) ja [status-audit-2026-12-23.md](status-audit-2026-12-23.md) kohta 3.4. Sisältö on säilytetty ennallaan.
+
+
 Koeta Studio 1.0 on ensimmäinen versioitu julkaisu macOS-työpöytäsovelluksesta
 (Apple Silicon, macOS 13+). Sovellus on nimeltään **Koeta Studio.app**, versio
 1.0.0, tunniste `studio.kilsat.studio`.

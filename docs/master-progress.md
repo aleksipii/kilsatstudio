@@ -1,12 +1,67 @@
 # Master prompt implementation and acceptance tracker
 
 Source of requirements: [master build prompt](master-build-prompt.md). Header
-last edited 2026-11-02; the newest entries are dated 2026-12-23, and a consolidated status is in
-[status-audit-2026-12-23.md](status-audit-2026-12-23.md). A checked item identifies integrated, inspected implementation, not a
+last edited 2026-12-24 (entries run up to #289); a consolidated status is in
+[status-audit-2026-12-23.md](status-audit-2026-12-23.md), the changelog in
+[CHANGELOG.md](CHANGELOG.md) and the release state in [release-checklist.md](release-checklist.md). A checked item identifies integrated, inspected implementation, not a
 claim that every hardware or product acceptance test has passed. An unchecked
 item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
+
+## Finish wave: reliability, export, world panel, a11y, toolchain pin, CI speedup — PRs #281–#289 (2026-12-24)
+
+Merged with the user's authorisation as merge commits. The user chose to merge once the Ubuntu jobs were green because GitHub's
+macOS runner queue stalled for many hours (jobs queued 5+ hours and were cancelled with 0 steps). **No PR in this wave had its
+macOS jobs finished green at merge time.** The substitute was a local macOS (Apple Silicon) run on a throwaway combined branch.
+- #287 (`ecdd3e3`): regenerated `THIRD-PARTY-LICENSES.txt` for serde 1.0.230. #280 had been merged without macOS CI and the
+  macOS-only `scripts/third_party_licenses.py --check` step failed on every later PR. `rust (macos-latest)` passed on #287.
+- #289 (`21cd778`): Rust 1.101.0 (stable since 2026-12-22) added clippy rules that failed `-D warnings` on every new CI run:
+  `manual_range_patterns` (motion-lipsync), `unnecessary_lazy_evaluations` (motion-render parallax, motion-export dangle test).
+  Verified by running `cargo +1.101.0 clippy --workspace --all-targets` and the gpu-feature clippy: 0 errors.
+- #288 (`207f70e`): CI speedup. `audio.yml` no longer double-runs on push + pull_request, docs-only PRs skip the macOS
+  workflows, path filters completed for export-qa, screen-video, asset-library and ipad-app, concurrency groups per PR,
+  shared `.github/actions/setup-rust-cache` (PRs only restore). Not measured yet: expected macOS jobs per PR 4 -> 2, docs-only 0.
+- #284 (`2afd2e2`): AccessKit names for the spring editor DragValues, headless a11y audit test; documents that Dock > Quit
+  still bypasses the unsaved-work guard (needs an `applicationShouldTerminate` hook; not attempted without a real window).
+- #282 (`b12741b`): `rust-toolchain.toml` pins 1.100.1 (rustfmt, clippy). CI now builds with the pin instead of stable until it
+  is bumped by hand (Dependabot does not bump it).
+- #283 (`ad205e1`): `world_panel.rs` ("Maailmapaikka"): load a library folder on a worker thread, list locations with
+  `Manifest.world`, apply derived lights to the scene as one undoable transaction. Weather is NOT wired (no document field or
+  render pass for time-varying clouds/fog). No folder picker; never exercised in a real window.
+- #285 (`914c0ad`): removed user-reachable unwrap/expect panics, distinct "unsupported command" headline and Finnish templates,
+  `story_worker` cancellation (`cancel_through`, not yet called by the UI).
+- #286 (`2086703`): `motion_export::encode_timeout` (300 s floor + 30 s per output second, 4 h cap, typed `InvalidDuration`),
+  ffmpeg `-progress pipe:1` parsing into `Progress.encoded_frames` ("Pakataan videota: N %"). Real ffmpeg not run (fixture and
+  fake-encoder tests only); streaming/ProRes/animated encoders keep their own timeouts.
+- #281 (`64959b3`): release docs refresh: `docs/user-guide.md`, `docs/CHANGELOG.md`, `docs/release-checklist.md`, status banners.
+  The guide was not tried in a real window.
+- Local verification (Apple Silicon, throwaway branch with #281–#287 combined): `cargo fmt --all --check`, `cargo check
+  --workspace`, `cargo clippy --keep-going --workspace --all-targets -- -D warnings` (1.100.1, then 1.101.0 workspace and gpu
+  feature), `cargo test --workspace --all-targets` 1949 passed / 0 failed / 16 ignored (100 suites), licence check passed.
+- Kokoro on this Mac (not part of a PR): the profile venv pointed at a deleted temporary Python; after the user approved, a
+  verified python-build-standalone 3.12.16 was installed under `~/Library/Application Support/Koeta Studio/python312` and the
+  venv repointed. `doctor.py` ok; real CPU synthesis ran for `af_heart` and `am_michael` at speeds 1.0 and 1.25 (24 kHz mono
+  PCM16, non-silent). Nothing was listened to, offline mode was not tested by disabling the network, alignment is `not_aligned`.
+- Still open: macOS jobs of this wave were never seen green; main CI after the merges was pending when written. Dependabot
+  #275, #277, #278, #279 are unmerged (#279 needs main merged in for the 1.101 fixes) and #276 (resvg) still breaks the build.
+  The desktop app was never opened in a window (no computer-use tools in this session); the manual list is
+  `~/Desktop/Koeta-testauslista.md`. Hardware, notarisation, licence and Fresco items are unchanged.
+
+## Status audit, repo hygiene bookkeeping and a dependency bump — PRs #269, #274, #280 (2026-12-23)
+
+Merged with the user's authorisation as merge commits (`89593de` for #269, `4ab5803` for #274, `6d6a080` for #280; #269's branch
+had `origin/main` merged into it first, `5dea28f`).
+- #269: added `docs/status-audit-2026-12-23.md` (done / not done with V/L/? confidence levels) and refreshed stale status
+  lines in `docs/world-engine-agents.md` and this file's header. Documentation only; no tests were part of it.
+- #274: recorded #270 in this file. Documentation only.
+- #280: Dependabot bump of `serde` 1.0.229 to 1.0.230 (`Cargo.lock`/manifest only). It is the first Dependabot PR merged after #270 added
+  `.github/dependabot.yml`. No separate local test run is recorded for it here; the combined wave-1 check below predates it.
+- Wave-1 combined local check (macOS, Apple Silicon; #270, #271, #272, #273 merged together in a throwaway branch):
+  `cargo fmt --all --check`, `cargo clippy --workspace --all-targets` (0 warnings), `cargo test --workspace` 1922 passed /
+  0 failed / 16 ignored. That is the latest verified full test result; it was not re-run on `main` after #274 or #280.
+- CI on `main` at `6d6a080` was still queued/pending when this entry was written (several macOS jobs were cancelled or
+  queued on the previous commits), so "green" is not confirmed.
 
 ## Technical-debt fixes from the status audit — PRs #271, #272, #273 (2026-12-23)
 
@@ -31,8 +86,11 @@ Still open:
 - #273 cannot cancel running work; a stale result is dropped instead. The `parse()` limit might in theory trip on a
   re-serialised near-1 MiB script inside the compiler (untested). Seek and `scene.duration` callers in other crates are
   covered only by the workspace test run.
-- #270 (`.gitignore` additions and `dependabot.yml`) is open; `deny.toml` was left out because `cargo-deny` is not
-  installed and the licence allow-list could not be derived reliably.
+- #270 (merged `669f58b`, 2026-12-23): `.gitignore` now ignores `*.safetensors`, `*.gguf`, `.env`, `*.p12`, `*.pem`,
+  `.DS_Store`, `*.dmg` (`git ls-files -ci --exclude-standard` is empty on main), and `.github/dependabot.yml` was added
+  (cargo and github-actions, weekly, at most 3 open PRs each). `deny.toml` was left out because `cargo-deny` is not
+  installed and the licence allow-list could not be derived reliably; it needs the owner's permission to install the tool.
+  `*.bin` was deliberately not added to `.gitignore`. CI at merge was not checked.
 
 ## World example pack — PR #267 (2026-12-23)
 
@@ -3482,3 +3540,17 @@ Yhä auki:
   Säännöt-lomake leikkautuu oikealta; vedettävän raajan vapautus ei ole kytketty.
 - Tallenna nimellä (#229) ikkunassa, kilsat-season Aino/Rane, STAN, englanninkielinen demo.
 - Ääni, puhe, kamera, VoiceOver, suun ajoitus oikeaa puhetta vastaan: testaamatta.
+
+## Nimet ja lopetus (feat/a11y-names-quit)
+
+- Jousieditorin (`dangle_editor.rs`) viisi `DragValue`-kenttää (massa, jäykkyys, vaimennus,
+  kärjen x ja y) saivat AccessKit-nimen; uusi testi tarkistaa editorin nimet ja 28 pt:n
+  osumakohteet. Muissa `src/*.rs`-tiedostoissa kaikki `DragValue`-, `TextEdit`- ja
+  `ComboBox::from_id_salt` -kontrollit olivat jo nimettyjä (tarkistettu skriptillä).
+- Cmd+Q: `quit_menu.rs` ohjaa valikon Lopeta-kohdan ikkunan sulkemiseen ja
+  `request_quit` käyttää suojaikkunaa; testi `quit_and_close_shortcuts_respect_unsaved_changes`
+  kattaa tämän ilman ikkunaa. Yllä oleva "Cmd+Q ei kysy" -huomio on siis vanhentunut.
+- Yhä auki: Dockin "Lopeta" lähettää `terminate:`-viestin suoraan sovellukselle, ei valikon
+  kautta, joten se ohittaa suojaikkunan; `on_exit` kirjoittaa palautuskopion. Ratkaisu vaatii
+  sovellusdelegaatin `applicationShouldTerminate:`-koukun, jota ei voi turvallisesti
+  todentaa ilman oikeaa ikkunaa. Cmd+Q-ohjausta ei ole kokeiltu oikeassa macOS-ikkunassa.

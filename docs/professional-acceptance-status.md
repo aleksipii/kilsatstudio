@@ -1,5 +1,8 @@
 # Ammattitason hyväksyntä: nykytila
 
+> **Vanhentunut (stale) 2026-12-23.** Tilat ovat 2026-12-15 tilanteesta (V0, vain dokumentit). Myöhempien aaltojen (#233–#246) korjauksia ei ole kirjattu tähän, eikä yhtään kohtaa ole tässä PR:ssä testattu uudelleen. Ajantasainen kuva: [status-audit-2026-12-23.md](status-audit-2026-12-23.md) kohta 3.3 ja [release-checklist.md](release-checklist.md). Taulukon LÄPI/KAATUI/EI TESTATTU-arvoja ei ole muutettu.
+
+
 Kriteerit: [professional-acceptance.md](professional-acceptance.md). Tila on LÄPI,
 KAATUI tai EI TESTATTU. Päivitetty: 2026-12-15 (V0, vain dokumentit; yhtään
 mittausta ei ajettu tämän PR:n yhteydessä).

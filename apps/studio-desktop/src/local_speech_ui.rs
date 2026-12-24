@@ -122,11 +122,14 @@ fn save_profile(fields: ProfileFields) -> Result<std::path::PathBuf, String> {
     {
         return Err("Piper-äänen tunnuksen on alettava piper_.".into());
     }
+    let Some(parent) = destination.parent() else {
+        return Err("Anna uuden JSON-tiedoston koko polku olemassa olevaan kansioon.".into());
+    };
     let profile = motion_tts::PiperConfig {
         executable,
         model_path: model,
         config_path: config,
-        cache_directory: destination.parent().unwrap().join("piper-cache"),
+        cache_directory: parent.join("piper-cache"),
         preset: fields.preset,
         model_version: "operator-selected; exact model/config hashes checked at inference".into(),
         environment_identity:

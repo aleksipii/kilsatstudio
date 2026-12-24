@@ -8,14 +8,15 @@ on:
       - 'apps/studio-ipad/**'
       - 'crates/**'
       - 'scripts/build_ipad_core.sh'
+      - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/ipad-app.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: ipad-app-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   ipad-build:
     runs-on: macos-15
@@ -25,6 +26,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-ios, aarch64-apple-ios-sim
+      - uses: ./.github/actions/setup-rust-cache
+        with:
+          key-suffix: ipad
       - name: Test the C interface
         run: cargo test --locked -p motion-ffi
       - name: Build the Rust core for iPad and the iPad simulator

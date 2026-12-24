@@ -421,6 +421,7 @@ mod tests {
                 progress(Progress {
                     completed_frames,
                     total_frames: 10_000,
+                    encoded_frames: 0,
                 });
             }
             ready.send(()).unwrap();
