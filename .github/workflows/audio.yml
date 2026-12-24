@@ -1,19 +1,34 @@
 name: Audio foundation
-on: [push, pull_request]
+on:
+  push:
+    branches: [main, kilsatstudio1.0]
+    paths-ignore:
+      # The licence check compares docs/third-party-license-report.md, so keep it.
+      - 'docs/**'
+      - '!docs/third-party-license-report.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/**'
+      - '!docs/third-party-license-report.md'
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   rust:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: ./.github/actions/setup-rust-cache
+        with:
+          key-suffix: audio-rust-${{ matrix.os }}
       - run: cargo fmt --all --check
       - run: cargo check --workspace
       - run: cargo clippy --keep-going --workspace --all-targets -- -D warnings
@@ -60,14 +75,19 @@ jobs:
 
   gpu-contracts:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+      - uses: ./.github/actions/setup-rust-cache
+        with:
+          key-suffix: audio-gpu-${{ matrix.os }}
       - run: cargo test --locked -p motion-render --features gpu --lib
       - run: cargo test --locked -p motion-render --features gpu --example gpu_scene_probe
       - run: cargo clippy --keep-going --locked -p motion-render --features gpu --all-targets -- -D warnings
@@ -78,6 +98,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - uses: ./.github/actions/setup-rust-cache
+        with:
+          key-suffix: audio-media
       - name: Ensure local test encoder
         timeout-minutes: 5
         shell: bash
