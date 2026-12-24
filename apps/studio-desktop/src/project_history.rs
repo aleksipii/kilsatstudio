@@ -190,8 +190,9 @@ impl History {
         if before != after && self.undo.back().is_some_and(|top| top.snapshot == after) {
             self.bytes -= self.redo.iter().map(|e| e.bytes).sum::<usize>();
             self.redo.clear();
-            let top = self.undo.pop_back().unwrap();
-            self.bytes -= top.bytes;
+            if let Some(top) = self.undo.pop_back() {
+                self.bytes -= top.bytes;
+            }
             let entry = Entry::new(before);
             self.bytes += entry.bytes;
             self.redo.push_back(entry);
@@ -212,12 +213,14 @@ impl History {
         };
         target.snapshot.validate()?; // Validate before moving either stack.
         current.validate()?;
-        let target = if redo {
+        let popped = if redo {
             self.redo.pop_back()
         } else {
             self.undo.pop_back()
-        }
-        .unwrap();
+        };
+        let Some(target) = popped else {
+            return Ok(None);
+        };
         self.bytes -= target.bytes;
         let current = Entry::new(current);
         self.bytes = self.bytes.saturating_add(current.bytes);

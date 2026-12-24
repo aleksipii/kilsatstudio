@@ -8,7 +8,10 @@ use crate::story_import::{Built, ProjectContent};
 use motion_script::auto_direction::{self, DirectionResult};
 use motion_script::story::StoryIssue;
 use std::{
-    sync::{mpsc, Arc, Mutex},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc, Arc, Mutex,
+    },
     thread,
 };
 
@@ -55,6 +58,30 @@ pub struct Worker {
     updates: mpsc::Receiver<Update>,
     /// Number of submitted jobs whose update has not been sent yet.
     in_flight: Arc<Mutex<usize>>,
+    /// Jobs with a generation at or below this value are cancelled.
+    cancelled_through: Arc<AtomicU64>,
+    /// Whether any cancellation was requested (generation 0 is valid).
+    has_cancel: Arc<std::sync::atomic::AtomicBool>,
+}
+/// Cancellation is cooperative: it is checked before a job starts and again
+/// before its result is delivered. A job already inside a single pure stage
+/// (story build, direction) runs to the end of that stage and its result is
+/// then discarded; the cancelled job sends no update.
+fn is_cancelled(through: &AtomicU64, any: &std::sync::atomic::AtomicBool, generation: u64) -> bool {
+    any.load(Ordering::SeqCst) && generation <= through.load(Ordering::SeqCst)
+}
+fn run_checked(
+    through: &AtomicU64,
+    any: &std::sync::atomic::AtomicBool,
+    generation: u64,
+    job: Job,
+) -> Option<Output> {
+    if is_cancelled(through, any, generation) {
+        return None;
+    }
+    let output = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(job)))
+        .unwrap_or(Output::Crashed);
+    (!is_cancelled(through, any, generation)).then_some(output)
 }
 impl Worker {
     pub fn new() -> Self {
@@ -62,15 +89,19 @@ impl Worker {
         let (results, updates) = mpsc::sync_channel::<Update>(4);
         let in_flight = Arc::new(Mutex::new(0usize));
         let counter = Arc::clone(&in_flight);
+        let cancelled_through = Arc::new(AtomicU64::new(0));
+        let has_cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let (through, any) = (Arc::clone(&cancelled_through), Arc::clone(&has_cancel));
         thread::spawn(move || {
             while let Ok(request) = requests.recv() {
                 let generation = request.generation;
-                let output =
-                    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(request.job)))
-                        .unwrap_or(Output::Crashed);
+                let output = run_checked(&through, &any, generation, request.job);
                 if let Ok(mut count) = counter.lock() {
                     *count = count.saturating_sub(1);
                 }
+                let Some(output) = output else {
+                    continue;
+                };
                 let update = Update { generation, output };
                 if results.send(update).is_err() {
                     break;
@@ -81,7 +112,17 @@ impl Worker {
             sender,
             updates,
             in_flight,
+            cancelled_through,
+            has_cancel,
         }
+    }
+    /// Cancel every queued or running job whose generation is at most
+    /// `generation`; they send no update. Later generations are unaffected.
+    #[allow(dead_code)] // The UI adopts this when story jobs get a cancel button.
+    pub fn cancel_through(&self, generation: u64) {
+        self.cancelled_through
+            .fetch_max(generation, Ordering::SeqCst);
+        self.has_cancel.store(true, Ordering::SeqCst);
     }
     pub fn submit(&self, request: Request) -> Result<(), String> {
         let mut count = self
@@ -196,6 +237,38 @@ mod tests {
         let update = wait(&worker);
         assert_eq!(update.generation, 3);
         assert!(matches!(update.output, Output::Direct(Err(_))));
+    }
+    #[test]
+    fn cancelled_generations_are_skipped_before_and_discarded_after_running() {
+        use std::sync::atomic::AtomicBool;
+        let through = AtomicU64::new(0);
+        let any = AtomicBool::new(false);
+        let job = || Job::Direct {
+            source: SOURCE.into(),
+            dialogue: "EMMA: Hei!".into(),
+        };
+        // Generation 0 is valid and not cancelled until requested.
+        assert!(run_checked(&through, &any, 0, job()).is_some());
+        any.store(true, Ordering::SeqCst);
+        through.store(5, Ordering::SeqCst);
+        assert!(run_checked(&through, &any, 5, job()).is_none());
+        assert!(run_checked(&through, &any, 3, job()).is_none());
+        assert!(run_checked(&through, &any, 6, job()).is_some());
+    }
+    #[test]
+    fn cancelled_job_sends_no_update_and_later_jobs_still_run() {
+        let worker = Worker::new();
+        worker.cancel_through(4);
+        worker.submit(story(STORY, StoryPurpose::Draft, 4)).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while worker.submit(story(STORY, StoryPurpose::Draft, 9)).is_err() {
+            assert!(Instant::now() < deadline, "queue never freed");
+            thread::sleep(Duration::from_millis(5));
+        }
+        let update = wait(&worker);
+        assert_eq!(update.generation, 9);
+        assert!(worker.poll().is_none());
+        assert_eq!(*worker.in_flight.lock().unwrap(), 0);
     }
     #[test]
     fn full_queue_is_rejected_instead_of_growing() {

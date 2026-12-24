@@ -59,22 +59,19 @@ pub fn ui(
             None
         }
     });
-    if ui
+    let clicked = ui
         .add_enabled(
             value.background_keys.len() < 4096 && next_at.is_some(),
             egui::Button::new("Lisää taustavärin avainruutu"),
         )
-        .clicked()
-    {
+        .clicked();
+    if let (true, Some(at)) = (clicked, next_at) {
         let color = value
             .background_keys
             .last()
             .map(|key| key.color.clone())
             .unwrap_or_else(|| value.background_color.clone());
-        value.background_keys.push(BackgroundKey {
-            at: next_at.unwrap(),
-            color,
-        });
+        value.background_keys.push(BackgroundKey { at, color });
     }
     ui.small("Käytä #RRGGBB-värejä ja erillisiä, kasvavia aikoja välillä 0–kohtauksen kesto. Käytä asetuksia tallentaa taustamuutokset yhdessä; Kumoa palauttaa edellisen käsikirjoituksen.");
     ui.separator();

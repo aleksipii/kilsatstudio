@@ -1,5 +1,8 @@
 # Macin tuotantojulkaisu ja fyysinen hyväksyntä
 
+> **Tilabanneri 2026-12-23.** Tämä dokumentti kuvaa suunniteltua 1.0-julkaisua. Todellinen tila: `v1.0.0`-tagia ei ole, Developer ID -allekirjoitusta ja notarisointia ei ole ajettu oikealla identiteetillä, fyysisen Macin hyväksyntää ei ole suoritettu, seitsemän lisenssikohtaa on auki ja `distribution_approved` on `false`. Katso [release-checklist.md](release-checklist.md) ja [status-audit-2026-12-23.md](status-audit-2026-12-23.md) kohta 3.4. Sisältö on säilytetty ennallaan.
+
+
 Tilanne: allekirjoitus- ja notarisointipolku on toteutettu, mutta sitä ei ole
 suoritettu hyväksytyllä Apple-identiteetillä tässä työssä. Tavallinen CI-paketti
 on edelleen ad-hoc-allekirjoitettu esikatselu. Allekirjoitus ei hyväksy aineistoja,

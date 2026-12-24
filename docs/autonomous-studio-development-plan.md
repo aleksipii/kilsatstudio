@@ -1,6 +1,6 @@
 # Kehityssuunnitelma: pystyviipale "Palvelinsalin kissat" ja päätöskerros
 
-Tila: **suunnitelma, ei toteutusta.** Laadittu 2026-12-22, `main` `8ecdbe9`. Perustuu
+Tila: **suunnitelma, ei toteutusta.** *(Vanhentunut rivi 2026-12-23: laadintahetken tila. Sen jälkeen on yhdistetty mm. V3-viipale #250 ja maailmamoottori #255/#263/#265/#267; V1, V2 ja V4–V9 eivät ole aloitettu. Ajantasainen tila: [status-audit-2026-12-23.md](status-audit-2026-12-23.md).)* Laadittu 2026-12-22, `main` `8ecdbe9`. Perustuu
 dokumentteihin [procedural-2-5d-studio-audit.md](procedural-2-5d-studio-audit.md) ja
 [autonomous-studio-vision-plan.md](autonomous-studio-vision-plan.md); niiden rajaukset,
 tilamerkinnät ja avoimet päätökset pätevät tässäkin. Mikään tässä ei ole tehty, ennen kuin
