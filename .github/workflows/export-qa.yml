@@ -1,11 +1,31 @@
 name: Export QA (G2 scene, model-free)
 on:
   push:
-    branches: [main]
+    branches: [main, kilsatstudio1.0]
   pull_request:
+    paths:
+      - "crates/motion-animation/**"
+      - "crates/motion-art/**"
+      - "crates/motion-audio/**"
+      - "crates/motion-export/**"
+      - "crates/motion-jobs/**"
+      - "crates/motion-library/**"
+      - "crates/motion-lipsync/**"
+      - "crates/motion-project/**"
+      - "crates/motion-render/**"
+      - "crates/motion-rig/**"
+      - "crates/motion-scene/**"
+      - "crates/motion-script/**"
+      - "crates/motion-tts/**"
+      - "crates/motion-voice/**"
+      - "examples/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/export-qa.yml"
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:

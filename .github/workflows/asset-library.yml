@@ -5,52 +5,43 @@ on:
       - .github/workflows/asset-library.yml
       - crates/motion-library/**
       - crates/motion-art/**
+      - crates/motion-rig/**
+      - crates/motion-jobs/**
       - examples/stick-studio/library/**
       - examples/stick-studio/props/**
       - examples/stick-studio/backgrounds/**
-      - scripts/generate_library_props.py
-      - scripts/generate_character_library.py
-      - scripts/generate_city_library.py
-      - scripts/generate_library_backgrounds.py
       - examples/stick-studio/cast/**
+      - scripts/*.py
       - docs/asset-library.md
       - Cargo.toml
       - Cargo.lock
+  # Pushes to main, the release branch and tags always run the full job.
   push:
-    branches: [main, feat/asset-library]
-    paths:
-      - .github/workflows/asset-library.yml
-      - crates/motion-library/**
-      - crates/motion-art/**
-      - examples/stick-studio/library/**
-      - examples/stick-studio/props/**
-      - examples/stick-studio/backgrounds/**
-      - scripts/generate_library_props.py
-      - scripts/generate_character_library.py
-      - scripts/generate_city_library.py
-      - scripts/generate_library_backgrounds.py
-      - examples/stick-studio/cast/**
-      - docs/asset-library.md
-      - Cargo.toml
-      - Cargo.lock
+    branches: [main, kilsatstudio1.0]
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: asset-library-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   library-macos:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
+      - uses: ./.github/actions/setup-rust-cache
+        with:
+          key-suffix: asset-library
       - name: Generated library (props, backgrounds, locations, sets, characters) is up to date
         shell: bash
         run: |
