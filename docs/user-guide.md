@@ -10,9 +10,9 @@ tämä ja sovellus eroavat.
 
 ## 1. Asennus
 
-Sovellus on macOS-työpöytäsovellus (**Koeta Studio.app**, Apple Silicon, macOS 13 tai uudempi).
+Sovellus on macOS-työpöytäsovellus (**Koeta Studio.app**, universal-paketti Apple Siliconille ja Intelille, macOS 13 tai uudempi).
 
-1. Lataa julkaisupaketti (`Koeta-Studio-1.0.0-arm64.zip`). Tällä hetkellä paketti tulee
+1. Lataa julkaisupaketti (`Koeta-Studio-1.0.0-universal.zip`). Tällä hetkellä paketti tulee
    GitHub Actionsin työnkulun artefaktina (`macos-release-app.yml`); virallista
    GitHub Release -julkaisua ei vielä ole.
 2. Pura ZIP. Pidä `Koeta Studio.app` ehjänä: älä siirrä sen sisältä tiedostoja.
@@ -84,9 +84,11 @@ Paketti- ja mallilisenssit on tarkistamatta jakelua varten ([release-checklist.m
 - Jos sovellus sammuu tai suljet sen tallentamatta, siitä tehdään **palautuskopio**
   (`recovery.json` sovelluksen tukikansioon), ja seuraava käynnistys tarjoaa sen palautusta.
   Suojaikkunassa on valinta **Tallenna ja jatka**.
-- Tunnettu rajoitus: valinta "Hylkää muutokset ja jatka" jättää palautustiedoston, joten seuraava
-  käynnistys voi tarjota hylättyjä muutoksia uudelleen (kirjattu #231:n löydöksenä; korjausta ei
-  ole varmistettu).
+- Valinta "Hylkää muutokset" poistaa palautuskopion ja estää sen uudelleenkirjoituksen
+  sulkemisen yhteydessä, joten hylättyjä muutoksia ei tarjota uudelleen (koodi:
+  `unsaved_guard.rs`; testi `discard_and_close_leaves_no_recovery_copy_but_a_crash_does`).
+  Sovelluksen kaatuminen jättää kopion edelleen. Käyttöliittymää ei tässä päivityksessä
+  kokeiltu käsin; Dock > Quit -polku on erikseen testaamatta.
 - **Kumoa / Tee uudelleen** toimii muokkauksissa; Esc peruu vahvistusikkunat.
 
 ## 6. Vienti
@@ -98,7 +100,9 @@ Valitse **Vie video** -välilehti.
   tarkoitus toimittaa paketin mukana ([release-1.0.md](release-1.0.md)); koodaus tapahtuu taustalla
   edistymisen ja keskeytyksen kanssa.
 - Esikatselu ja vienti käyttävät samaa aikaa ja samaa 24 kHz:n äänikelloa.
-- Viennille on kiinteä aikaraja (300 s koodausvaiheessa), joten hyvin pitkät työt voivat keskeytyä.
+- Koodausvaiheen aikaraja skaalautuu tuloksen kestoon: vähintään 300 s, lisäksi 30 s jokaista
+  tulosvideon sekuntia kohti, enintään 4 tuntia (`crates/motion-export/src/encode_progress.rs`).
+  Äärimmäisen pitkät työt voivat silti keskeytyä.
 
 ## 7. Jos jokin ei toimi
 
