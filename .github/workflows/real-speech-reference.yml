@@ -138,7 +138,7 @@ jobs:
           echo "KOKORO_ROOT=$RUNNER_TEMP/kokoro" >> "$GITHUB_ENV"
           echo "RUNNER_ARCH=$RUNNER_ARCH machine=$(uname -m)"
           test "$(uname -m)" = arm64 || { echo "::error::expected an arm64 macOS runner"; exit 1; }
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         id: python
         with:
