@@ -5,6 +5,11 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 3
+    ignore:
+      # resvg 0.51 breaks the workspace build (closed #276). Remove this rule
+      # when motion-art and motion-svg-import are ported to the new API.
+      - dependency-name: "resvg"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
