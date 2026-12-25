@@ -56,6 +56,8 @@ final class PlayerModel: ObservableObject {
     @Published var showsEditor = false
     /// An open that waits for the user to discard unsaved edits.
     @Published var pendingDiscard: (() -> Void)?
+    /// Unsaved work left by an earlier session, waiting for restore or discard.
+    @Published private(set) var pendingRecovery: DraftRecovery.Record?
 
     // MARK: Timeline state
     /// Whether the touch timeline is shown below the preview.
@@ -108,8 +110,16 @@ final class PlayerModel: ObservableObject {
     private var editCheck: DispatchWorkItem?
     /// Increases with every edit, so a slow check of older text is ignored.
     private var editGeneration = 0
+    private let recovery = DraftRecovery.standard()
+    /// Writes and deletions of the recovery file run in order, off the main thread.
+    private let recoveryQueue = DispatchQueue(label: "studio.kilsat.recovery", qos: .utility)
+    private var autosaveWork: DispatchWorkItem?
+    /// Recovered text to put in the editor once the file it belongs to has opened.
+    private var restoredDraft: String?
+    private static let autosaveDelay = 1.0
 
     init() {
+        checkForRecovery()
         engine.attach(audioPlayer)
         if let format = AVAudioFormat(standardFormatWithSampleRate: 24_000, channels: 1) {
             engine.connect(audioPlayer, to: engine.mainMixerNode, format: format)
@@ -221,6 +231,10 @@ final class PlayerModel: ObservableObject {
                     self.fileURL = url
                     self.savedSource = document.source
                     self.setDraftQuietly(document.source)
+                    if let restored = self.restoredDraft {
+                        self.restoredDraft = nil
+                        self.draft = restored
+                    }
                     self.fileName = url.lastPathComponent
                     self.sceneIndex = 0
                     self.frame = 0
@@ -229,6 +243,7 @@ final class PlayerModel: ObservableObject {
                     self.loadAudio()
                     if let scene, document.scenes.indices.contains(scene) { self.sceneIndex = scene }
                 case .failure(let error):
+                    self.restoredDraft = nil
                     if let scope, scope != self.scopedURL {
                         scope.stopAccessingSecurityScopedResource()
                     }
@@ -259,6 +274,7 @@ final class PlayerModel: ObservableObject {
 
     func revertDraft() {
         draft = savedSource
+        autosaveNow()
     }
 
     private func setDraftQuietly(_ text: String) {
@@ -272,6 +288,7 @@ final class PlayerModel: ObservableObject {
     /// Check the draft once typing pauses (at once for a timeline edit or
     /// undo); valid text replaces the preview.
     private func draftChanged() {
+        scheduleAutosave()
         if !applyingEdit { redoStack.removeAll() }
         let delay = applyingEdit ? 0 : 0.5
         editCheck?.cancel()
@@ -347,7 +364,10 @@ final class PlayerModel: ObservableObject {
                     // Continue in the copy, whose folder the app owns.
                     self.load(url: target, scope: nil, scene: self.sceneIndex)
                 case .success:
-                    if self.fileURL == url { self.savedSource = text }
+                    if self.fileURL == url {
+                        self.savedSource = text
+                        self.autosaveNow()
+                    }
                 case .failure(let error):
                     self.errorMessage = error.localizedDescription
                 }
@@ -393,6 +413,96 @@ final class PlayerModel: ObservableObject {
         }
         try FileManager.default.copyItem(at: source, to: target)
         return copyFolder ? target.appendingPathComponent(url.lastPathComponent) : target
+    }
+
+    // MARK: Autosave and recovery
+
+    /// At launch: offer unsaved work left by an earlier session. An unreadable
+    /// recovery file is kept under another name and reported, never overwritten.
+    private func checkForRecovery() {
+        guard let recovery else { return }
+        switch recovery.load() {
+        case .none: break
+        case .record(let record): pendingRecovery = record
+        case .unreadable(let kept):
+            errorMessage = "Edellistä palautustiedostoa ei voitu lukea. Se on säilytetty nimellä \(kept.lastPathComponent) kansiossa Application Support/Recovery."
+        }
+    }
+
+    /// Writes the draft to the recovery file about a second after the last edit.
+    private func scheduleAutosave() {
+        autosaveWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            Task { @MainActor in self?.autosaveNow() }
+        }
+        autosaveWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.autosaveDelay, execute: work)
+    }
+
+    /// Writes the unsaved draft to the recovery file, or removes the file when
+    /// nothing is unsaved. With `wait`, returns once it is on disk (the app is
+    /// leaving the foreground). Does nothing while an earlier session's work
+    /// still waits for the user's choice, so that file is not overwritten.
+    func autosaveNow(wait: Bool = false) {
+        autosaveWork?.cancel()
+        autosaveWork = nil
+        guard let recovery, pendingRecovery == nil, document != nil else { return }
+        if hasUnsavedChanges {
+            var bookmark: Data?
+            if !isReadOnly, let fileURL { bookmark = try? fileURL.bookmarkData() }
+            let record = DraftRecovery.Record(
+                fileName: fileName,
+                bookmark: bookmark,
+                bundleRelativePath: bundleRelativePath(of: fileURL),
+                draft: draft,
+                savedAt: Date())
+            if wait {
+                _ = recoveryQueue.sync { try? recovery.write(record) }
+            } else {
+                recoveryQueue.async { try? recovery.write(record) }
+            }
+        } else {
+            if wait { recoveryQueue.sync { recovery.clear() } } else { recoveryQueue.async { recovery.clear() } }
+        }
+    }
+
+    private func bundleRelativePath(of url: URL?) -> String? {
+        guard let url, isReadOnly, let resources = Bundle.main.resourceURL else { return nil }
+        let base = resources.standardizedFileURL.path + "/"
+        let path = url.standardizedFileURL.path
+        return path.hasPrefix(base) ? String(path.dropFirst(base.count)) : nil
+    }
+
+    /// Reopens the file the recovered work belongs to and puts the text back in the editor.
+    func restoreRecovery() {
+        guard let record = pendingRecovery else { return }
+        var target: URL?
+        if let relative = record.bundleRelativePath, let resources = Bundle.main.resourceURL {
+            target = resources.appendingPathComponent(relative)
+        } else if let bookmark = record.bookmark {
+            var stale = false
+            target = try? URL(resolvingBookmarkData: bookmark, bookmarkDataIsStale: &stale)
+        }
+        guard let url = target, FileManager.default.fileExists(atPath: url.path) else {
+            // Keep the work (renamed, so later autosaves cannot overwrite it).
+            pendingRecovery = nil
+            let kept = recovery?.keepAside()
+            errorMessage = "Tallentamattoman työn tiedostoa \(record.fileName) ei löytynyt. Työ on säilytetty tiedostona \(kept?.lastPathComponent ?? "recovery.json") kansiossa Application Support/Recovery."
+            return
+        }
+        pendingRecovery = nil
+        restoredDraft = record.draft
+        if record.bundleRelativePath != nil {
+            load(url: url, scope: nil)
+        } else {
+            open(url: url)
+        }
+    }
+
+    /// The user does not want the recovered work: delete the recovery file.
+    func discardRecovery() {
+        pendingRecovery = nil
+        if let recovery { recoveryQueue.async { recovery.clear() } }
     }
 
     // MARK: Timeline editing
