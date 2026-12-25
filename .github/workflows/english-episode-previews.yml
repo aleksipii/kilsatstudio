@@ -134,7 +134,7 @@ jobs:
             ffmpeg -v error -ss 2 -i "$ENGLISH_OUTPUT/videos/$episode/sequence.mp4" -frames:v 1 -vf scale=960:540 "$ENGLISH_OUTPUT/videos/$episode/review-opening.png"
             ffmpeg -v error -ss 28 -i "$ENGLISH_OUTPUT/videos/$episode/sequence.mp4" -frames:v 1 -vf scale=960:540 "$ENGLISH_OUTPUT/videos/$episode/review-later.png"
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: kilsat-english-fullhd-${{ github.sha }}

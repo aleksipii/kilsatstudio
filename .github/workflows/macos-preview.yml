@@ -151,7 +151,7 @@ jobs:
           Path('dist/build-inputs/native.json').write_text(json.dumps(observations, indent=2, sort_keys=True) + '\n')
           PY
           python3 scripts/build_evidence.py --archive dist/Koeta-Studio-Preview-arm64.zip --audit dist/Koeta-Studio-Preview-arm64.audit.json --lock Cargo.lock --desktop-metadata dist/build-inputs/desktop-metadata.json --helper-metadata dist/build-inputs/helper-metadata.json --rustc dist/build-inputs/rustc.txt --cargo dist/build-inputs/cargo.txt --native-observations dist/build-inputs/native.json --output dist/Koeta-Studio-Preview-arm64.build-evidence.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: Koeta-Studio-Preview-arm64
           path: |

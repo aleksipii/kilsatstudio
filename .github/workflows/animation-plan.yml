@@ -34,7 +34,7 @@ jobs:
         run: python3 tools/check_animation_plan.py --report out/animation-plan-report.json
       - name: Reject invalid timing and provenance fixtures
         run: python3 -m unittest discover -s tools/tests -p 'test_animation_plan.py' -v
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: animation-design-report
           path: out/animation-plan-report.json

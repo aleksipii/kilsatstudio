@@ -212,7 +212,7 @@ jobs:
             --tool "macos=$(sw_vers -productVersion) $(sw_vers -buildVersion)" \
             --timing "setup=${SETUP_SECONDS:-0}" --timing "synthesis=$SYNTHESIS_SECONDS" \
             --timing "frames=$FRAMES_SECONDS" --timing "export=$EXPORT_SECONDS"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: night-room-real-speech-${{ github.run_id }}
           path: out/real-speech/
