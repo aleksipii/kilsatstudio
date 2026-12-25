@@ -28,8 +28,10 @@ paketin binääreihin: kaikki 10 `--ignored real`-testiä läpi (GIF, WebM, ProR
 Ennen `--enable-zlib`-korjausta paketin ffmpeg ei tunnistanut PNG:tä
 (`Encoder not found`).
 
-**Ei vielä:** käyttöliittymän vientipainiketta (`main.rs`/vientivalikko ei ole
-tämän PR:n aluetta). Rajapinta on kirjaston puolella.
+**Käyttöliittymä:** työpöytäsovelluksen vientipaneeli
+(`apps/studio-desktop/src/sequence_panel.rs`, tausta `sequence_worker.rs`) tarjoaa
+GIF- ja WebM-valinnat (`ExportFormat::Animated`). Painikkeiden toimintaa oikealla
+FFmpegillä ei ole tässä päivityksessä kokeiltu käsin.
 
 ## Todennus
 
