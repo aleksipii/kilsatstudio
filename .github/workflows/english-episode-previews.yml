@@ -58,7 +58,7 @@ jobs:
         run: cargo build --release --locked -p motion-export --example production_export
       - name: Restore the pinned local speech environment
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ env.KOKORO_ROOT }}
           key: english-episodes-kokoro-v1-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('services/kokoro-runtime/setup-manifest.json') }}
@@ -97,7 +97,7 @@ jobs:
           PY
       - name: Retain the verified environment for subsequent render attempts
         if: steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ env.KOKORO_ROOT }}
           key: english-episodes-kokoro-v1-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ hashFiles('services/kokoro-runtime/setup-manifest.json') }}
