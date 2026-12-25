@@ -11,19 +11,15 @@ hardware, real-model or perceptual gate with mocked success.
 
 ## Open work (verified 2026-12-26)
 
-Verified against `origin/main` at `054f92d` (#293) and `gh pr list --state open`; nothing has merged after #293. "PR" marks an
+Verified against `origin/main` at `054f92d` (#293) and `gh pr list --state open`; the table was then updated after #294, #296, #299, #302, #303, #305 and #306 merged. "PR" marks an
 open, unmerged pull request that addresses the item; it is not a fix until merged and checked on main. No build or test was run
 for this list.
 
 | Gap | Open PR |
 | --- | --- |
 | Story and auto-direction job has no cancel button; a stuck job locks editing | #298 |
-| YAML save is not atomic (a crash mid-write truncates the screenplay; `.kilsat` save is safe) | #299 |
-| Recovery copy is discarded silently when unreadable | #299 |
 | Default MP4 export fails in the stock zip: no FFmpeg path and none bundled | #301 (detect FFmpeg, default to PNG when missing) |
-| iPad has no autosave or recovery; a backgrounded app can lose edits | #302 |
 | TTS cache key lacks backend/environment identity | #300 |
-| ProRes, GIF and WebM export lack progress and a length-scaled timeout; real FFmpeg encoding runs only in `#[ignore]` tests | #303 |
 | World-engine modules (weather, nature, buildings, rooms, QC repair) not wired to the desktop UI or MotionScript | none |
 | Controlled English / ScriptIntent not wired to the desktop | none |
 | Dock > Quit bypasses the unsaved-work guard (fix must be tried on the owner's Mac) | none open; local branch `feat/a11y-names-quit` exists |
@@ -31,10 +27,23 @@ for this list.
 | No branch protection on `main` | none (repository setting) |
 | Docs conflict with code (user guide on `recovery.json` after "discard"; zip name says arm64 but output is universal) | none in the open list |
 | Fresco/PSD import (W7, V1) | waits for the owner's test file |
-| Dependabot #294-#297 (checkout 7, png 0.18, wgpu 31, rodio 0.23) | open, not reviewed here; #276 (resvg) is ignored by #293 |
+| Dependabot #295 (png 0.18) and #297 (rodio 0.23) | open; code ported on the PR branches, CI not yet fully green at merge time of this note; #276 (resvg) is ignored by #293 |
 
 Owner gates, unchanged: Developer ID signing and notarisation, the `v1.0.0` tag, the 7 open licence items, Apple Silicon window
 acceptance, and Kokoro listening and offline tests.
+
+## Merge wave — PRs #294, #296, #299, #302, #303, #305, #306 (2026-12-25)
+
+Merged as merge commits with the user's permission, after every check on each PR head had passed. Main ends at `c13bb2b`.
+CI on the merged main was not finished when this entry was written.
+
+- #299: atomic YAML save; an unreadable recovery file is kept.
+- #302: iPad autosave and draft recovery. Not tried on a physical iPad.
+- #303: ProRes, GIF and WebM export progress and length-scaled timeout; a dead function and three wrong test expectations
+  were fixed on the branch. Real FFmpeg encoding tests remain `#[ignore]`.
+- #296: wgpu 31 port in `motion-render`. Metal probe tests passed on Apple Silicon; Vulkan and GL were not run on real
+  hardware, Windows was not built, and pixel output was not compared with wgpu 24.
+- #294: `actions/checkout` 7. #305 and #306: documentation.
 
 ## Dependabot wave and toolchain-target fix — PRs #275, #277–#279, #291 (2026-12-26)
 
