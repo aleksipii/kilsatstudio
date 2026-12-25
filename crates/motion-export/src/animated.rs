@@ -500,10 +500,10 @@ mod tests {
         assert!(seen
             .windows(2)
             .all(|w| w[0].encoded_frames < w[1].encoded_frames));
-        // 4 frames at 24 fps is well under a second, so the scaled timeout is the floor.
+        // 4 frames at 24 fps is 1/6 s of output: 300 s floor + 1/6 * 30 s.
         assert_eq!(
             timeout_for_frames(options.timeout, 4, 24).unwrap(),
-            crate::MIN_ENCODE_TIMEOUT
+            Duration::from_secs(305)
         );
         fs::remove_file(encoder).unwrap();
         fs::remove_dir_all(directory).unwrap();

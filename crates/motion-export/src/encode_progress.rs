@@ -21,7 +21,10 @@ pub fn encode_timeout(output_seconds: f64) -> Result<Duration, Error> {
     }
     let seconds =
         MIN_ENCODE_TIMEOUT.as_secs_f64() + output_seconds * ENCODE_SECONDS_PER_OUTPUT_SECOND;
-    Ok(Duration::from_secs_f64(seconds).min(MAX_ENCODE_TIMEOUT))
+    // Clamp before converting: `from_secs_f64` panics on values beyond `u64` seconds.
+    Ok(Duration::from_secs_f64(
+        seconds.min(MAX_ENCODE_TIMEOUT.as_secs_f64()),
+    ))
 }
 
 /// Timeout for an encode of `frames` frames at `fps`: the caller's explicit limit when
@@ -98,7 +101,7 @@ mod tests {
         assert_eq!(timeout_for_frames(None, 0, 24).unwrap(), MIN_ENCODE_TIMEOUT);
         assert_eq!(
             timeout_for_frames(None, 24, 0).unwrap(),
-            Duration::from_secs(330)
+            Duration::from_secs(1020) // 24 s of output at 1 fps
         );
         assert_eq!(
             timeout_for_frames(Some(Duration::from_secs(7)), 240, 24).unwrap(),

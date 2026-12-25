@@ -399,15 +399,7 @@ pub(super) fn wait_encoder_with_progress(
 }
 
 /// Wait for a spawned encoder, killing and reaping it on cancellation or timeout.
-pub(super) fn wait_encoder(
-    child: std::process::Child,
-    cancel: &CancellationToken,
-    timeout: Duration,
-) -> Result<std::process::ExitStatus, Error> {
-    wait_encoder_ticking(child, cancel, timeout, || {})
-}
-
-/// As [`wait_encoder`], calling `tick` on every poll (about every 25 ms).
+/// Calls `tick` on every poll (about every 25 ms).
 pub(super) fn wait_encoder_ticking(
     mut child: std::process::Child,
     cancel: &CancellationToken,
