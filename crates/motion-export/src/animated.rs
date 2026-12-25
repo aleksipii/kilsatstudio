@@ -333,6 +333,7 @@ pub fn export_animated_sequence(
             options,
             ffmpeg,
             cancel,
+            &mut progress,
         )?;
         let path = destination.join("sequence.json");
         let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
