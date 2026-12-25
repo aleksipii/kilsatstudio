@@ -103,7 +103,10 @@ fn decode_png(bytes: &[u8]) -> Result<(usize, usize, Vec<u8>), String> {
     if width == 0 || height == 0 || width.saturating_mul(height) > MAX_PREVIEW_PIXELS {
         return Err("esikatselukuva on liian suuri".into());
     }
-    let mut buffer = vec![0; reader.output_buffer_size()];
+    let size = reader
+        .output_buffer_size()
+        .ok_or("esikatselukuva on liian suuri")?;
+    let mut buffer = vec![0; size];
     let frame = reader.next_frame(&mut buffer).map_err(|e| e.to_string())?;
     buffer.truncate(frame.buffer_size());
     let rgba = match frame.color_type {
