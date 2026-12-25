@@ -1,6 +1,8 @@
 # P02 — Suukartta ja X-sheet
 
-Tila: **review** (PR #147) · Aalto 1 · Haara: `feat/pro-p02-xsheet` · Lähtö: `main` `d91994c`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #147 yhdistetty) · Aalto 1 · Haara: `feat/pro-p02-xsheet` · Lähtö: `main` `d91994c`
 
 ## Tavoite
 

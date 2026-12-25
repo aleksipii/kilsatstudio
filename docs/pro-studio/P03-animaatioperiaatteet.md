@@ -1,6 +1,8 @@
 # P03 — Animaatioperiaatteet komentoina
 
-Tila: **review** (PR #151) · Aalto 2 (P01:n jälkeen) · Haara: `feat/pro-p03-principles` · Lähtö: `main`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #151 yhdistetty; `principles.rs` löytyy `motion-animation`ista ja `motion-script`istä) · Aalto 2 (P01:n jälkeen) · Haara: `feat/pro-p03-principles` · Lähtö: `main`
 
 ## Tavoite
 

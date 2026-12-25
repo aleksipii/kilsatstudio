@@ -1,6 +1,8 @@
 # P05 — Monitasotaustat, parallaksi ja ilmaperspektiivi
 
-Tila: **review** · Aalto 2 · Haara: `feat/pro-p05-backgrounds` · Lähtö: `main`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #150 yhdistetty; `crates/motion-render/src/parallax.rs`) · Aalto 2 · Haara: `feat/pro-p05-backgrounds` · Lähtö: `main`
 
 ## Tavoite
 
@@ -46,7 +48,7 @@ Kaikki tämä on determinististä, ja esikatselu ja vienti ovat samat.
       `atmosphere: { color, strength }`. Oletuksena pois, joten vanha tulos ei muutu.
 - [x] Arvorakenteen tarkistus (valinnainen): työkalu varoittaa, jos taustan kontrasti
       ylittää hahmon kontrastin. Ei estä.
-- [ ] Testit: kamera paikallaan → ei muutosta, panorointi → Far liikkuu 0,3 × Near,
+- [x] Testit: kamera paikallaan → ei muutosta, panorointi → Far liikkuu 0,3 × Near,
       aikahyppy on sama kuin ruuduittainen toisto, ja vertailukuva.
 
 ## Hyväksymisehdot

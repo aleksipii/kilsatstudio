@@ -1,5 +1,7 @@
 # Koeta Studio — PRO-agentit P01–P08 ja PRO-orkestroija
 
+> **Status: päivitetty 2026-12-26.** P01–P08 on yhdistetty (PR #144–#151, `git log`) ja koodi löytyy; tehtävätiedostojen tilat ja tarkistuslistat on tasattu. Huom: `.claude/agents/`-kansiossa ei ole tiedostoja `kilsat-pro-orchestrator` eikä `kilsat-p01-timing` … `kilsat-p08-modelsheet` (tarkistettu `ls .claude/agents`), joten alla olevat agenttinimet ja käynnistysohje eivät toimi sellaisenaan. Käynnistä työ lukemalla tehtävätiedosto tavallisessa chatissa. Testejä ei ajettu.
+
 Luotu 29.10.2026. Lähtö: `main` `d91994c` (sama commit kuin `kilsatstudio1.0`).
 Taustatutkimus: [ammattistudiotutkimus.md](ammattistudiotutkimus.md).
 

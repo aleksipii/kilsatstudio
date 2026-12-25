@@ -1,6 +1,8 @@
 # P08 — Model sheet, siluettitarkistus ja hahmotyylit
 
-Tila: **review** (PR #148) · Aalto 3 · Haara: `feat/pro-p08-modelsheet` · Lähtö: `main`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #148 yhdistetty; `crates/motion-render/src/model_sheet.rs`) · Aalto 3 · Haara: `feat/pro-p08-modelsheet` · Lähtö: `main`
 
 ## Tavoite
 

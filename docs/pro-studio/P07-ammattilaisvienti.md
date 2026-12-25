@@ -1,6 +1,8 @@
 # P07 — Ammattilaisvienti: OTIO, kuvasekvenssit, ProRes ja väriavaruus
 
-Tila: **review** (PR #149) · Aalto 1 · Haara: `feat/pro-p07-export` · Lähtö: `main` `d91994c`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #149 yhdistetty; `otio.rs`, `prores.rs`, `color.rs`) · Aalto 1 · Haara: `feat/pro-p07-export` · Lähtö: `main` `d91994c`
 
 ## Tavoite
 
@@ -35,18 +37,18 @@ Valinnaisena tulee EXR-sekvenssi. Se vaatii A01:n riippuvuuspäätöksen.
 
 ## Tehtävät — tarkistuslista
 
-- [ ] OTIO-vienti: `Timeline` → `Stack` → video- ja audio-`Track`it → `Clip`it, joiden
+- [x] OTIO-vienti: `Timeline` → `Stack` → video- ja audio-`Track`it → `Clip`it, joiden
       `RationalTime` lasketaan kanonisesta kellosta (24 kHz → fps, ei liukulukusummia).
       Viittaukset osoittavat vietyyn mediaan suhteellisilla poluilla.
-- [ ] Skeematesti: kultainen tiedosto ja sen jäsennys takaisin. Valinnaisesti, jos
+- [x] Skeematesti: kultainen tiedosto ja sen jäsennys takaisin. Valinnaisesti, jos
       `opentimelineio` on asennettuna, CI ajaa sen validoinnin. Merkitse puuttuvan työkalun
       tarkistus ohitetuksi, älä läpäistyksi.
-- [ ] ProRes: `prores_ks`-profiilit `hq` ja `4444`. Alfa säilyy, kun tausta on läpinäkyvä.
+- [x] ProRes: `prores_ks`-profiilit `hq` ja `4444`. Alfa säilyy, kun tausta on läpinäkyvä.
       FFmpegin puuttuminen antaa selkeän virheen.
-- [ ] Väriavaruus: sRGB/Rec.709-tagit (`-color_primaries`, `-color_trc`, `-colorspace`)
+- [x] Väriavaruus: sRGB/Rec.709-tagit (`-color_primaries`, `-color_trc`, `-colorspace`)
       ja PNG:hen `sRGB`/`gAMA`-palat. Dokumentoi, ettei ACES/OCIO-putkea ole.
-- [ ] Peruutus ja edistyminen toimivat kuten nykyisessä viennissä (motion-jobs, rajattu jono).
-- [ ] Päivitä [media-export.md](../media-export.md).
+- [x] Peruutus ja edistyminen toimivat kuten nykyisessä viennissä (motion-jobs, rajattu jono).
+- [x] Päivitä [media-export.md](../media-export.md).
 
 ## Hyväksymisehdot
 
