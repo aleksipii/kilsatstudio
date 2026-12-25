@@ -85,7 +85,7 @@ it is **not** full CPU raster equivalence or an antialiasing-edge comparison.
 - [ ] Measure cold/warm CPU versus GPU time, GPU time where available, peak memory
   and readback separately. This fixture establishes no speedup claim.
 
-API structure was checked against the locally cached official wgpu24.0.5 source:
+API structure was checked against the locally cached official wgpu 31.0.1 source:
 `Instance::request_adapter`, `Adapter::request_device`, pipeline descriptors,
 `TexelCopyBufferLayout`, `Buffer::map_async`, `Device::poll` and error scopes.
 The locked source checksum remains in Cargo.lock; no new graphics API version or
