@@ -231,6 +231,64 @@ fn validate_wav(path: &Path) -> Result<(u32, u64), SpeechError> {
     }
     Ok((spec.sample_rate, wav.duration() as u64))
 }
+/// Version of the cache key layout. Bumping it makes every older entry a miss.
+const CACHE_KEY_VERSION: u32 = 3;
+/// Version of the file-based JSON protocol spoken with the sidecar (`protocol` field).
+const RUNTIME_PROTOCOL: u32 = 1;
+
+/// Backend and environment identity that is part of every cache key.
+///
+/// Only facts known without extra sidecar support are recorded: the backend id,
+/// protocol version, the inference device (`runtime.py` always runs `cpu`), the
+/// interpreter path configured for the sidecar, and the host OS/architecture
+/// this process runs on. The sidecar does not yet report its Python or
+/// dependency versions; those are covered by `KokoroConfig::model_version`
+/// (installer-supplied runtime/dependency identity).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct BackendIdentity {
+    pub backend: String,
+    pub protocol: u32,
+    pub device: String,
+    pub interpreter: String,
+    pub host_os: String,
+    pub host_arch: String,
+}
+impl BackendIdentity {
+    pub fn of(config: &KokoroConfig) -> Self {
+        Self {
+            backend: "kokoro-python-sidecar".into(),
+            protocol: RUNTIME_PROTOCOL,
+            device: "cpu".into(),
+            interpreter: config.python.to_string_lossy().into_owned(),
+            host_os: std::env::consts::OS.into(),
+            host_arch: std::env::consts::ARCH.into(),
+        }
+    }
+}
+
+/// Content-addressed cache key. File contents are hashed, so replacing an asset
+/// cannot return stale speech.
+fn cache_key(
+    request: &SpeechRequest,
+    model_version: &str,
+    backend: &BackendIdentity,
+    model_config: &Path,
+    model_weights: &Path,
+    voice: &Path,
+    runtime_script: &Path,
+) -> Result<String, SpeechError> {
+    let identity = serde_json::to_vec(&(
+        CACHE_KEY_VERSION,
+        request,
+        model_version,
+        backend,
+        fingerprint(model_config)?,
+        fingerprint(model_weights)?,
+        fingerprint(voice)?,
+        fingerprint(runtime_script)?,
+    ))?;
+    Ok(format!("{:x}", Sha256::digest(identity)))
+}
 /// What the user can do when Kokoro is not installed: speech is never faked.
 pub const KOKORO_FALLBACK: &str =
     "install the Kokoro speech assets, or import a 24 kHz mono WAV for this line (`audio:`)";
@@ -275,17 +333,15 @@ impl SpeechProvider for KokoroProvider {
                 .join(format!("{}.pt", request.voice.preset)),
             "voice",
         )?;
-        // Hash file contents, so replacing an asset cannot return stale speech.
-        let identity = serde_json::to_vec(&(
-            2,
+        let key = cache_key(
             &request,
             &c.model_version,
-            fingerprint(&model_config)?,
-            fingerprint(&model_weights)?,
-            fingerprint(&voice)?,
-            fingerprint(&runtime_script)?,
-        ))?;
-        let key = format!("{:x}", Sha256::digest(identity));
+            &BackendIdentity::of(c),
+            &model_config,
+            &model_weights,
+            &voice,
+            &runtime_script,
+        )?;
         fs::create_dir_all(&c.cache_directory)?;
         let cache_directory = fs::canonicalize(&c.cache_directory)?;
         let audio_path = cache_directory.join(format!("{key}.wav"));
@@ -499,6 +555,146 @@ json.dump({'ok':True,'protocol':1,'phonemes':'hɛloʊ'},open(a.response,'w'))
         assert_ne!(first.cache_key, changed.cache_key);
         fs::remove_dir_all(provider.config.model_config.parent().unwrap()).unwrap();
     }
+    type Edit = (&'static str, fn(&mut BackendIdentity));
+    fn key_of(
+        provider: &KokoroProvider,
+        request: &SpeechRequest,
+        backend: &BackendIdentity,
+    ) -> String {
+        let c = &provider.config;
+        let voice = c
+            .voices_directory
+            .join(format!("{}.pt", request.voice.preset));
+        cache_key(
+            request,
+            &c.model_version,
+            backend,
+            &c.model_config,
+            &c.model_weights,
+            &voice,
+            &c.runtime_script,
+        )
+        .unwrap()
+    }
+    fn request(text: &str) -> SpeechRequest {
+        SpeechRequest {
+            text: text.into(),
+            voice: VoiceSettings::default(),
+        }
+    }
+
+    #[test]
+    fn every_identity_input_changes_the_cache_key() {
+        let mut provider = mock_provider();
+        let root = provider.config.model_config.parent().unwrap().to_path_buf();
+        let base = request("hello");
+        let backend = BackendIdentity::of(&provider.config);
+        let original = key_of(&provider, &base, &backend);
+        assert_eq!(
+            original,
+            key_of(&provider, &base, &backend),
+            "key is deterministic"
+        );
+        let mut seen = std::collections::BTreeSet::from([original.clone()]);
+        let mut distinct = |key: String, what: &str| {
+            assert!(seen.insert(key), "{what} must change the cache key");
+        };
+        distinct(key_of(&provider, &request("hello there"), &backend), "text");
+        let mut r = base.clone();
+        r.voice.language = "en-gb".into();
+        distinct(key_of(&provider, &r, &backend), "language");
+        let mut r = base.clone();
+        r.voice.speed = 1.25;
+        distinct(key_of(&provider, &r, &backend), "speed");
+        let mut r = base.clone();
+        r.voice.style = Some("calm".into());
+        distinct(key_of(&provider, &r, &backend), "style");
+        let edits: [Edit; 6] = [
+            ("backend id", |b: &mut BackendIdentity| {
+                b.backend = "other".into()
+            }),
+            ("protocol", |b: &mut BackendIdentity| b.protocol += 1),
+            ("device", |b: &mut BackendIdentity| b.device = "mps".into()),
+            ("interpreter", |b: &mut BackendIdentity| {
+                b.interpreter = "/other/python".into()
+            }),
+            ("host os", |b: &mut BackendIdentity| {
+                b.host_os = "other-os".into()
+            }),
+            ("host arch", |b: &mut BackendIdentity| {
+                b.host_arch = "other-arch".into()
+            }),
+        ];
+        for (what, edit) in edits {
+            let mut b = backend.clone();
+            edit(&mut b);
+            distinct(key_of(&provider, &base, &b), what);
+        }
+        fs::write(root.join("voices/af_heart.pt"), b"other voice").unwrap();
+        distinct(key_of(&provider, &base, &backend), "voice file");
+        fs::write(&provider.config.runtime_script, "# edited\n").unwrap();
+        distinct(key_of(&provider, &base, &backend), "runtime script");
+        provider.config.model_version = "mock-v2".into();
+        distinct(key_of(&provider, &base, &backend), "model version");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn changed_inputs_miss_and_voices_are_isolated() {
+        let mut provider = mock_provider();
+        let root = provider.config.model_config.parent().unwrap().to_path_buf();
+        fs::write(root.join("voices/am_adam.pt"), b"adam").unwrap();
+        let base = request("hello");
+        let first = provider.synthesize(base.clone()).unwrap();
+        assert!(provider.synthesize(base.clone()).unwrap().cached);
+        let mut other_voice = base.clone();
+        other_voice.voice.preset = "am_adam".into();
+        let adam = provider.synthesize(other_voice.clone()).unwrap();
+        assert!(!adam.cached);
+        assert_ne!(adam.cache_key, first.cache_key);
+        assert_ne!(adam.audio_path, first.audio_path);
+        assert!(provider.synthesize(other_voice).unwrap().cached);
+        let mut fast = base.clone();
+        fast.voice.speed = 1.5;
+        assert!(!provider.synthesize(fast).unwrap().cached);
+        let mut british = base.clone();
+        british.voice.language = "en-gb".into();
+        assert!(!provider.synthesize(british).unwrap().cached);
+        provider.config.model_version = "mock-v2".into();
+        let bumped = provider.synthesize(base.clone()).unwrap();
+        assert!(!bumped.cached);
+        assert_ne!(bumped.cache_key, first.cache_key);
+        // The earlier entry is untouched but unreachable under the new identity.
+        assert!(first.audio_path.is_file());
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn entry_planted_under_a_new_key_is_not_served() {
+        let mut provider = mock_provider();
+        let root = provider.config.model_config.parent().unwrap().to_path_buf();
+        let base = request("hello");
+        let old = provider.synthesize(base.clone()).unwrap();
+        provider.config.model_version = "mock-v2".into();
+        let new_key = key_of(&provider, &base, &BackendIdentity::of(&provider.config));
+        assert_ne!(new_key, old.cache_key);
+        // Copy the stale entry (valid WAV, valid digest, but recording the old key).
+        let dir = old.audio_path.parent().unwrap().to_path_buf();
+        fs::copy(&old.audio_path, dir.join(format!("{new_key}.wav"))).unwrap();
+        fs::copy(
+            old.audio_path.with_extension("json"),
+            dir.join(format!("{new_key}.json")),
+        )
+        .unwrap();
+        let fresh = provider.synthesize(base).unwrap();
+        assert!(
+            !fresh.cached,
+            "entry recording a different key must not be served"
+        );
+        assert_eq!(fresh.cache_key, new_key);
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn relative_cache_directory_produces_absolute_audio_assets() {
         let mut provider = mock_provider();
