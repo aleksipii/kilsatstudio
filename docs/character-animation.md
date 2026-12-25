@@ -50,9 +50,9 @@ They persist per scene/actor and participate in shared preview/export and Undo.
 - [x] Walk and wave presets using the existing Move/Gesture scene events.
 - [x] Keyframe clip library: posture blending, walk, wave/point/nod/shrug and speech head motion in shared evaluation.
 - [x] Transform keyframe interpolation API and numerical validation tests.
-- [ ] Persistent custom rigs and editable animation tracks in project files.
+- [x] Custom rigs persist as an inline `rig` definition in screenplay source and `.kilsat` projects with a desktop draft editor ([custom-rigid-characters.md](custom-rigid-characters.md)). Editable animation tracks in project files: see the per-bone editors above.
 - [x] Native root/per-bone keyframe editors and procedural layer strength controls.
-- [ ] Arbitrary rig/joint authoring, inverse kinematics and editable clip blending tracks.
+- [x] Rig/joint definitions and two-bone inverse kinematics with `composition.ik_tracks` exist in `motion-rig` ([rig-attachment-ik.md](rig-attachment-ik.md)); live clip layers are described in [live-clip-blending.md](live-clip-blending.md). Visual and motion-quality acceptance of these remains open.
 - [ ] Licensed textured body parts, deformation and replaceable character assets.
 - [ ] Mac visual acceptance and motion quality review.
 
