@@ -26,10 +26,10 @@ for this list.
 | ProRes, GIF and WebM export lack progress and a length-scaled timeout; real FFmpeg encoding runs only in `#[ignore]` tests | #303 |
 | World-engine modules (weather, nature, buildings, rooms, QC repair) not wired to the desktop UI or MotionScript | none |
 | Controlled English / ScriptIntent not wired to the desktop | none |
-| Dock > Quit bypasses the unsaved-work guard (fix must be tried on the owner's Mac) | #-none merged; branch `feat/a11y-names-quit` exists, no open PR seen |
+| Dock > Quit bypasses the unsaved-work guard (fix must be tried on the owner's Mac) | none open; local branch `feat/a11y-names-quit` exists |
 | `deny.toml` missing (no `cargo-deny`) | none |
 | No branch protection on `main` | none (repository setting) |
-| Docs conflict with code (user guide on `recovery.json` after "discard"; zip name says arm64 but output is universal) | stale-docs PR reported by another agent; not seen in the open list |
+| Docs conflict with code (user guide on `recovery.json` after "discard"; zip name says arm64 but output is universal) | none in the open list |
 | Fresco/PSD import (W7, V1) | waits for the owner's test file |
 | Dependabot #294-#297 (checkout 7, png 0.18, wgpu 31, rodio 0.23) | open, not reviewed here; #276 (resvg) is ignored by #293 |
 
