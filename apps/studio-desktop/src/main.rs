@@ -2302,7 +2302,7 @@ impl Studio {
             self.status = "Käsikirjoitus ylittää tallennuksen 256 KiB:n kokorajan".into();
             return false;
         }
-        match std::fs::write(&self.script_path, &self.source) {
+        match file_dialog::write_atomic(Path::new(&self.script_path), self.source.as_bytes()) {
             Ok(()) => {
                 self.mark_saved();
                 self.status = format!("Käsikirjoitus tallennettu: {}", self.script_path);

@@ -35,7 +35,12 @@ pub(crate) struct Recovery {
     /// Set when the user chose to discard changes and close: the exit hook
     /// must not write the discarded changes back as a recovery copy.
     suppressed: bool,
+    /// Finnish notice about an unreadable recovery file that was kept aside.
+    notice: Option<String>,
 }
+
+/// How many `recovery.corrupt-*.json` files are kept next to the recovery copy.
+const MAX_CORRUPT_COPIES: usize = 5;
 
 impl Recovery {
     pub(crate) fn enable(&mut self) {
@@ -47,11 +52,65 @@ impl Recovery {
     }
 
     fn open(&mut self, path: PathBuf) {
-        self.offered = std::fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .map(Box::new);
+        self.offered = None;
+        match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Copy>(&bytes) {
+                Ok(copy) => self.offered = Some(Box::new(copy)),
+                Err(_) => self.keep_unreadable(&path),
+            },
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(_) => self.keep_unreadable(&path),
+        }
         self.path = Some(path);
+    }
+
+    /// Move an unreadable recovery file aside so the next write cannot
+    /// overwrite it, and remember a notice for the user.
+    fn keep_unreadable(&mut self, path: &Path) {
+        let Some(folder) = path.parent() else {
+            return;
+        };
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        let kept = folder.join(format!("recovery.corrupt-{stamp}.json"));
+        self.notice = Some(match std::fs::rename(path, &kept) {
+            Ok(()) => {
+                prune_corrupt_copies(folder);
+                format!(
+                    "Palautuskopiota ei voitu lukea. Tiedosto säilytettiin: {}",
+                    kept.display()
+                )
+            }
+            Err(e) => format!(
+                "Palautuskopiota ei voitu lukea eikä sitä voitu siirtää talteen ({}). Seuraava palautuskopio korvaa sen.",
+                crate::file_dialog::io_error(&e)
+            ),
+        });
+    }
+}
+
+/// Keep only the newest `MAX_CORRUPT_COPIES` kept-aside files.
+fn prune_corrupt_copies(folder: &Path) {
+    let Ok(entries) = std::fs::read_dir(folder) else {
+        return;
+    };
+    let mut kept: Vec<(u128, PathBuf)> = entries
+        .filter_map(|e| e.ok())
+        .filter_map(|e| {
+            let name = e.file_name().into_string().ok()?;
+            let stamp = name
+                .strip_prefix("recovery.corrupt-")?
+                .strip_suffix(".json")?
+                .parse::<u128>()
+                .ok()?;
+            Some((stamp, e.path()))
+        })
+        .collect();
+    kept.sort();
+    let excess = kept.len().saturating_sub(MAX_CORRUPT_COPIES);
+    for (_, old) in kept.into_iter().take(excess) {
+        let _ = std::fs::remove_file(old);
     }
 }
 
@@ -170,6 +229,9 @@ impl Studio {
     }
 
     pub(crate) fn recovery_ui(&mut self, ctx: &egui::Context) {
+        if let Some(notice) = self.recovery.notice.take() {
+            self.status = notice;
+        }
         if self.recovery.offered.is_some() {
             let mut choice = None;
             egui::Modal::new(egui::Id::new("recovery_offer")).show(ctx, |ui| {
@@ -278,6 +340,57 @@ mod tests {
         let mut next = Studio::default();
         next.recovery.open(path);
         assert!(next.recovery.offered.is_none());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn unreadable_recovery_file_is_kept_and_reported() {
+        let folder =
+            std::env::temp_dir().join(format!("koeta-recovery-corrupt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("recovery.json");
+        std::fs::write(&path, b"{ not valid json").unwrap();
+
+        let mut studio = Studio::default();
+        studio.recovery.open(path.clone());
+        assert!(studio.recovery.offered.is_none());
+        assert!(!path.exists(), "the broken file is moved aside");
+        let notice = studio.recovery.notice.clone().unwrap();
+        assert!(notice.contains("Palautuskopiota ei voitu lukea"));
+        let kept: Vec<_> = std::fs::read_dir(&folder)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("recovery.corrupt-")
+            })
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(kept[0].path()).unwrap(), b"{ not valid json");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn kept_unreadable_copies_are_bounded() {
+        let folder =
+            std::env::temp_dir().join(format!("koeta-recovery-prune-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        for stamp in 1..=8u32 {
+            std::fs::write(folder.join(format!("recovery.corrupt-{stamp}.json")), b"x").unwrap();
+        }
+        prune_corrupt_copies(&folder);
+        let mut left: Vec<String> = std::fs::read_dir(&folder)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left.len(), MAX_CORRUPT_COPIES);
+        assert!(left.contains(&"recovery.corrupt-8.json".to_string()));
+        assert!(!left.contains(&"recovery.corrupt-1.json".to_string()));
         let _ = std::fs::remove_dir_all(folder);
     }
 }

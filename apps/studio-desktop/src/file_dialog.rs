@@ -83,6 +83,55 @@ fn native_folder_panel(current: &str) -> Option<PathBuf> {
     dialog.pick_folder()
 }
 
+static TEMP_COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// Write `bytes` to `path` atomically: an exclusive temporary file in the same
+/// folder is written and synced, then renamed over the destination. A failure
+/// leaves the previous file untouched and removes the temporary file.
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut created = None;
+    for _ in 0..32 {
+        let temp = parent.join(format!(
+            ".koeta-save-{}-{}.tmp",
+            std::process::id(),
+            TEMP_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+        {
+            Ok(file) => {
+                created = Some((temp, file));
+                break;
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    let (temp, mut file) = created.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "väliaikaistiedostoa ei voitu varata",
+        )
+    })?;
+    let result = (|| -> std::io::Result<()> {
+        file.write_all(bytes)?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&temp);
+    }
+    result
+}
+
 /// Finnish text for a file-system error shown to the user.
 pub(crate) fn io_error(error: &std::io::Error) -> String {
     use std::io::ErrorKind;
@@ -244,6 +293,39 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    fn leftover_temporaries(folder: &Path) -> usize {
+        std::fs::read_dir(folder)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+            .count()
+    }
+
+    #[test]
+    fn atomic_write_replaces_the_file_and_leaves_no_temporary() {
+        let folder = Folder::new("atomic-ok");
+        let target = folder.0.join("script.yaml");
+        write_atomic(&target, b"old").unwrap();
+        write_atomic(&target, b"new").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new");
+        assert_eq!(leftover_temporaries(&folder.0), 0);
+    }
+
+    #[test]
+    fn failed_atomic_write_keeps_the_destination_and_removes_the_temporary() {
+        let folder = Folder::new("atomic-fail");
+        // A non-empty directory cannot be replaced by a file, so the rename fails
+        // after the temporary file was written.
+        let target = folder.0.join("script.yaml");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::write(target.join("keep.txt"), b"old").unwrap();
+        assert!(write_atomic(&target, b"new").is_err());
+        assert_eq!(std::fs::read(target.join("keep.txt")).unwrap(), b"old");
+        assert_eq!(leftover_temporaries(&folder.0), 0);
+        // A missing folder fails before anything is created.
+        assert!(write_atomic(&folder.0.join("missing").join("a.yaml"), b"x").is_err());
     }
 
     fn cancel(_: Purpose, _: &str) -> Option<PathBuf> {
