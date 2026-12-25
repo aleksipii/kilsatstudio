@@ -74,6 +74,27 @@ partial-file cleanup as MP4. The movie has its own size cap
 (`ProResOptions::max_video_bytes`, 2 GiB by default, 1 MiB–16 GiB), because the 256 MiB MP4 budget
 would be reached within seconds of ProRes.
 
+**Encode timeout and progress (ProRes, GIF, WebM).** `ProResOptions::timeout` and
+`AnimatedOptions::timeout` are `Option<Duration>`; `None` (the default) uses the same
+scaled limit as MP4 (`encode_timeout`: 300 s plus 30 s per output second, 4 h cap) from
+`ProResFrames::frame_count` / `AnimatedFrames::frame_count` and the frame rate. An
+explicit `Some(limit)` (1 s to 4 h) overrides it. `encode_prores_frames_progress` and
+`encode_animated_frames_progress` (and the `export_*_sequence` functions) parse FFmpeg's
+`-progress pipe:1` output into `Progress::encoded_frames`. The parsing, timeout scaling
+and cancellation are covered by unit tests with fake encoder scripts; these tests do not
+exercise a real FFmpeg.
+
+Tests that need a real FFmpeg are `#[ignore]` and are not run by default or by this
+change: `prores::tests::real_prores_hq_sequence_is_tagged_and_frame_exact` and
+`real_prores_4444_keeps_transparent_alpha`, `animated::tests::real_gif_has_one_frame_per_scene_frame`
+and `real_webm_has_one_frame_per_scene_frame` (all with `REAL_FFMPEG=/absolute/path/to/ffmpeg`,
+`ffprobe` next to it; WebM needs libvpx-vp9 and libopus), the two `streaming` tests (`KILSAT_TEST_FFMPEG`, default `/usr/bin/ffmpeg`)
+`real_ffmpeg_streaming_confirms_every_frame_and_has_no_png_sequence` and
+`real_ffmpeg_animatic_holds_each_panel_for_its_shot`, and in `lib.rs`
+`real_ffmpeg_encodes_h264_aac` and `embedded_art_is_retained_in_real_mp4_pipeline`
+(`KILSAT_TEST_FFMPEG`). Run them manually with `cargo test -p motion-export --lib -- --ignored`
+plus the variables above.
+
 **Colour.** Kilsat renders 8-bit sRGB-encoded RGBA. **There is no ACES or OCIO
 pipeline** and no transform between the renderer and the file: the tags only
 state how the code values should be read. ProRes uses the Rec.709 Y'CbCr matrix

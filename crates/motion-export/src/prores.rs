@@ -5,6 +5,7 @@
 //! PATH, downloaded or run through a shell.
 use super::*;
 use crate::color::ColorTag;
+use crate::encode_progress::timeout_for_frames;
 use std::{
     process::{Command, Stdio},
     time::Duration,
@@ -49,8 +50,9 @@ pub struct ProResOptions {
     pub color: ColorTag,
     /// Hard cap for the `.mov`; FFmpeg stops at this size and the export fails.
     pub max_video_bytes: u64,
-    /// Wall-clock limit for the FFmpeg process.
-    pub timeout: Duration,
+    /// Wall-clock limit for the FFmpeg process. `None` scales with the output length
+    /// (see [`crate::encode_timeout`]).
+    pub timeout: Option<Duration>,
 }
 
 impl ProResOptions {
@@ -62,17 +64,19 @@ impl ProResOptions {
             profile,
             color: ColorTag::default(),
             max_video_bytes: 2 * 1024 * 1024 * 1024,
-            timeout: Duration::from_secs(600),
+            timeout: None,
         }
     }
     fn validate(&self, width: u32, height: u32) -> Result<(), Error> {
         if !(Self::MIN_VIDEO_BYTES..=Self::MAX_VIDEO_BYTES).contains(&self.max_video_bytes) {
             return Err(invalid("ProRes video cap must be between 1 MiB and 16 GiB"));
         }
-        if self.timeout < Duration::from_secs(1) || self.timeout > Duration::from_secs(4 * 3600) {
-            return Err(invalid(
-                "ProRes timeout must be between 1 second and 4 hours",
-            ));
+        if let Some(timeout) = self.timeout {
+            if timeout < Duration::from_secs(1) || timeout > Duration::from_secs(4 * 3600) {
+                return Err(invalid(
+                    "ProRes timeout must be between 1 second and 4 hours",
+                ));
+            }
         }
         if width == 0 || height == 0 {
             return Err(invalid("ProRes requires a non-empty frame"));
@@ -92,6 +96,9 @@ pub struct ProResFrames<'a> {
     pub pattern: &'a str,
     pub start_number: u64,
     pub fps: u32,
+    /// Number of frames in the sequence; scales the default timeout and the progress
+    /// total. Zero means unknown and gives the minimum timeout.
+    pub frame_count: u64,
     /// Optional WAV relative to the directory, encoded as 16-bit PCM.
     pub audio: Option<&'a str>,
     /// Output file name relative to the directory; must end in `.mov`.
@@ -127,6 +134,30 @@ pub fn encode_prores_frames(
     ffmpeg: &Path,
     cancel: &CancellationToken,
 ) -> Result<PathBuf, Error> {
+    encode_prores_frames_progress(
+        directory,
+        frames,
+        width,
+        height,
+        options,
+        ffmpeg,
+        cancel,
+        &mut |_| {},
+    )
+}
+
+/// As [`encode_prores_frames`], reporting FFmpeg's encoded-frame count through `progress`.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_prores_frames_progress(
+    directory: &Path,
+    frames: &ProResFrames<'_>,
+    width: u32,
+    height: u32,
+    options: &ProResOptions,
+    ffmpeg: &Path,
+    cancel: &CancellationToken,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<PathBuf, Error> {
     check(cancel)?;
     check_ffmpeg(ffmpeg)?;
     options.validate(width, height)?;
@@ -153,6 +184,9 @@ pub fn encode_prores_frames(
             "-nostdin",
             "-v",
             "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
             "-n",
             "-protocol_whitelist",
             "file,pipe",
@@ -190,10 +224,18 @@ pub fn encode_prores_frames(
         .arg(options.max_video_bytes.to_string())
         .arg(&output)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    let timeout = timeout_for_frames(options.timeout, frames.frame_count, frames.fps)?;
     let child = command.spawn()?;
-    let result = media::wait_encoder(child, cancel, options.timeout).and_then(|status| {
+    let result = media::wait_encoder_with_progress(
+        child,
+        cancel,
+        timeout,
+        frames.frame_count,
+        progress,
+    )
+    .and_then(|status| {
         check(cancel)?;
         if !status.success() {
             return Err(invalid(format!(
@@ -231,7 +273,7 @@ pub fn export_prores_sequence(
     ffmpeg: &Path,
     options: &ProResOptions,
     cancel: &CancellationToken,
-    progress: impl FnMut(Progress),
+    mut progress: impl FnMut(Progress),
     captions: CaptionMode,
 ) -> Result<Report, Error> {
     check(cancel)?;
@@ -243,16 +285,17 @@ pub fn export_prores_sequence(
         art,
         destination,
         cancel,
-        progress,
+        &mut progress,
         captions,
     )?;
     let result = (|| {
-        encode_prores_frames(
+        encode_prores_frames_progress(
             destination,
             &ProResFrames {
                 pattern: "frame-%06d.png",
                 start_number: 0,
                 fps: script.project.fps,
+                frame_count: report.frame_count,
                 audio: Some("audio.wav"),
                 output: "sequence.mov",
             },
@@ -261,6 +304,7 @@ pub fn export_prores_sequence(
             options,
             ffmpeg,
             cancel,
+            &mut progress,
         )?;
         let path = destination.join("sequence.json");
         let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
@@ -318,6 +362,7 @@ mod tests {
                     pattern: "frame-%06d.png",
                     start_number: 0,
                     fps: 24,
+                    frame_count: 0,
                     audio: None,
                     output: "out.mov",
                 },
@@ -385,6 +430,7 @@ mod tests {
                     pattern,
                     start_number: 0,
                     fps: 24,
+                    frame_count: 0,
                     audio,
                     output,
                 },
@@ -425,6 +471,7 @@ mod tests {
                     pattern: "frame-%06d.png",
                     start_number: 0,
                     fps: 24,
+                    frame_count: 0,
                     audio: None,
                     output: "out.mov",
                 },
@@ -437,6 +484,104 @@ mod tests {
         });
         assert!(matches!(result, Err(Error::Cancelled)));
         assert!(!directory.join("out.mov").exists());
+        fs::remove_file(encoder).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Fake encoder: prints a `-progress` block (one count above the total), writes the
+    /// output (last argument) and exits. No real FFmpeg is involved.
+    #[cfg(unix)]
+    #[test]
+    fn prores_progress_is_forwarded_and_default_timeout_is_scaled() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = crate::tests::destination();
+        fs::create_dir(&directory).unwrap();
+        let encoder = crate::tests::destination();
+        fs::write(
+            &encoder,
+            b"#!/bin/sh\nfor last; do :; done\nprintf 'frame=1\\nprogress=continue\\nframe=99\\nprogress=end\\n'\nsleep 0.3\nprintf x > \"$last\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&encoder, fs::Permissions::from_mode(0o700)).unwrap();
+        let options = ProResOptions::new(ProResProfile::Hq);
+        assert_eq!(options.timeout, None);
+        let mut seen = Vec::new();
+        let result = encode_prores_frames_progress(
+            &directory,
+            &ProResFrames {
+                pattern: "frame-%06d.png",
+                start_number: 0,
+                fps: 24,
+                frame_count: 4,
+                audio: None,
+                output: "out.mov",
+            },
+            8,
+            8,
+            &options,
+            &encoder,
+            &CancellationToken::new(),
+            &mut |p| seen.push(p),
+        );
+        assert_eq!(
+            result.unwrap(),
+            directory.canonicalize().unwrap().join("out.mov")
+        );
+        assert!(!seen.is_empty());
+        assert!(seen
+            .iter()
+            .all(|p| p.total_frames == 4 && p.encoded_frames <= 4));
+        assert_eq!(seen.last().unwrap().encoded_frames, 4);
+        assert!(seen
+            .windows(2)
+            .all(|w| w[0].encoded_frames < w[1].encoded_frames));
+        // 4 frames at 24 fps is well under a second, so the scaled timeout is the floor.
+        assert_eq!(
+            timeout_for_frames(options.timeout, 4, 24).unwrap(),
+            crate::MIN_ENCODE_TIMEOUT
+        );
+        fs::remove_file(encoder).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// An explicit timeout still wins over the scaled default and kills the encoder.
+    #[cfg(unix)]
+    #[test]
+    fn prores_explicit_timeout_kills_encoder_and_removes_output() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = crate::tests::destination();
+        fs::create_dir(&directory).unwrap();
+        let encoder = crate::tests::destination();
+        fs::write(
+            &encoder,
+            b"#!/bin/sh\nfor last; do :; done\nprintf x > \"$last\"\nwhile :; do :; done\n",
+        )
+        .unwrap();
+        fs::set_permissions(&encoder, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut options = ProResOptions::new(ProResProfile::Hq);
+        options.timeout = Some(Duration::from_secs(1));
+        let result = encode_prores_frames_progress(
+            &directory,
+            &ProResFrames {
+                pattern: "frame-%06d.png",
+                start_number: 0,
+                fps: 24,
+                frame_count: 4,
+                audio: None,
+                output: "out.mov",
+            },
+            8,
+            8,
+            &options,
+            &encoder,
+            &CancellationToken::new(),
+            &mut |_| {},
+        );
+        let message = result.unwrap_err().to_string();
+        assert!(message.contains("timeout"), "{message}");
+        assert!(!directory.join("out.mov").exists());
+        options.timeout = Some(Duration::ZERO);
+        assert!(options.validate(8, 8).is_err());
         fs::remove_file(encoder).unwrap();
         fs::remove_dir_all(directory).unwrap();
     }
@@ -533,6 +678,7 @@ mod tests {
                 pattern: "cut-%04d.png",
                 start_number: 0,
                 fps: 24,
+                frame_count: 0,
                 audio: None,
                 output: "cutout.mov",
             },

@@ -13,6 +13,7 @@
 //!   app is built with libx264 only, so WebM needs a user-selected FFmpeg that has
 //!   these encoders; a missing encoder is reported by the error message.
 use super::*;
+use crate::encode_progress::timeout_for_frames;
 use std::{
     process::{Command, Stdio},
     time::Duration,
@@ -51,8 +52,9 @@ pub struct AnimatedOptions {
     pub crf: u8,
     /// Hard cap for the output file; FFmpeg stops at this size and the export fails.
     pub max_bytes: u64,
-    /// Wall-clock limit for the FFmpeg process.
-    pub timeout: Duration,
+    /// Wall-clock limit for the FFmpeg process. `None` scales with the output length
+    /// (see [`crate::encode_timeout`]).
+    pub timeout: Option<Duration>,
 }
 
 impl AnimatedOptions {
@@ -65,7 +67,7 @@ impl AnimatedOptions {
             max_width: None,
             crf: 32,
             max_bytes: 512 * 1024 * 1024,
-            timeout: Duration::from_secs(600),
+            timeout: None,
         }
     }
     fn validate(&self, width: u32, height: u32) -> Result<(), Error> {
@@ -74,10 +76,12 @@ impl AnimatedOptions {
                 "animated output cap must be between 64 KiB and 4 GiB",
             ));
         }
-        if self.timeout < Duration::from_secs(1) || self.timeout > Duration::from_secs(4 * 3600) {
-            return Err(invalid(
-                "animated export timeout must be between 1 second and 4 hours",
-            ));
+        if let Some(timeout) = self.timeout {
+            if timeout < Duration::from_secs(1) || timeout > Duration::from_secs(4 * 3600) {
+                return Err(invalid(
+                    "animated export timeout must be between 1 second and 4 hours",
+                ));
+            }
         }
         if width == 0 || height == 0 {
             return Err(invalid("animated export requires a non-empty frame"));
@@ -101,6 +105,9 @@ pub struct AnimatedFrames<'a> {
     pub pattern: &'a str,
     pub start_number: u64,
     pub fps: u32,
+    /// Number of frames in the sequence; scales the default timeout and the progress
+    /// total. Zero means unknown and gives the minimum timeout.
+    pub frame_count: u64,
     /// Optional WAV; used by WebM only (GIF has no audio and ignores it).
     pub audio: Option<&'a str>,
     /// Output file name; the extension must match the format.
@@ -144,6 +151,30 @@ pub fn encode_animated_frames(
     ffmpeg: &Path,
     cancel: &CancellationToken,
 ) -> Result<PathBuf, Error> {
+    encode_animated_frames_progress(
+        directory,
+        frames,
+        width,
+        height,
+        options,
+        ffmpeg,
+        cancel,
+        &mut |_| {},
+    )
+}
+
+/// As [`encode_animated_frames`], reporting FFmpeg's encoded-frame count through `progress`.
+#[allow(clippy::too_many_arguments)]
+pub fn encode_animated_frames_progress(
+    directory: &Path,
+    frames: &AnimatedFrames<'_>,
+    width: u32,
+    height: u32,
+    options: &AnimatedOptions,
+    ffmpeg: &Path,
+    cancel: &CancellationToken,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<PathBuf, Error> {
     check(cancel)?;
     if !ffmpeg.is_absolute() || !ffmpeg.is_file() {
         return Err(Error::EncoderUnavailable {
@@ -175,6 +206,9 @@ pub fn encode_animated_frames(
             "-nostdin",
             "-v",
             "error",
+            "-nostats",
+            "-progress",
+            "pipe:1",
             "-n",
             "-protocol_whitelist",
             "file,pipe",
@@ -214,13 +248,16 @@ pub fn encode_animated_frames(
         .arg(options.max_bytes.to_string())
         .arg(&output)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
+    let timeout = timeout_for_frames(options.timeout, frames.frame_count, frames.fps)?;
     let child = command.spawn()?;
-    let result = media::wait_encoder(child, cancel, options.timeout).and_then(|status| {
-        check(cancel)?;
-        if !status.success() {
-            return Err(invalid(format!(
+    let result =
+        media::wait_encoder_with_progress(child, cancel, timeout, frames.frame_count, progress)
+            .and_then(|status| {
+                check(cancel)?;
+                if !status.success() {
+                    return Err(invalid(format!(
                 "FFmpeg {} encoding failed ({status}); check that this FFmpeg build includes {}",
                 options.format.extension(),
                 match options.format {
@@ -228,15 +265,15 @@ pub fn encode_animated_frames(
                     AnimatedFormat::WebM => "libvpx-vp9 and libopus",
                 }
             )));
-        }
-        let length = fs::metadata(&output)?.len();
-        if length == 0 || length >= options.max_bytes {
-            return Err(invalid(
-                "animated output is empty or reached the configured byte cap",
-            ));
-        }
-        Ok(())
-    });
+                }
+                let length = fs::metadata(&output)?.len();
+                if length == 0 || length >= options.max_bytes {
+                    return Err(invalid(
+                        "animated output is empty or reached the configured byte cap",
+                    ));
+                }
+                Ok(())
+            });
     match result {
         Ok(()) => Ok(output),
         Err(error) => {
@@ -260,7 +297,7 @@ pub fn export_animated_sequence(
     ffmpeg: &Path,
     options: &AnimatedOptions,
     cancel: &CancellationToken,
-    progress: impl FnMut(Progress),
+    mut progress: impl FnMut(Progress),
     captions: CaptionMode,
 ) -> Result<Report, Error> {
     check(cancel)?;
@@ -276,17 +313,18 @@ pub fn export_animated_sequence(
         art,
         destination,
         cancel,
-        progress,
+        &mut progress,
         captions,
     )?;
     let name = format!("sequence.{}", options.format.extension());
     let result = (|| {
-        encode_animated_frames(
+        encode_animated_frames_progress(
             destination,
             &AnimatedFrames {
                 pattern: "frame-%06d.png",
                 start_number: 0,
                 fps: script.project.fps,
+                frame_count: report.frame_count,
                 audio: Some("audio.wav"),
                 output: &name,
             },
@@ -340,6 +378,7 @@ mod tests {
             pattern: "frame-%06d.png",
             start_number: 0,
             fps: 24,
+            frame_count: 0,
             audio: None,
             output,
         };
@@ -396,6 +435,7 @@ mod tests {
                     pattern: "frame-%06d.png",
                     start_number: 0,
                     fps: 24,
+                    frame_count: 0,
                     audio: None,
                     output: "out.webm",
                 },
@@ -408,6 +448,104 @@ mod tests {
         });
         assert!(matches!(result, Err(Error::Cancelled)));
         assert!(!directory.join("out.webm").exists());
+        fs::remove_file(encoder).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// Fake encoder: prints a `-progress` block (one count above the total), writes the
+    /// output (last argument) and exits. No real FFmpeg is involved.
+    #[cfg(unix)]
+    #[test]
+    fn animated_progress_is_forwarded_and_default_timeout_is_scaled() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = crate::tests::destination();
+        fs::create_dir(&directory).unwrap();
+        let encoder = crate::tests::destination();
+        fs::write(
+            &encoder,
+            b"#!/bin/sh\nfor last; do :; done\nprintf 'frame=1\\nprogress=continue\\nframe=99\\nprogress=end\\n'\nsleep 0.3\nprintf x > \"$last\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(&encoder, fs::Permissions::from_mode(0o700)).unwrap();
+        let options = AnimatedOptions::new(AnimatedFormat::WebM);
+        assert_eq!(options.timeout, None);
+        let mut seen = Vec::new();
+        let result = encode_animated_frames_progress(
+            &directory,
+            &AnimatedFrames {
+                pattern: "frame-%06d.png",
+                start_number: 0,
+                fps: 24,
+                frame_count: 4,
+                audio: None,
+                output: "out.webm",
+            },
+            8,
+            8,
+            &options,
+            &encoder,
+            &CancellationToken::new(),
+            &mut |p| seen.push(p),
+        );
+        assert_eq!(
+            result.unwrap(),
+            directory.canonicalize().unwrap().join("out.webm")
+        );
+        assert!(!seen.is_empty());
+        assert!(seen
+            .iter()
+            .all(|p| p.total_frames == 4 && p.encoded_frames <= 4));
+        assert_eq!(seen.last().unwrap().encoded_frames, 4);
+        assert!(seen
+            .windows(2)
+            .all(|w| w[0].encoded_frames < w[1].encoded_frames));
+        // 4 frames at 24 fps is well under a second, so the scaled timeout is the floor.
+        assert_eq!(
+            timeout_for_frames(options.timeout, 4, 24).unwrap(),
+            crate::MIN_ENCODE_TIMEOUT
+        );
+        fs::remove_file(encoder).unwrap();
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    /// An explicit timeout still wins over the scaled default and kills the encoder.
+    #[cfg(unix)]
+    #[test]
+    fn animated_explicit_timeout_kills_encoder_and_removes_output() {
+        use std::os::unix::fs::PermissionsExt;
+        let directory = crate::tests::destination();
+        fs::create_dir(&directory).unwrap();
+        let encoder = crate::tests::destination();
+        fs::write(
+            &encoder,
+            b"#!/bin/sh\nfor last; do :; done\nprintf x > \"$last\"\nwhile :; do :; done\n",
+        )
+        .unwrap();
+        fs::set_permissions(&encoder, fs::Permissions::from_mode(0o700)).unwrap();
+        let mut options = AnimatedOptions::new(AnimatedFormat::WebM);
+        options.timeout = Some(Duration::from_secs(1));
+        let result = encode_animated_frames_progress(
+            &directory,
+            &AnimatedFrames {
+                pattern: "frame-%06d.png",
+                start_number: 0,
+                fps: 24,
+                frame_count: 4,
+                audio: None,
+                output: "out.webm",
+            },
+            8,
+            8,
+            &options,
+            &encoder,
+            &CancellationToken::new(),
+            &mut |_| {},
+        );
+        let message = result.unwrap_err().to_string();
+        assert!(message.contains("timeout"), "{message}");
+        assert!(!directory.join("out.webm").exists());
+        options.timeout = Some(Duration::ZERO);
+        assert!(options.validate(8, 8).is_err());
         fs::remove_file(encoder).unwrap();
         fs::remove_dir_all(directory).unwrap();
     }

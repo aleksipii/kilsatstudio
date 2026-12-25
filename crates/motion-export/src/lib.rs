@@ -51,8 +51,8 @@ mod encode_progress;
 mod sequence;
 mod streaming;
 pub use animated::{
-    encode_animated_frames, export_animated_sequence, AnimatedFormat, AnimatedFrames,
-    AnimatedOptions,
+    encode_animated_frames, encode_animated_frames_progress, export_animated_sequence,
+    AnimatedFormat, AnimatedFrames, AnimatedOptions,
 };
 pub use color::ColorTag;
 pub use encode_progress::{
@@ -67,7 +67,8 @@ use motion_tts::CancellationToken;
 use motion_voice::export::{RenderedScene, SceneManifest, SAMPLE_RATE};
 pub use otio::{parse_otio, sequence_otio, write_sequence_otio, OtioVideo};
 pub use prores::{
-    encode_prores_frames, export_prores_sequence, ProResFrames, ProResOptions, ProResProfile,
+    encode_prores_frames, encode_prores_frames_progress, export_prores_sequence, ProResFrames,
+    ProResOptions, ProResProfile,
 };
 pub use sequence::{
     export_mp4_sequence, export_mp4_sequence_captions, export_png_sequence,
