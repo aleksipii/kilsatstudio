@@ -10,7 +10,7 @@ gpu = ["dep:wgpu", "dep:rustybuzz"]
 
 [dependencies]
 rustybuzz = { version = "=0.20.1", optional = true }
-wgpu = { version = "=31.0.1", optional = true, default-features = false, features = ["wgsl", "metal"] }
+wgpu = { version = "=31.0.1", optional = true, default-features = false, features = ["std", "wgsl", "metal", "vulkan", "gles"] }
 motion-art = { path = "../motion-art" }
 motion-rig = { path = "../motion-rig" }
 motion-scene = { path = "../motion-scene" }

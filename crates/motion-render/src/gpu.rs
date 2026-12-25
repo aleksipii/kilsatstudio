@@ -109,20 +109,21 @@ pub fn render_fixture(
     let (padded, bytes) = row_layout(width, height)?;
     let deadline = Instant::now() + Duration::from_secs(10);
     check(cancel, deadline)?;
-    let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: backend.mask(),
-        ..Default::default()
+        ..wgpu::InstanceDescriptor::new_without_display_handle()
     });
     let adapter = wait(
         instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
             compatible_surface: None,
             force_fallback_adapter: false,
+            apply_limit_buckets: false,
         }),
         cancel,
         deadline,
     )?
-    .ok_or(Error::NoAdapter)?;
+    .map_err(|_| Error::NoAdapter)?;
     let info = adapter.get_info();
     if !backend.mask().contains(info.backend.into())
         || (hardware_proof
@@ -134,29 +135,29 @@ pub fn render_fixture(
         return Err(Error::NotHardware);
     }
     let (device, queue) = wait(
-        adapter.request_device(
-            &wgpu::DeviceDescriptor {
-                label: Some("Kilsat fixture"),
-                required_features: wgpu::Features::empty(),
-                required_limits: wgpu::Limits::downlevel_defaults(),
-                memory_hints: wgpu::MemoryHints::MemoryUsage,
-            },
-            None,
-        ),
+        adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("Kilsat fixture"),
+            required_features: wgpu::Features::empty(),
+            required_limits: wgpu::Limits::downlevel_defaults(),
+            default_queue: Default::default(),
+            experimental_features: Default::default(),
+            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            trace: Default::default(),
+        }),
         cancel,
         deadline,
     )?
     .map_err(|e| Error::Device(e.to_string()))?;
     let uncaptured = Arc::new(std::sync::Mutex::new(Vec::new()));
     let captured = uncaptured.clone();
-    device.on_uncaptured_error(Box::new(move |error| {
+    device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
         if let Ok(mut errors) = captured.lock() {
             if errors.len() < 8 {
                 errors.push(error.to_string());
             }
         }
     }));
-    device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("offscreen"),
         size: wgpu::Extent3d {
@@ -170,6 +171,7 @@ pub fn render_fixture(
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let texel = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("original orange texel"),
@@ -184,6 +186,7 @@ pub fn render_fixture(
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     queue.write_texture(
         texel.as_image_copy(),
@@ -225,7 +228,7 @@ pub fn render_fixture(
         primitive: Default::default(),
         depth_stencil: None,
         multisample: Default::default(),
-        multiview: None,
+        multiview_mask: None,
         cache: None,
     });
     let source_view = texel.create_view(&Default::default());
@@ -257,6 +260,7 @@ pub fn render_fixture(
             label: Some("GPU planes"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: &view,
+                depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations {
                     load: wgpu::LoadOp::Clear(wgpu::Color {
@@ -271,6 +275,7 @@ pub fn render_fixture(
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &group, &[]);
@@ -307,7 +312,9 @@ pub fn render_fixture(
         });
     loop {
         check(cancel, deadline)?;
-        device.poll(wgpu::Maintain::Poll);
+        device
+            .poll(wgpu::PollType::Poll)
+            .map_err(|e| Error::Device(e.to_string()))?;
         match receiver.try_recv() {
             Ok(result) => {
                 result.map_err(|e| Error::Device(e.to_string()))?;
@@ -319,14 +326,17 @@ pub fn render_fixture(
             Err(error) => return Err(Error::Device(error.to_string())),
         }
     }
-    let mapped = readback.slice(..).get_mapped_range();
+    let mapped = readback
+        .slice(..)
+        .get_mapped_range()
+        .map_err(|e| Error::Device(e.to_string()))?;
     let mut rgba = Vec::with_capacity((width * height * 4) as usize);
     for row in mapped.chunks_exact(padded as usize) {
         rgba.extend_from_slice(&row[..(width * 4) as usize]);
     }
     drop(mapped);
     readback.unmap();
-    if let Some(error) = wait(device.pop_error_scope(), cancel, deadline)? {
+    if let Some(error) = wait(scope.pop(), cancel, deadline)? {
         return Err(Error::Device(error.to_string()));
     }
     let errors = uncaptured
