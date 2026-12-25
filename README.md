@@ -95,8 +95,9 @@ sets the joint, grip, background and framing review criteria. The
 prioritizes an asset browser/recovery, visual animation/contact tools and
 integrated sound editing with measured speech quality.
 
-**Koeta Studio 1.0** (Apple Silicon, macOS 13+) is built by
-`scripts/build_release_app.sh` and the
+**Koeta Studio 1.0** (universal binary for Apple Silicon and Intel, macOS 13+) is
+built by `scripts/build_release_app.sh`, which produces
+`Koeta-Studio-<version>-universal.zip` plus an audit report, and by the
 [release app workflow](https://github.com/aleksipii/kilsatstudio/actions/workflows/macos-release-app.yml);
 see [Koeta Studio 1.0](docs/release-1.0.md). The package is ad-hoc signed;
 Developer ID signing and notarization are a separate explicit step.
@@ -114,7 +115,10 @@ macOS **Open Anyway** launch procedure.
 
 ## Quick start
 
-Install stable Rust and the macOS developer command-line tools, then:
+Install [rustup](https://rustup.rs) and the macOS developer command-line tools.
+The repository pins the toolchain in `rust-toolchain.toml` (Rust 1.100.1 with
+rustfmt and clippy, plus the iOS and macOS cross targets); rustup selects it
+automatically. Then:
 
 ```sh
 git clone https://github.com/aleksipii/kilsatstudio.git
@@ -203,18 +207,28 @@ images; they are **not encoded video** and contain no embedded audio.
 
 ## Components
 
+The workspace has 16 crates under `crates/` plus the apps and sidecars below.
+
 | Component | Responsibility |
 | --- | --- |
 | `motion-script` | MotionScript schema, syntax/semantic checks and unsupported-command diagnostics |
 | `motion-scene` | Stateless movement/expression/gesture evaluation shared by preview and pose export |
-| `motion-render` | Deterministic procedural SVG rendering and bounded movement-only frame example |
-| `motion-export` | Bounded, cancellable SVG/audio scene bundles with sample-timed mouth evaluation |
+| `motion-rig` / `motion-animation` | Character hierarchy, poses, IK, interpolation, expressions and animation clips |
+| `motion-art` | Artwork format, astronomy/weather helpers and the world-model engine modules |
+| `motion-svg-import` | SVG import into editable artwork |
+| `motion-library` | Asset library, generated stick-figure library and library validation |
+| `motion-render` | Deterministic procedural SVG/PNG rendering, CPU compositor, optional experimental GPU path |
+| `motion-export` | Bounded, cancellable frame, audio and media export (PNG/SVG sequences, MP4 via local FFmpeg, GIF/WebM, ProRes) |
+| `motion-project` | Versioned `.kilsat` project persistence and asset references |
 | `motion-audio` | WAV I/O, waveform peaks, frame transport and deterministic mixing |
 | `motion-tts` | Replaceable speech provider, Kokoro process boundary, cache and timeout handling |
 | `motion-lipsync` | Explicit alignment provenance, IPA/ARPAbet conversion and timed visemes |
 | `motion-voice` | Dialogue jobs, background orchestration, complete-scene preparation and audio/metadata export |
+| `motion-jobs` | Bounded worker pool and job scheduling |
+| `motion-ffi` | C interface that lets the iPad app use the same Rust core |
+| `apps/studio-desktop` | Native egui/eframe editor, preview, timeline, waveform and macOS playback |
+| `apps/studio-ipad` | SwiftUI iPad app on `motion-ffi` (see its [README](apps/studio-ipad/README.md)) |
 | `services/kokoro-runtime` | Local CPU inference sidecar, protocol tests and opt-in macOS smoke runner |
-| `studio-desktop` | Native egui/eframe editor, procedural preview, waveform and macOS playback controls |
 
 ## Validation and remaining work
 
@@ -248,7 +262,7 @@ dependency below, matching CI:
 cargo fmt --all --check
 cargo check --workspace
 cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
+cargo test --workspace --all-targets
 python3 -m pip install numpy==2.3.5
 python3 -m unittest discover -s services/kokoro-runtime/tests -v
 python3 -m unittest discover -s tests -p 'test_package_macos.py' -v
@@ -258,6 +272,33 @@ The Python synthesis-path tests use NumPy and stub inference modules. They do no
 load a real Kokoro model. In restricted environments lacking `/proc/self/exe`,
 Cargo formatter/Clippy wrappers may need direct-tool equivalents; standard checks
 remain enabled in CI.
+
+## Documentation map
+
+- [User guide](docs/user-guide.md) and the Finnish [desktop guide](apps/studio-desktop/KAYTTOOHJE.md)
+- [Release checklist](docs/release-checklist.md) and [Koeta Studio 1.0](docs/release-1.0.md)
+- [CI guide](docs/ci.md): every workflow, trigger and runner
+- [Status audit 2026-12-23](docs/status-audit-2026-12-23.md): what is done, wired and not done
+- [Master progress](docs/master-progress.md): per-PR history and an "Open work" section
+- [Changelog](docs/CHANGELOG.md)
+
+## What is not done
+
+Taken from the [status audit](docs/status-audit-2026-12-23.md), the
+[release checklist](docs/release-checklist.md) and the verified open-work list in
+[master progress](docs/master-progress.md#open-work-verified-2026-12-26):
+
+- Owner or hardware gates: Developer ID signing and notarization have not been
+  run with a real identity; there is no `v1.0.0` tag or GitHub Release; seven
+  licence items in the dependency audit are open (`distribution_approved: false`);
+  Apple Silicon window acceptance and real Kokoro listening/offline tests are
+  not recorded; Fresco/PSD import waits for the owner's test file.
+- Several world-engine modules (weather, nature, buildings, rooms, QC repair)
+  and the controlled-English interpreter exist as libraries but are not wired
+  to the desktop UI or MotionScript.
+- Known reliability and export gaps are listed, with the pull requests that
+  address them, in master progress. Nothing here was verified by building or
+  running the application in this documentation update.
 
 ## Project guides
 
