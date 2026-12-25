@@ -98,7 +98,10 @@ virheistä varoituksiksi.
 - Luonnos on lepoasento: ilmeet (`expressions`), käsimuodot, idle ja dangle-liikkeet
   lisätään rigiin käsin. Luu- ja liitospaikat johdetaan ryhmien rajalaatikoista
   (olkapää yläreunasta, leuka pään alareunasta, lantio vartalon alareunasta).
-- Työpöytäsovelluksessa ei vielä ole valikkotoimintoa; tuonti on kirjasto ja
-  esimerkkikomento.
+- Työpöytäsovelluksessa on tuontipaneeli ("Tuo SVG nukeksi…",
+  `apps/studio-desktop/src/svg_import_panel.rs`): se lukee ja rasteroi esikatselun
+  taustasäikeessä ja lisää nuken yhtenä kumottavana lähdemuutoksena. Natiivi
+  tiedostovalitsin on vain macOS:lla; paneelia ei kokeiltu käsin tässä päivityksessä.
+  Tuonti on myös kirjasto ja esimerkkikomento.
 - Tuontia ei ole mitattu taiteilijan oikeilla tiedostoilla Inkscapesta,
   Illustratorista tai Figmasta; testit käyttävät pieniä käsin kirjoitettuja SVG:itä.

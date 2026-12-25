@@ -77,8 +77,10 @@ record of the font only; it is not a full third-party licence audit (see
 
 Actor name labels are still not drawn: their `<text>` is now `display="none"`
 (resvg would otherwise draw it now that text is enabled). Other SVG consumers
-that honour `display` also hide them. The experimental GPU path has no caption
-input and draws no text; use the CPU path for projects with captions.
+that honour `display` also hide them. The experimental GPU path accepts captions through
+`append_captions` (`crates/motion-render/src/gpu_captions.rs`) but still draws no actor
+labels; the CPU path remains the production renderer, and CPU/GPU caption parity was not
+measured here.
 
 ## Desktop caption choice (user-level override)
 
@@ -111,7 +113,7 @@ The desktop inspector has a labelled **Captions** control: *Follow screenplay*
   readable by a build without this field (strict `deny_unknown_fields`). Plain
   `.yaml` screenplays have nowhere to store it, so the choice is session-only
   there. The saved value is read on open and written on save to `.kilsat`.
-- Actor labels stay undrawn and the GPU path is untouched (it still draws no text).
+- Actor labels stay undrawn. (At the time of this change the GPU path drew no text; it now has `append_captions`, see above.)
 
 Tests: `motion-script` (resolution table), `motion-project` (optional, byte-compatible
 field, round-trip, bad value rejected), `motion-export` `caption_tests.rs` (Show,

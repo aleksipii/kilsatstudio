@@ -1,5 +1,7 @@
 # Staged development
 
+> **Historical** staging plan. Current status is in [master-progress.md](master-progress.md); the stage statements below describe the time they were written.
+
 Keep each increment independently reviewable. Approval to merge a specific PR
 does not imply approval to merge later stages. Preserve both main and
 kilsatstudio1.0 without force-pushing or discarding changes when synchronizing.
@@ -86,8 +88,7 @@ Individual SVG files and their JSON index permit inspection of movement and
 frame timing. They do not constitute encoded video, audio muxing, a production
 texture rig, verified visual parity with the desktop renderer, or perceptual
 lip-sync acceptance. Real Kokoro, physical audio playback and listening evidence
-remain Stage 6 gates while encoding and synchronized media acceptance remain
-Stage 7b work. No test result is implied by this roadmap.
+remain Stage 6 gates. FFmpeg encoding has since been implemented in `motion-export` (see [animated-export.md](animated-export.md)); synchronized media acceptance remains open. No test result is implied by this roadmap.
 
 ## Studio workspace increment
 
@@ -96,7 +97,7 @@ preview, inspector/settings and actor timeline. Panel reorganization does not
 establish hardware playback, texture loading, a complete project asset manager or
 a production animation suite. Scene bundles preserve the existing alignment
 provenance; external WAV/JSON checks establish structure, not recording identity
-or perceptual mouth accuracy. Video encoding remains Stage 7b.
+or perceptual mouth accuracy. Video encoding has since been implemented in `motion-export`; acceptance of synchronized media remains open.
 
 ## Inspector editing increment
 

@@ -92,7 +92,9 @@ preview at the same speech sample positions.
 
 This implements controls for three existing procedural layers. The separate
 [project-local bone clip library](animation-clip-library.md) copies authored
-tracks between actors/scenes. Live blending of arbitrary authored clips, arbitrary rigs, textured/deformed
-parts, inverse kinematics, advanced mask painting and physical Mac visual/motion
-acceptance remain open. No perceptual motion-quality or GPU-parity gate is
+tracks between actors/scenes. Live blending of authored clips ([live-clip-blending.md](live-clip-blending.md)),
+custom rigs ([custom-rigid-characters.md](custom-rigid-characters.md)) and
+two-bone inverse kinematics ([rig-attachment-ik.md](rig-attachment-ik.md)) exist as
+separate features. Textured/deformed parts, advanced mask painting and physical Mac
+visual/motion acceptance remain open. No perceptual motion-quality or GPU-parity gate is
 completed by synthetic fixtures.

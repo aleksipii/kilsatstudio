@@ -14,7 +14,7 @@ texture-rig authoring or complete production compositing system.
 | Left Project tab | Scene list and character/asset references; select a scene or actor |
 | Left MotionScript tab | YAML editor and explicit screenplay path; Save replaces that path |
 | Center Scene | Procedural preview and scene controls |
-| Right Inspector | Character asset/voice details, editable selected-event draft, dialogue preparation and collapsible runtime/alignment settings |
+| Right Inspector | Character asset/voice details, editable selected-event draft, dialogue preparation, collapsible runtime/alignment settings and an opt-in estimated Rhubarb alignment panel |
 | Bottom Timeline | Actor tracks with Move, Emotion, Gesture and Speak lanes, playhead and playback controls |
 
 Drag panel boundaries to resize the workspace. Click a timeline event to inspect
@@ -249,6 +249,8 @@ See [advanced compositing](advanced-compositing.md) for supported effects and
 remaining native-painter/Mac parity checks.
 
 [Estimated Rhubarb cues](rhubarb-estimated-cues.md) can be imported through existing
-timing inputs after explicit CLI execution; automatic desktop execution and real
-audio quality acceptance remain open. The [optional GPU fixture](gpu-offscreen.md)
+timing inputs. The desktop app can also run Rhubarb itself, on explicit user action,
+through a bounded cancellable worker (`alignment_panel.rs`, `alignment_worker.rs`); it
+never runs automatically. Real-audio quality acceptance of the cues remains open
+(not measured). The [optional GPU fixture](gpu-offscreen.md)
 does not replace production CPU preview/export.

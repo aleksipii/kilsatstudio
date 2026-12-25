@@ -30,7 +30,7 @@ scripts/build_release_app.sh dist/release-1.0
 
 Skripti kääntää release-profiilin `studio-desktop`- ja `gpu_probe`-ohjelmat
 sekä `head_pose`-apuohjelman, tarkistaa että vain järjestelmäkirjastoja
-linkitetään, paketoi ZIPin (`Koeta-Studio-1.0.0-arm64.zip`) ja ajaa
+linkitetään, paketoi ZIPin (`Koeta-Studio-1.0.0-universal.zip`) ja ajaa
 `package_audit.py`:n. CI-työnkulku `macos-release-app.yml` tekee saman mainille,
 `kilsatstudio1.0`-haaralle ja `v*`-tageille ja tallentaa ZIPin artefaktina.
 

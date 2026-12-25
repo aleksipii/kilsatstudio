@@ -1,5 +1,7 @@
 # SVG frame export
 
+> **Historical** (written before video encoding existed). Current status: [master-progress.md](master-progress.md) and [animated-export.md](animated-export.md).
+
 The headless frame exporter writes individual SVG vector images of the original
 procedural characters. It uses the existing MotionScript scene evaluator for
 movement, expression and wave gestures. It does not encode a movie, embed audio,
@@ -68,7 +70,7 @@ viseme states, this command supplies no timed mouth track. A waveform, Kokoro
 phoneme string or frame index is not a validated alignment model.
 
 Use the scene-bundle exporter below to join timed visemes to visual frames.
-Encoding frames and muxing scene audio into a video remains future work. Encoded-video duration,
+Video encoding and audio muxing now live in `crates/motion-export` (FFmpeg-based; see [animated-export.md](animated-export.md)), not in this SVG command. Encoded-video duration,
 frame/audio synchronization, seek behavior and perceptual lip-sync quality need
 their own acceptance checks. Real Kokoro synthesis and physical audio playback
 on Apple Silicon remain separately unverified until machine, WAV and listening

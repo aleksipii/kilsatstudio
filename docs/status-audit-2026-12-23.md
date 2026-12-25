@@ -143,3 +143,12 @@ PR #267 (yhdistetty): `apple-silicon-preview`, molemmat `gpu-contracts (macos-la
 `gpu-contracts (ubuntu-latest)`, molemmat `media-encoding` ja `real-asset-pack` läpi; molemmat
 `rust (ubuntu-latest)`, molemmat `rust (macos-latest)`, `g2-export-macos`, `ipad-build` ja `library-macos`
 vielä kesken. Mainin ajoista ei ole tässä katsauksessa uutta tulosta.
+
+## Update 2026-12-26
+
+Lisäys; yllä oleva tilannekuva on ennallaan. Seuraavat kohdat on korjattu `main`-haarassa tämän katsauksen jälkeen (PR-numerot `git log --merges` -tiedoista; testejä ei ajettu tämän dokumenttipäivityksen yhteydessä):
+
+- Työkaluketjun pinnaus: `rust-toolchain.toml` (1.100.1, #282) ja Apple-käännöskohteet (#291). `deny.toml`/cargo-audit puuttuu edelleen.
+- Viennin aikaraja ja edistyminen: koodauksen aikaraja skaalautuu tulosvideon kestoon ja FFmpegin `-progress`-virtaa luetaan (#286, `crates/motion-export/src/encode_progress.rs`). Oikean FFmpegin ajo on edelleen vain `#[ignore]`-testeissä.
+- World-paneeli: `apps/studio-desktop/src/world_panel.rs` tuo kirjastopaikan maailman valot kohtaukseen (#283); sää ei ole mukana.
+- Luotettavuus ja saavutettavuus: #285, #284. CI-karsinta: #288.

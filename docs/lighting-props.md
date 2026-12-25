@@ -88,10 +88,15 @@ and the room corners stay dark.
 
 ## GPU path
 
-The experimental GPU path does not draw lights or animated props.
-`scene_commands::build_with_art` returns `Error::UnsupportedFeature` for any scene
-that has a light or an animated-image layer (even an inactive one), rather than
-render a different picture. Use the SVG/resvg path for those scenes.
+The experimental GPU path builds commands for lights and animated-image layers:
+`crates/motion-render/src/scene_commands.rs` has `append_lights` (ambient and radial
+sources, with flicker) and an `AnimatedImage` branch that selects the frame for the
+scene time; a unit test covers lights and inactive animated props without an adapter.
+This replaces the earlier statement that these returned `UnsupportedFeature`. Still
+unsupported on the GPU path: actor font labels (`Labels::Require`) and nested
+complete-frame transitions. CPU/GPU pixel parity for lights and animated props was
+not measured in this documentation update; the SVG/resvg path remains the production
+renderer.
 
 ## Validation actually run
 

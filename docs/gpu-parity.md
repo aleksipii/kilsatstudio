@@ -146,8 +146,11 @@ for the probe is asserted by `cpu_soft_pressure_brush_profile_is_the_reference_f
 Update (captions workstream): the CPU rasterizer now has resvg text support with a
 font database holding only the bundled caption font, and draws captions (see
 [captions](captions.md)). Actor labels are still not drawn (their `<text>` is
-`display="none"`), so the label statements below remain true; the GPU path draws
-no captions and no labels. The paragraph below describes the earlier state.
+`display="none"`), so the label statements below remain true. The GPU path has
+`append_captions` (`crates/motion-render/src/gpu_captions.rs`: bundled font, shaped glyph
+contours composed on the GPU, bounded fragment work) and still draws no actor labels;
+CPU/GPU caption parity was not measured in this update. The paragraph below describes
+the earlier state.
 
 Finding: the CPU path draws **no label text at all**. `render_svg*` emits
 `<text font-family="sans-serif">` for each actor, but export/preview rasterize with

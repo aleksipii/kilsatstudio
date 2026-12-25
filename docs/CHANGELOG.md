@@ -1,6 +1,6 @@
 # Muutosloki
 
-Koottu yhdistetyistä pull requesteista (`gh pr list --state merged`, PR #1–#280, 2026-10-15 ... 2026-12-23).
+Koottu yhdistetyistä pull requesteista (`gh pr list --state merged`, PR #1–#293, 2026-10-15 ... 2026-12-25; kohdat #281–#293 lisätty 2026-12-26 `git log --merges`- ja `gh pr list` -tietojen perusteella).
 Ryhmittely on alueittain; numero viittaa GitHub-PR:ään. Loki kertoo, mitä on yhdistetty, ei että se on
 hyväksytty: laite-, mallilisenssi- ja taidehyväksynnät ovat erikseen ([release-checklist.md](release-checklist.md)).
 `v1.0.0`-tagia ei ole luotu. Päivämäärät ovat yhdistämispäiviä.
@@ -53,3 +53,12 @@ hyväksytty: laite-, mallilisenssi- ja taidehyväksynnät ovat erikseen ([releas
 - macOS-esikatselupaketti ja CI-työnkulut (#8, #83, #92, #123, #131).
 - Repon hygienia: `.gitignore` ja Dependabot (#270); riippuvuudet: `serde` 1.0.230 (#280).
 - Dokumentit ja kirjanpito: tilakatsaus (#269), edistymismerkinnät (#274 ja aiemmat), arkkitehtuuri ja agentit (#100–#104, #111, #112).
+
+## Päivitys: PR #275–#293 (2026-12-24 ... 2026-12-25)
+- Käyttöliittymä: world-paneeli, vain valot, sää jätetty pois (#283); spring-editorin nimet (saavutettavuus) ja Cmd+Q/Dock-poistumisen tilan dokumentointi (#284).
+- Luotettavuus: käyttäjän saavutettavissa olevien paniikkien poisto, erillinen "tukematon komento" -virhe ja tarinatyön peruutus työläisessä (#285).
+- Vienti: kestoon skaalautuva koodauksen aikaraja ja FFmpegin edistymisen luku (#286).
+- Työkaluketju: `rust-toolchain.toml` pinnaa 1.100.1 (#282) ja sen Apple-käännöskohteet (#291); clippy 1.101 -korjaus (#289).
+- CI: tarpeettomien ja päällekkäisten macOS-ajojen karsinta, jaettu Rust-välimuisti ja CI-opas (#288).
+- Riippuvuudet: actions/cache 6 (#275), setup-python 7 (#277), upload-artifact 7 (#278), svgtypes 0.16.2 (#279); lisenssien uudelleengenerointi serde 1.0.230:n jälkeen (#287); resvg-nousut ohitetaan Dependabotissa (#293). #276 (resvg 0.51.0) suljettiin yhdistämättä.
+- Dokumentit: julkaisudokumenttien päivitys (#281) ja edistymiskirjanpito (#290, #292).

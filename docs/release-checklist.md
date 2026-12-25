@@ -47,6 +47,6 @@ Lähteet: [status-audit-2026-12-23.md](status-audit-2026-12-23.md), [dependency-
 Perustelut ja yksityiskohdat: [dependency-audit.md](dependency-audit.md) ("Still required before distribution clearance").
 
 ### Muut tunnetut puutteet
-- [ ] `rust-toolchain.toml` (käännökset eivät ole toistettavia) ja `deny.toml`/cargo-audit.
+- [x] `rust-toolchain.toml` pinnaa 1.100.1 (#282, targets #291). [ ] `deny.toml`/cargo-audit puuttuu edelleen (tiedostoa ei ole repossa).
 - [ ] Puhemallien paketointi ja paketoidun puheen offline-testi.
 - [ ] Taidearvio, huulisynkan laatu ja äänenlaatu ihmisarviolla.
