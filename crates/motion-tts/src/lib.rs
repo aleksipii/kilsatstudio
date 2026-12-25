@@ -555,6 +555,7 @@ json.dump({'ok':True,'protocol':1,'phonemes':'hɛloʊ'},open(a.response,'w'))
         assert_ne!(first.cache_key, changed.cache_key);
         fs::remove_dir_all(provider.config.model_config.parent().unwrap()).unwrap();
     }
+    type Edit = (&'static str, fn(&mut BackendIdentity));
     fn key_of(
         provider: &KokoroProvider,
         request: &SpeechRequest,
@@ -608,7 +609,7 @@ json.dump({'ok':True,'protocol':1,'phonemes':'hɛloʊ'},open(a.response,'w'))
         let mut r = base.clone();
         r.voice.style = Some("calm".into());
         distinct(key_of(&provider, &r, &backend), "style");
-        let edits: [(&str, fn(&mut BackendIdentity)); 6] = [
+        let edits: [Edit; 6] = [
             ("backend id", |b: &mut BackendIdentity| {
                 b.backend = "other".into()
             }),
