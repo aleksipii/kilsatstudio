@@ -27,8 +27,8 @@ mittausta, tila on EI TESTATTU.
 | AC-2.3 | EI TESTATTU | Zoomia ei ole (UX-02); aalto 2C (#233) käsittelee |
 | AC-2.4 | KAATUI | 207/211 `#[error]`-viestiä englantia; englanninkielinen demo |
 | AC-2.5 | KAATUI | Sama |
-| AC-2.6 | KAATUI | About/versio/virheraportti puuttuvat |
-| AC-2.7 | KAATUI | Opastusta ei ole |
+| AC-2.6 | KAATUI | About/versio/virheraportti puuttuvat. Koodi 2026-12-26: `apps/studio-desktop/src/about.rs` on olemassa; ei testattu uudelleen, tila ennallaan |
+| AC-2.7 | KAATUI | Opastusta ei ole. Koodi 2026-12-26: `studio_help.rs` näyttää offline-ohjeen (`KAYTTOOHJE.md`); varsinaista ensikäyttöopastusta ei tarkistettu, tila ennallaan |
 | AC-2.8 | KAATUI | Tallenna-vaihtoehtoa ei ollut era 8:ssa (UX-05); aalto 1 (#231) voi korjata, ei varmistettu täällä |
 | AC-3.1 | LÄPI (era 8) | Tavallinen teksti 4,7-15,6:1; heikoin 4,72:1; mitattu ennen aaltoa 2C |
 | AC-3.2 | KAATUI | Reunat 1,1-1,5:1 (UX-03); aalto 2C käsittelee, ei vielä varmistettu |
@@ -40,7 +40,7 @@ mittausta, tila on EI TESTATTU.
 | AC-3.8 | KAATUI | Ei asetusta (UX-02) |
 | AC-4.1 | EI TESTATTU | Raajan vapautus ei kytketty kohtausarviointiin (tunnettu puute) |
 | AC-4.2 | EI TESTATTU | Toinen agentti, haara `fix/spring-determinism` |
-| AC-4.3 | KAATUI | Easing-valintaa ei ole käyttöliittymässä |
+| AC-4.3 | KAATUI | Easing-valintaa ei ole käyttöliittymässä. Koodi 2026-12-26: `keyframe_editor.rs` sisältää easing-valinnan (ComboBox); ei testattu uudelleen, tila ennallaan |
 | AC-4.4 | KAATUI | Kopioi/liitä/nollaa pose puuttuu |
 | AC-4.5 | EI TESTATTU | Leikkekirjasto on; tallennus/toisto/uudelleenkäyttö -ketjua ei ole mitattu |
 | AC-4.6 | KAATUI | Säädintä ei löytynyt |
@@ -50,8 +50,8 @@ mittausta, tila on EI TESTATTU.
 | AC-5.1 | KAATUI | Ominaisuutta ei ole |
 | AC-5.2 | KAATUI | Ominaisuutta ei ole |
 | AC-5.3 | KAATUI | Ominaisuutta ei ole |
-| AC-5.4 | KAATUI | motion-export:ssa ei GIF-tukea |
-| AC-5.5 | KAATUI | motion-export:ssa ei WebM-tukea |
+| AC-5.4 | KAATUI | motion-export:ssa ei GIF-tukea. Koodi 2026-12-26: `crates/motion-export/src/animated.rs` (GIF) ja `sequence_panel.rs`-valinta ovat olemassa; ei testattu uudelleen, tila ennallaan |
+| AC-5.5 | KAATUI | motion-export:ssa ei WebM-tukea. Koodi 2026-12-26: `animated.rs` (WebM, VP9) ja `sequence_panel.rs`-valinta ovat olemassa; ei testattu uudelleen, tila ennallaan |
 | AC-5.6 | KAATUI | Ominaisuutta ei ole |
 | AC-6.1 | EI TESTATTU | Pariteettitestejä on osittain (master-progress); bittitarkkaa 50 satunnaisaikaa ei ole ajettu |
 | AC-6.2 | EI TESTATTU | master-progress mainitsee 1080p24 45,6 s renderin, ei budjettimittausta; 1 mrd pikselin raja hylkäsi 30-60 s |
