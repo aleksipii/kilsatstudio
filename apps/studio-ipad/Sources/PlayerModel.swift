@@ -457,7 +457,7 @@ final class PlayerModel: ObservableObject {
                 draft: draft,
                 savedAt: Date())
             if wait {
-                recoveryQueue.sync { try? recovery.write(record) }
+                _ = recoveryQueue.sync { try? recovery.write(record) }
             } else {
                 recoveryQueue.async { try? recovery.write(record) }
             }
