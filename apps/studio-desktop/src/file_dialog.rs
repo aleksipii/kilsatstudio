@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 pub(crate) enum Purpose {
     Open,
     SaveAs,
+    /// Choose a program (FFmpeg); no file-type filter.
+    Program,
 }
 
 /// Asks the user for a path; `None` when cancelled. The second argument is
@@ -36,6 +38,13 @@ pub(crate) fn native() -> Option<Picker> {
 #[cfg(target_os = "macos")]
 fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
     let current = Path::new(current);
+    if purpose == Purpose::Program {
+        let mut dialog = rfd::FileDialog::new().set_title("Valitse FFmpeg-ohjelma");
+        if let Some(folder) = current.parent().filter(|folder| folder.is_dir()) {
+            dialog = dialog.set_directory(folder);
+        }
+        return dialog.pick_file();
+    }
     let mut dialog = rfd::FileDialog::new()
         .add_filter("Koeta Studio -projekti (.kilsat)", &["kilsat"])
         .add_filter("MotionScript-käsikirjoitus (YAML)", &["yaml", "yml"]);
@@ -43,6 +52,7 @@ fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
         dialog = dialog.set_directory(folder);
     }
     match purpose {
+        Purpose::Program => None,
         Purpose::Open => dialog.set_title("Avaa projekti").pick_file(),
         Purpose::SaveAs => {
             let name = current
