@@ -118,7 +118,6 @@ impl Worker {
     }
     /// Cancel every queued or running job whose generation is at most
     /// `generation`; they send no update. Later generations are unaffected.
-    #[allow(dead_code)] // The UI adopts this when story jobs get a cancel button.
     pub fn cancel_through(&self, generation: u64) {
         self.cancelled_through
             .fetch_max(generation, Ordering::SeqCst);
