@@ -15,7 +15,7 @@ eframe = { version = "0.31.1", default-features = false, features = ["accesskit"
 motion-project = { path = "../../crates/motion-project" }
 motion-rig = { path = "../../crates/motion-rig" }
 motion-svg-import = { path = "../../crates/motion-svg-import" }
-png = "0.17"
+png = "0.18"
 motion-scene = { path = "../../crates/motion-scene" }
 motion-script = { path = "../../crates/motion-script" }
 motion-voice = { path = "../../crates/motion-voice" }
