@@ -36,7 +36,7 @@ jobs:
           cargo --version
       - name: Install Apple Silicon target
         run: rustup target add aarch64-apple-darwin
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Test runtime helpers

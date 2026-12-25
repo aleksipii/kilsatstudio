@@ -69,7 +69,7 @@ jobs:
           path: out/night-room-review/
           if-no-files-found: error
           retention-days: 14
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: python3 -m pip install numpy==2.3.5

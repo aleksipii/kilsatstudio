@@ -2,3 +2,6 @@
 channel = "1.100.1"
 profile = "minimal"
 components = ["rustfmt", "clippy"]
+# Cross-compile targets used by the iPad and macOS release workflows. Without
+# them the pinned toolchain overrides the workflow's `targets:` input.
+targets = ["aarch64-apple-ios", "aarch64-apple-ios-sim", "aarch64-apple-darwin", "x86_64-apple-darwin"]
