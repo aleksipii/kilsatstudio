@@ -139,7 +139,7 @@ jobs:
           echo "RUNNER_ARCH=$RUNNER_ARCH machine=$(uname -m)"
           test "$(uname -m)" = arm64 || { echo "::error::expected an arm64 macOS runner"; exit 1; }
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         id: python
         with:
           python-version: '3.12'
@@ -154,7 +154,7 @@ jobs:
             --out "$OUT/setup-manifest.json" | tee -a "$GITHUB_OUTPUT"
       - name: Restore Kokoro environment and verified assets
         id: cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/kokoro
           key: kokoro-real-speech-v1-${{ runner.os }}-${{ runner.arch }}-py${{ steps.python.outputs.python-version }}-${{ steps.manifest.outputs.key }}

@@ -10,6 +10,7 @@ on:
       - 'scripts/build_ipad_core.sh'
       - 'Cargo.toml'
       - 'Cargo.lock'
+      - 'rust-toolchain.toml'
       - '.github/workflows/ipad-app.yml'
   workflow_dispatch:
 permissions:
