@@ -76,7 +76,7 @@ mod tests {
     fn finds_an_executable_in_a_listed_folder() {
         let dir = temp_dir("listed");
         let path = fake(&dir, true);
-        assert_eq!(find_ffmpeg(&[dir.clone()], None), Some(path));
+        assert_eq!(find_ffmpeg(std::slice::from_ref(&dir), None), Some(path));
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -85,7 +85,7 @@ mod tests {
     fn skips_files_that_are_not_executable() {
         let dir = temp_dir("plain");
         fake(&dir, false);
-        assert_eq!(find_ffmpeg(&[dir.clone()], None), None);
+        assert_eq!(find_ffmpeg(std::slice::from_ref(&dir), None), None);
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -97,12 +97,12 @@ mod tests {
         let in_second = fake(&second, true);
         let path_var = std::env::join_paths([&second]).unwrap();
         assert_eq!(
-            find_ffmpeg(&[first.clone()], Some(path_var.as_os_str())),
+            find_ffmpeg(std::slice::from_ref(&first), Some(path_var.as_os_str())),
             Some(in_second)
         );
         let in_first = fake(&first, true);
         assert_eq!(
-            find_ffmpeg(&[first.clone()], Some(path_var.as_os_str())),
+            find_ffmpeg(std::slice::from_ref(&first), Some(path_var.as_os_str())),
             Some(in_first)
         );
         let _ = std::fs::remove_dir_all(first);
@@ -122,7 +122,7 @@ mod tests {
         let dir = temp_dir("dir");
         std::fs::create_dir_all(dir.join("ffmpeg")).unwrap();
         assert!(!is_executable_file(&dir.join("ffmpeg")));
-        assert_eq!(find_ffmpeg(&[dir.clone()], None), None);
+        assert_eq!(find_ffmpeg(std::slice::from_ref(&dir), None), None);
         let _ = std::fs::remove_dir_all(dir);
     }
 }
