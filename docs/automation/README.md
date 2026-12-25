@@ -1,5 +1,7 @@
 # Käsikirjoituksesta ohjatuksi animaatioksi
 
+> **Status: osittain päivitetty 2026-12-26 (koodista luettu, ei ajettu).** Tämä on edelleen pääosin suunnitelma. Kaksi kohtaa oli vanhentunut: (1) suomen kieli: `crates/motion-tts/src/lib.rs` (`SpeechRequest::validate`) hyväksyy nyt `en-us`, `en-gb` ja `fi-fi`; `finnish_voices.rs` on olemassa. Suomen puheen laatua, kuultavuutta tai huulisynkkaa ei ole tässä todennettu. (2) Full HD: Suoratoistava Full HD -vienti on olemassa: `StreamingProfile::full_hd_24` tiedostossa `crates/motion-export/src/streaming.rs`, käytössä `apps/studio-desktop/src/export_worker.rs`- ja `sequence_worker.rs`-työntekijöissä. Vanha rasterirajaperustelu koskee edelleen perinteistä `sequence::preflight`-polkua, ei suoratoistopolkua. Mitattua nopeutta, hyväksyttyä Full HD -laatua tai 300 s -SLA:ta ei ole tässä todennettu.
+
 Tila 2026-10-20: kymmenen agentin **suunnitelma** ja koneellisesti tarkistettava
 pilottisopimus. Automaattiohjausta tai uutta animaatiorenderöijää ei tässä PR:ssä
 toteuteta. Päivitys 2026-10-21: INT-01:n ensimmäinen osa, rajatun tekstin
@@ -111,8 +113,8 @@ Ajon keskeytyessä käyttäjän tarkistukseen tai 300 s ylittyessä SLA ei täyt
 Kylmäkäynnistys ja lämmin ajo raportoidaan erikseen. Laatua, resoluutiota tai
 puhetta ei vaihdeta salaa nopeuden saavuttamiseksi.
 
-Tavoiteprofiili on 1920×1080 / 24 fps ja todellinen puhe. **Se on nykyisellä
-viennillä estynyt:** 30–60 s ylittää `motion-export`-moduulin miljardin
+Tavoiteprofiili on 1920×1080 / 24 fps ja todellinen puhe. **Perinteisellä rasterivientipolulla se on
+estynyt (päivitys 2026-12-26: suoratoistopolku `StreamingProfile::full_hd_24` on olemassa, ks. banneri):** 30–60 s ylittää `motion-export`-moduulin miljardin
 rasteripikselin kokonaisrajan. Muistirajat säilyttävä suoratoistovienti pitää
 toteuttaa ja mitata ensin. Erillinen 960×540 / 24 fps -referenssiprofiili mahtuu
 pikselirajaan 60 sekunnilla. Se ei osoita Full HD -laatua tai viiden minuutin
@@ -134,7 +136,7 @@ ja sen [intent-fixtuuri](../../examples/automation/pilot-en-intent.json).
 Ne ovat erikseen kirjoitettua esimerkkiaineistoa, eivät automaattisen käännöksen
 tai kielentunnistuksen testituloksia. CI tarkistaa molemmat lähdetekstit.
 Hahmoaineistot, oikea Kilsat-kaappaus ja suomalaiset äänitteet puuttuvat.
-Nykyinen `SpeechRequest` tukee `en-us`/`en-gb`; suomea ei ohjata niihin
+`SpeechRequest` tukee nyt myös `fi-fi`-kieltä (päivitetty 2026-12-26); suomea ei ohjata englannin ääniin
 korvikkeena. Tarvitaan hyväksytyt tuodut äänet tai erikseen toteutettu ja
 varmennettu suomenkielinen puhepalvelu.
 
