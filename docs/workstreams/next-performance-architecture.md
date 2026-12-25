@@ -1,5 +1,7 @@
 # Next performance and architecture workstream
 
+> **Update 2026-12-26 (source read, no build).** `crates/motion-jobs/src/` now also contains `budget.rs` (`MemoryBudget`, `process_budget()`, `DEFAULT_PROCESS_BYTES` 1 GiB, reservation helpers) and `graph.rs` (`Graph`, `MAX_GRAPH_JOBS` 4096). `process_budget()` is called from `crates/motion-export/src/lib.rs`, `sequence.rs` and `streaming.rs`. The table below predates this, so its "not a dependency graph or process-wide resource manager" statements are outdated for `motion-jobs`. Whether the desktop lanes all reserve against the shared budget, and any measured benchmarks or UI latency, are not verified here.
+
 Status: ready for implementation handoff; specification only. Inspected the
 `docs/remaining-work-owners` branch, `AGENTS.md`, `docs/master-progress.md` section
 8, `docs/jobs-performance.md`, the actual scheduler, export example and native

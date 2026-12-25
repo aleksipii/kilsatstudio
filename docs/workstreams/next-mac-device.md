@@ -199,8 +199,9 @@ After observations, keep repairs bounded and separately reviewed:
   `crates/motion-voice/src/scene_audio.rs`; a physical trim fixture must use the
   actual nonzero trim path. Coordinate any persisted trim UI/schema with timeline
   and speech owners before editing shared types.
-- Accessibility: `apps/studio-desktop/Cargo.toml` currently disables eframe defaults
-  and does not enable `accesskit`; audit backend support before promising VoiceOver.
+- Accessibility: `apps/studio-desktop/Cargo.toml` disables eframe defaults but now
+  lists the `accesskit` feature (checked 2026-12-26); whether VoiceOver actually
+  works on a Mac is not verified, so audit backend support before promising it.
   Add the smallest verified integration and labels/focus behavior in the relevant
   desktop panels; keep document shortcut focus rules in `main.rs`.
 

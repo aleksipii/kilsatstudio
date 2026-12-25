@@ -172,6 +172,8 @@ storage rather than claiming hard real-time cancellation.
 
 ## Acceptance checklist
 
+> Note 2026-12-26: PR #46 is merged (`git log`: `45f31bd`), so the boxes below are no longer pure future work, but they were not individually re-verified against tests in this docs pass and stay unticked. Treat them as the evidence list to audit, not as a record of what is missing.
+
 - [ ] Exact repeated request/profile produces a hit with zero process launches,
   including zero version invocations; first miss executes once and publishes.
 - [ ] Same-duration changed PCM, changed text bytes, rate/frame count, recognizer,
