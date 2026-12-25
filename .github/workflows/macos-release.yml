@@ -32,7 +32,7 @@ jobs:
           for variable in SIGNING_IDENTITY CERTIFICATE_BASE64 CERTIFICATE_PASSWORD APPLE_ID APPLE_TEAM_ID APPLE_APP_PASSWORD; do
             test -n "${!variable}" || { echo "Missing required signing configuration: $variable"; exit 1; }
           done
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin

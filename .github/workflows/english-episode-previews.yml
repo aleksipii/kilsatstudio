@@ -31,7 +31,7 @@ jobs:
     env:
       ENGLISH_OUTPUT: ${{ github.workspace }}/out/kilsat-english
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Check the explicit English render request
         run: |
           test "$(uname -m)" = arm64

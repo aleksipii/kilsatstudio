@@ -35,7 +35,7 @@ jobs:
     env:
       KILSAT_COMMIT: ${{ github.sha }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - name: Verify Apple Silicon runner
         run: |
