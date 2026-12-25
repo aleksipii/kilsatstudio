@@ -11,7 +11,7 @@ This is collected evidence, not legal approval. Python speech runtimes,
 models, voices, Rhubarb and FFmpeg are outside this report; see
 `docs/dependency-audit.md` and `NOTICE`.
 
-- Third-party crates: **277** (desktop 277, iPad core 100)
+- Third-party crates: **269** (desktop 269, iPad core 100)
 - Crates without a permissive-only alternative: **0**
 - Crates whose licence text is still missing: **2**
 
@@ -19,17 +19,17 @@ models, voices, Rhubarb and FFmpeg are outside this report; see
 
 | Crates | Expression |
 | ---: | --- |
-| 130 | `MIT OR Apache-2.0` |
-| 55 | `MIT` |
-| 20 | `Apache-2.0 OR MIT` |
+| 125 | `MIT OR Apache-2.0` |
+| 53 | `MIT` |
+| 19 | `Apache-2.0 OR MIT` |
 | 18 | `Unicode-3.0` |
-| 12 | `Apache-2.0` |
-| 9 | `Zlib OR Apache-2.0 OR MIT` |
+| 12 | `Zlib OR Apache-2.0 OR MIT` |
+| 11 | `Apache-2.0` |
 | 7 | `MIT OR Apache-2.0 OR Zlib` |
-| 4 | `Unlicense OR MIT` |
-| 3 | `BSD-3-Clause` |
+| 3 | `Unlicense OR MIT` |
 | 3 | `Zlib` |
 | 2 | `BSD-2-Clause OR Apache-2.0 OR MIT` |
+| 2 | `BSD-3-Clause` |
 | 2 | `BSD-3-Clause OR Apache-2.0` |
 | 2 | `MIT OR Zlib OR Apache-2.0` |
 | 1 | `(MIT OR Apache-2.0) AND OFL-1.1 AND Ubuntu-font-1.0` |
