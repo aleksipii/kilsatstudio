@@ -1,5 +1,7 @@
 # Proseduraalinen maailma- ja ympäristömoottori: tutkimus ja suunnitelma
 
+> **Päivitys 2026-12-26:** tämä on alkuperäinen suunnitelma. Maailmamoottorin moduulit ovat sittemmin toteutettu (`crates/motion-library/src/world/`, `motion-art` astronomy/weather); nykytila ja agenttijako: [world-engine-agents.md](world-engine-agents.md). Alla oleva "ei toteutusta" kuvaa dokumentin kirjoitushetkeä.
+
 Tila: **tutkimus ja suunnitelma, ei toteutusta.** Lähdekoodia ei muutettu. Tarkastettu
 2026-12-22, `main` `f0a3d01`. Täydentää dokumentteja
 [procedural-2-5d-studio-audit.md](procedural-2-5d-studio-audit.md),
