@@ -1,5 +1,7 @@
 # CI guide
 
+Status: workflow statements checked against `.github/workflows/*.yml` on `main` at `054f92d`; no workflow run was executed for this update. Date: 2026-12-26
+
 This describes the CI as defined by the files in `.github/workflows/` on
 `main` at the time of writing. Statements were checked against those files;
 anything not verifiable from the repository is marked **(unverified)**.
