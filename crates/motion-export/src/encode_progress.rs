@@ -21,7 +21,23 @@ pub fn encode_timeout(output_seconds: f64) -> Result<Duration, Error> {
     }
     let seconds =
         MIN_ENCODE_TIMEOUT.as_secs_f64() + output_seconds * ENCODE_SECONDS_PER_OUTPUT_SECOND;
-    Ok(Duration::from_secs_f64(seconds).min(MAX_ENCODE_TIMEOUT))
+    // Clamp before converting: `from_secs_f64` panics on values beyond `u64` seconds.
+    Ok(Duration::from_secs_f64(
+        seconds.min(MAX_ENCODE_TIMEOUT.as_secs_f64()),
+    ))
+}
+
+/// Timeout for an encode of `frames` frames at `fps`: the caller's explicit limit when
+/// given, otherwise the scaled [`encode_timeout`]. A zero `fps` is treated as 1.
+pub fn timeout_for_frames(
+    explicit: Option<Duration>,
+    frames: u64,
+    fps: u32,
+) -> Result<Duration, Error> {
+    match explicit {
+        Some(limit) => Ok(limit),
+        None => encode_timeout(frames as f64 / f64::from(fps.max(1))),
+    }
 }
 
 /// One meaningful line of FFmpeg `-progress` output.
@@ -73,6 +89,25 @@ mod tests {
                 Err(Error::InvalidDuration { .. })
             ));
         }
+    }
+
+    #[test]
+    fn frame_timeout_is_scaled_unless_explicit() {
+        // 240 frames at 24 fps is 10 s of output: 300 s floor + 10 * 30 s.
+        assert_eq!(
+            timeout_for_frames(None, 240, 24).unwrap(),
+            Duration::from_secs(600)
+        );
+        assert_eq!(timeout_for_frames(None, 0, 24).unwrap(), MIN_ENCODE_TIMEOUT);
+        assert_eq!(
+            timeout_for_frames(None, 24, 0).unwrap(),
+            Duration::from_secs(1020) // 24 s of output at 1 fps
+        );
+        assert_eq!(
+            timeout_for_frames(Some(Duration::from_secs(7)), 240, 24).unwrap(),
+            Duration::from_secs(7)
+        );
+        assert!(timeout_for_frames(None, u64::MAX, 1).unwrap() <= MAX_ENCODE_TIMEOUT);
     }
 
     #[test]

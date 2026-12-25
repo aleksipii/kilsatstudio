@@ -325,7 +325,44 @@ fn encode_files(
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn();
-    let mut child = child?;
+    let status = wait_encoder_with_progress(child?, cancel, timeout, frame_count, progress)?;
+    check(cancel)?;
+    if !status.success() {
+        return Err(invalid(format!(
+            "FFmpeg encoding failed ({status}); check local H.264/AAC support"
+        )));
+    }
+    let video = directory.join(video_name);
+    let length = fs::metadata(&video)?.len();
+    if length == 0 || length >= remaining {
+        return Err(invalid(
+            "FFmpeg output is empty or reached the video byte budget",
+        ));
+    }
+    let path = directory.join(manifest_name);
+    let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
+    manifest["video_encoded"] = true.into();
+    manifest["video_file"] = video_name.into();
+    manifest["video_codec"] = "h264".into();
+    manifest["audio_codec"] = "aac".into();
+    let bytes = bounded_json(&manifest, 8 * 1024 * 1024)?;
+    if used + length + bytes.len() as u64 > MAX_BYTES {
+        return Err(invalid("video export exceeds byte budget"));
+    }
+    fs::write(path, bytes)?;
+    Ok(())
+}
+
+/// Wait for an encoder started with `-progress pipe:1` and piped stdout, forwarding the
+/// latest encoded-frame count (clamped to `frame_count`) through `progress`. Kills and
+/// reaps the child on cancellation or timeout. Shared by every FFmpeg encode path.
+pub(super) fn wait_encoder_with_progress(
+    mut child: std::process::Child,
+    cancel: &CancellationToken,
+    timeout: Duration,
+    frame_count: u64,
+    progress: &mut dyn FnMut(Progress),
+) -> Result<std::process::ExitStatus, Error> {
     // A reader thread drains the progress pipe so FFmpeg never blocks on it; the
     // waiting loop below forwards the latest count. Nothing runs on the caller's UI thread.
     let encoded = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -358,44 +395,11 @@ fn encode_files(
     if let Some(reader) = reader {
         let _ = reader.join();
     }
-    let status = status?;
-    check(cancel)?;
-    if !status.success() {
-        return Err(invalid(format!(
-            "FFmpeg encoding failed ({status}); check local H.264/AAC support"
-        )));
-    }
-    let video = directory.join(video_name);
-    let length = fs::metadata(&video)?.len();
-    if length == 0 || length >= remaining {
-        return Err(invalid(
-            "FFmpeg output is empty or reached the video byte budget",
-        ));
-    }
-    let path = directory.join(manifest_name);
-    let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
-    manifest["video_encoded"] = true.into();
-    manifest["video_file"] = video_name.into();
-    manifest["video_codec"] = "h264".into();
-    manifest["audio_codec"] = "aac".into();
-    let bytes = bounded_json(&manifest, 8 * 1024 * 1024)?;
-    if used + length + bytes.len() as u64 > MAX_BYTES {
-        return Err(invalid("video export exceeds byte budget"));
-    }
-    fs::write(path, bytes)?;
-    Ok(())
+    status
 }
 
 /// Wait for a spawned encoder, killing and reaping it on cancellation or timeout.
-pub(super) fn wait_encoder(
-    child: std::process::Child,
-    cancel: &CancellationToken,
-    timeout: Duration,
-) -> Result<std::process::ExitStatus, Error> {
-    wait_encoder_ticking(child, cancel, timeout, || {})
-}
-
-/// As [`wait_encoder`], calling `tick` on every poll (about every 25 ms).
+/// Calls `tick` on every poll (about every 25 ms).
 pub(super) fn wait_encoder_ticking(
     mut child: std::process::Child,
     cancel: &CancellationToken,
