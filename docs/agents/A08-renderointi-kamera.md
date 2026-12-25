@@ -1,6 +1,8 @@
 # A08 — Renderöinti, kamera ja taustat
 
-Tila: **ready** (palautus ORK-G2-02, kohta 1: puhelin kädessä G2-kohtaukseen, rajaustesti ja vertailukuvat; sopimus, syvyys ja rajaus yhdistetty PR #116 `9c69902`; tiedostot [ORK-G2-01](00-orkestroija.md#ork-g2-01--g2n-tiedostoalueet-a05-a06-ja-a08-27102026)) · Portti: G2 · Tehtävä: KS-003 · Lähtö: commit `496a8a4`
+> **Status: päivitetty 2026-12-26.** PR #116, #128 ja #131 on yhdistetty. Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
+Tila: **KS-003c done** (alun perin ready; palautus ORK-G2-02, kohta 1: puhelin kädessä G2-kohtaukseen, rajaustesti ja vertailukuvat; sopimus, syvyys ja rajaus yhdistetty PR #116 `9c69902`; tiedostot [ORK-G2-01](00-orkestroija.md#ork-g2-01--g2n-tiedostoalueet-a05-a06-ja-a08-27102026)) · Portti: G2 · Tehtävä: KS-003 · Lähtö: commit `496a8a4`
 
 ## Tavoite
 
@@ -104,7 +106,7 @@ Odotettu: renderöintisopimus, rajaussäännöt, testikohtaus, vertailukuvat has
 - Tekemättä: hehku ei valaise hahmoa (piirretään hahmon taakse); havainnollinen taidekatselmointi.
 
 ### ORK-LIB-01 (A08) — 28.10.2026, haara `feat/asset-library`
-- Tila: review (ei commitoitu; ORK commitoi)
+- Tila: yhdistetty (alun perin review; PR #131)
 - Tehty: uusi crate `crates/motion-library` (`manifest`, `library`, `store`, `assemble`,
   `room`), esimerkit `validate_library` (myös `--preview-svg`) ja `generate_stick_library`,
   testit `tests/library.rs` + `store`-yksikkötestit; juuren `Cargo.toml` members, `Cargo.lock`;
@@ -123,7 +125,7 @@ Odotettu: renderöintisopimus, rajaussäännöt, testikohtaus, vertailukuvat has
 - Seuraavaksi: ORK integroi ja commitoi; A02 päättää set-viittauksesta MotionScriptissä.
 
 ### KS-003c (A08) — 27.10.2026, haara `feat/a08-render-camera`
-- Tila: review (puhelinosuus avoinna, odottaa KS-003a)
+- Tila: yhdistetty (alun perin review; PR #116; puhelinosuus PR #128)
 - Tehty: renderöintisopimus (`docs/render-contract.md`); `motion_render::contract`
   (`DepthBand`, `paint_order`, `depth_violations`); `motion_render::framing`
   (`Subject`, `FramingRule::{WIDE, CLOSE_UP}`, `check_framing`);
@@ -148,7 +150,7 @@ Odotettu: renderöintisopimus, rajaussäännöt, testikohtaus, vertailukuvat has
   VEIKKOn `hand_r`:ään, lisää sen `Subject`iksi molempiin kuvakulmiin ja päivittää kuvat.
 
 ### KS-003c puhelin (A08, ORK-G2-02 kohta 1) — 28.10.2026, haara `feat/a08-g2-phone`
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #128)
 - Tehty: G2-kohtauksen generaattori kiinnittää katalogin `puhelin`-esineen VEIKKOn
   `hand_r`:ään (sijoitus x 0, y 0, kierto 180°, skaala 1; kohotettu kyynärvarsi osoittaa
   ylös ja taakse, joten puolikierros nostaa puhelimen pystyyn). Uusi rajauskohde

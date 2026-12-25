@@ -1,6 +1,8 @@
 # A07 — Suomen ja englannin ääni
 
-Tila: **done** G1-osuudelta (PR #109 `ae39c4d`, ORK-G1-KS-002d) · G2: KS-002e **ready** (palautus ORK-G2-02, kohta 2: ihmisen äänittämä WAV-puhe G2-kohtaukseen, `examples/g2-minimal-scene/audio/**`; vaatii käyttäjän äänitteen) · Portit: G1–G2 · Tehtävät: KS-002, KS-003 · Lähtö: commit `496a8a4`
+> **Status: päivitetty 2026-12-26.** PR #109, #208 ja #212 on yhdistetty. KS-002e on auki: hakemistoa `examples/g2-minimal-scene/audio/` ei ole. Suomen ääni: `crates/motion-tts/src/lib.rs` hyväksyy `fi-fi`-kielen ja `finnish_voices.rs` on olemassa. Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
+Tila: **done** G1-osuudelta (PR #109 `ae39c4d`, ORK-G1-KS-002d) · G2: KS-002e **auki** (ei enää `ready`-merkintää verifioitu; `examples/g2-minimal-scene/audio/` puuttuu) (palautus ORK-G2-02, kohta 2: ihmisen äänittämä WAV-puhe G2-kohtaukseen, `examples/g2-minimal-scene/audio/**`; vaatii käyttäjän äänitteen) · Portit: G1–G2 · Tehtävät: KS-002, KS-003 · Lähtö: commit `496a8a4`
 
 ## Tavoite
 
@@ -88,7 +90,7 @@ viseemikuvaus ja esimerkit.
 ### Toteutunut lopputulema
 
 ### A07 / KS-002d — 27.10.2026
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #109)
 - Omistaja: A07
 - Tehty: haara `feat/a07-audio-timeline` (`main` `40b6cd5`:n päällä); vain A07:n cratet,
   `motion-project/src/model_policy.rs` (ORK-G1 sääntö 5), dokumentit ja esimerkit.
@@ -126,7 +128,7 @@ viseemikuvaus ja esimerkit.
   A09 liittää `ModelPolicy`n projektiin ja käyttöliittymään.
 
 ### A07 / huulisynkka kaikille nukeille — 11.12.2026
-- Tila: review (PR feat/studio-pro-pass-haaraa vasten)
+- Tila: yhdistetty (alun perin review; PR #208)
 - Omistaja: A07
 - Tehty: haara `feat/lipsync-all-puppets` (`origin/feat/studio-pro-pass` `abe19b7`:n päällä).
   - `motion_lipsync::mouth_pose`: yksi jaettu `MouthPose` (leuka, leveys, korkeus) 13
@@ -146,7 +148,7 @@ viseemikuvaus ja esimerkit.
   suuosaa saa vain pään nyökkäyksen; GUI:ta ei ajettu.
 
 ### A07 / viseemiraita — 12.12.2026
-- Tila: review (PR `feat/viseme-lane` → `main`; pohja `origin/feat/ik-drag`, PR #210)
+- Tila: yhdistetty (alun perin review; PR #212, pohja PR #210)
 - Omistaja: A07
 - Tehty:
   - `motion_lipsync::viseme_edit`: versioitu `VisemeEdits` (v1) rivikohtaisine

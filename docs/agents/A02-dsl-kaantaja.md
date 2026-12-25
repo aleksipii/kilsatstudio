@@ -1,5 +1,7 @@
 # A02 — DSL ja kääntäjä
 
+> **Status: päivitetty 2026-12-26.** PR #105 on yhdistetty. KS-002h on edelleen auki (`crates/motion-script/src/auto_direction/mod.rs:15` määrittää `SAMPLE_RATE = 24_000` kirjaimellisesti). Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
 Tila: **done** G1-osalta (PR #105 `d9db5be`, korvaa PR #102:n; ORK-G1; SceneSpec-omistaja ORK-G1-01) · KS-002h **todo** · Portti: G1 · Tehtävä: KS-002 · Lähtö: commit `496a8a4`
 
 ## Tavoite
@@ -106,7 +108,7 @@ paikannetut virheet, esimerkit ja SceneSpec-sopimus A04:lle.
 ### Toteutunut lopputulema
 
 ### A02 / KS-002a — 27.10.2026
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #105)
 - Omistaja: A02
 - Tehty: haara `feat/a02-dsl` (`main` `331f9d4`:n päällä), korvaa konfliktissa olevan PR #102:n.
   `a4917a3` päätös A02-D1…D3; `f0146f7` PR #102:n kääntäjä (`compiler.rs`,
