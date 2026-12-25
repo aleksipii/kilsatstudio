@@ -1,13 +1,32 @@
 # Master prompt implementation and acceptance tracker
 
 Source of requirements: [master build prompt](master-build-prompt.md). Header
-last edited 2026-12-24 (entries run up to #289); a consolidated status is in
+last edited 2026-12-24 (entries run up to #291); a consolidated status is in
 [status-audit-2026-12-23.md](status-audit-2026-12-23.md), the changelog in
 [CHANGELOG.md](CHANGELOG.md) and the release state in [release-checklist.md](release-checklist.md). A checked item identifies integrated, inspected implementation, not a
 claim that every hardware or product acceptance test has passed. An unchecked
 item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
+
+## Dependabot wave and toolchain-target fix — PRs #275, #277–#279, #291 (2026-12-26)
+
+Merged one by one as merge commits, each with the user's explicit permission for that exact command. Unlike the previous wave,
+**every one of these PRs had all of its checks green at merge time, including the macOS jobs.** Many jobs were cancelled with 0
+steps ("cancelled-without-runner", runner capacity, not code) and were rerun with `gh run rerun --failed` until they ran.
+- #291 (`242bba3`): the `rust-toolchain.toml` pin from #282 overrode the `targets:` input of `dtolnay/rust-toolchain`, so the
+  iPad core build failed with E0463 (`aarch64-apple-ios` missing). The file now lists the iOS and macOS targets, and
+  `ipad-app.yml` also runs when `rust-toolchain.toml` changes. `ipad-build` passed on the PR after the fix. The release
+  workflows (`macos-release*.yml`) were not run with the pin.
+- #277 (`3552ecb`): `actions/setup-python` 5 -> 7. #275 (`a776fa1`): `actions/cache` 4 -> 6. #278 (`3430968`):
+  `actions/upload-artifact` 4 -> 7. These change workflow versions only; the first runs on main show whether they behave.
+- #279 (`dac14a0`): `svgtypes` 0.15.3 -> 0.16.2 with regenerated `THIRD-PARTY-LICENSES.txt` and
+  `docs/third-party-license-report.md`; the macOS licence check passed.
+- Still open on purpose: #276 (`resvg` 0.45.1 -> 0.51.0) breaks the build and must not be merged. Recommended: close it and add a
+  Dependabot `ignore` rule for `resvg` until the code is ported.
+- Open, not done by this wave: main CI for `3430968` was still queued when this entry was written; the speed-up from #288 (macOS jobs per PR) has not
+  been measured; items needing the owner's hardware or accounts are unchanged (Apple Silicon window acceptance, Developer ID and
+  notarisation, licence items, v1.0.0 tag, Fresco test file, Kokoro listening and offline tests).
 
 ## Finish wave: reliability, export, world panel, a11y, toolchain pin, CI speedup — PRs #281–#289 (2026-12-24)
 
