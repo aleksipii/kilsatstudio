@@ -52,6 +52,17 @@ Phase 3 (screenplay editing and movie export):
   A bundled example cannot be overwritten, so *Tallenna kopio* copies it (with
   its folder and assets) into the app's Files folder and continues there.
   Opening another file with unsaved edits asks first.
+- **Autosave and recovery**: the unsaved draft is written to
+  `Application Support/Recovery/recovery.json` (temporary file, then replace)
+  about a second after each edit and whenever the app leaves the foreground. A
+  save or *Hylkää muutokset* removes it. At the next launch the app asks
+  *Palauta tallentamaton työ* or *Hylkää*; restoring reopens the file and puts
+  the text back in the editor. A recovery file that cannot be read is renamed
+  (`recovery-unreadable-*.json`), never overwritten, and reported.
+  The file logic is `Sources/DraftRecovery.swift` (Foundation only). There is no
+  XCTest target yet. Manual test: edit, wait 2 s, force-quit the app from the app
+  switcher, relaunch and restore; then again with *Hylkää*; then put garbage into
+  `recovery.json` (Files cannot see it; use a simulator container) and relaunch.
 - **Export video** (film button, ⇧⌘E): one scene, or the whole project with its
   crossfades, as an MP4 (H.264 and AAC, BT.709) at the project's own size, into
   Files › Koeta Studio › Viennit, then share it or save it to Photos. Frames and

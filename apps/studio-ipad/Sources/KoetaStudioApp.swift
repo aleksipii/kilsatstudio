@@ -8,6 +8,7 @@ struct KoetaStudioApp: App {
     @State private var launchExportStarted = false
     @State private var launchDraftAppended = false
     @State private var launchTimelineTested = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
@@ -18,7 +19,28 @@ struct KoetaStudioApp: App {
                 .task { openLaunchExample() }
                 .onReceive(player.$document.compactMap { $0 }) { exportAtLaunch($0) }
                 .onChange(of: exporter.state) { logExport($0) }
+                // Leaving the foreground: iPadOS may end the app without notice.
+                .onChange(of: scenePhase) { phase in
+                    if phase != .active { player.autosaveNow(wait: true) }
+                }
+                .alert("Palauta tallentamaton työ?", isPresented: Binding(
+                    get: { player.pendingRecovery != nil },
+                    set: { _ in })
+                ) {
+                    Button("Palauta tallentamaton työ") { player.restoreRecovery() }
+                        .accessibilityLabel("Palauta tallentamaton työ")
+                    Button("Hylkää", role: .destructive) { player.discardRecovery() }
+                        .accessibilityLabel("Hylkää tallentamaton työ")
+                } message: {
+                    Text(recoveryMessage)
+                }
         }
+    }
+
+    private var recoveryMessage: String {
+        guard let record = player.pendingRecovery else { return "" }
+        let time = record.savedAt.formatted(date: .abbreviated, time: .shortened)
+        return "Edellinen istunto päättyi ennen kuin tiedoston \(record.fileName) muutokset tallennettiin (\(time))."
     }
 
     /// `--export` (with `--open-example`) exports the selected scene, or the
