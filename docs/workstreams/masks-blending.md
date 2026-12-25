@@ -1,5 +1,7 @@
 # Masks and compositing workstream
 
+> **Status: historical (2026-10-16 backlog); partly superseded, verified against `crates/motion-art/src/lib.rs` on 2026-12-26.** The "Current implementation" below says there are no groups, feathering or blend enums. The code now has `ClipShape` with `Ellipse`, `Polygon` (with `feather` and optional motion), `Image`, `Painted` and `SoftEllipse` variants, a `BlendMode` enum (`Normal`, `Multiply`, `Screen`) and layer `Group`s. The "Next bounded increment: ellipse clip" section is therefore done in some form. Not verified: pixel parity between native preview and SVG export, which this document still lists as the open risk. Follow-up planning lives in [next-artist-tools.md](next-artist-tools.md).
+
 Status: scoped backlog, source inspected 2026-10-16. No new mask or blend
 feature is implemented by this document. No physical GUI test was performed.
 

@@ -1,6 +1,8 @@
 # A04 — Aikajana ja determinismi
 
-Tila: **done G1-osalta** (PR #107 `10135ad`) · KS-002g **done** (PR #114 `3551257`) · G2 KS-003d **ready** (ORK-G2-02, kohta 3: G2-kohtauksen aikahyppy ≡ ruuduittainen toisto) · Portit: G1–G2 · Tehtävät: KS-002, KS-003 · Lähtö: commit `496a8a4`
+> **Status: päivitetty 2026-12-26.** PR #107, #114 ja #139 on yhdistetty. Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
+Tila: **done G1-osalta** (PR #107 `10135ad`) · KS-002g **done** (PR #114 `3551257`) · G2 KS-003d **done** (aikahyppytesti ruuduilla PR #139; alkuperäinen ORK-G2-02 kohta 3: G2-kohtauksen aikahyppy ≡ ruuduittainen toisto) · Portit: G1–G2 · Tehtävät: KS-002, KS-003 · Lähtö: commit `496a8a4`
 
 ## Tavoite
 
@@ -74,7 +76,7 @@ rajatapaustestit sekä ajan muunnossäännöt A07/A10:lle.
 ### Toteutunut lopputulema
 
 ### A04 / KS-002g — 27.10.2026
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #114)
 - Omistaja: A04
 - Tehty: haara `fix/a04-scene-clock-delegation` (`origin/main` `60c7310`:n päällä); vain
   `crates/motion-scene` ja tuotettu `Cargo.lock`-rivi.
@@ -104,7 +106,7 @@ rajatapaustestit sekä ajan muunnossäännöt A07/A10:lle.
   kopionsa samaan `motion_audio::clock`iin.
 
 ### A04 / KS-002c — 27.10.2026
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #107)
 - Omistaja: A04
 - Tehty: haara `feat/a04-timeline` (`main` `40b6cd5`:n päällä), vain `crates/motion-scene`
   ja `docs/editable-timeline.md`.

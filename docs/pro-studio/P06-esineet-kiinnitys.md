@@ -1,6 +1,8 @@
 # P06 — Esineet, kiinnityspisteet ja esinekortit
 
-Tila: **todo** · Aalto 1 · Haara: `feat/pro-p06-props` · Lähtö: `main` `d91994c`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #144 yhdistetty; `prop_states.rs`, `prop_card.rs` ja `motion-script/src/prop_cues.rs`) · Aalto 1 · Haara: `feat/pro-p06-props` · Lähtö: `main` `d91994c`
 
 ## Tavoite
 
@@ -32,16 +34,16 @@ Nykyinen "puhelin kädessä" -ratkaisu yleistetään studion esinekäytännöksi
 
 ## Tehtävät — tarkistuslista
 
-- [ ] Esineen tilat: nimetty joukko. Tapahtuma `prop_state` vaihtaa tilan ajassa, ja
+- [x] Esineen tilat: nimetty joukko. Tapahtuma `prop_state` vaihtaa tilan ajassa, ja
       tuntematon tila antaa paikannetun virheen.
-- [ ] Käden vaihto `hand_off: { from: left, to: right, at: 2.0 }` ja laskeminen
+- [x] Käden vaihto `hand_off: { from: left, to: right, at: 2.0 }` ja laskeminen
       `set_down: { anchor: table.top }`. Esineen maailmansijainti on jatkuva siirtymässä
       (testi: ei hyppäystä).
-- [ ] Esinekortti: deterministinen SVG/PNG, jossa esine tikku-ukon mittakaavassa ja kaikki
+- [x] Esinekortti: deterministinen SVG/PNG, jossa esine tikku-ukon mittakaavassa ja kaikki
       tilat ruudukossa. CLI-esimerkki ja testi kuvan mitoille.
-- [ ] Validointi: viittaus olemattomaan ankkuriin tai esineeseen antaa tyypitetyn virheen
+- [x] Validointi: viittaus olemattomaan ankkuriin tai esineeseen antaa tyypitetyn virheen
       ja toimintaohjeen.
-- [ ] Päivitä [rig-attachment-ik.md](../rig-attachment-ik.md).
+- [x] Päivitä [rig-attachment-ik.md](../rig-attachment-ik.md).
 
 ## Hyväksymisehdot
 

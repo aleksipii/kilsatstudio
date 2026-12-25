@@ -1,5 +1,7 @@
 # Next screenplay and timeline package
 
+> **Update 2026-12-26 (source read, no build).** `Scene` now has `audio_cues: Vec<AudioCue>` (`crates/motion-script/src/lib.rs:278`, `AudioCue` at :327), and `motion-script` exports `CameraPreset`, `apply_camera_preset` and `camera_preset_keys` plus a rules module (`Rule`, `RuleCameraPreset`, ...). The "Actual remaining scope" paragraph below, which lists audio cue commands and camera presets as unimplemented, is therefore partly outdated. Reusable/conditional rules and general editable compiled tracks were not re-audited; end-to-end preview/export of cues is not verified here.
+
 Planning owner: `screenplay_timeline_owner`; integration owner: parent agent.
 Inspected against PR #43's merged implementation on 2026-10-18. This document
 specifies future work; it closes no implementation or acceptance item.

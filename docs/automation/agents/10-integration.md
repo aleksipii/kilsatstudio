@@ -1,5 +1,7 @@
 # Agentti 10 — yhteinen sopimus ja toteutusjärjestys
 
+> **Status: osittain päivitetty 2026-12-26.** Suoratoistava Full HD -vienti on olemassa: `StreamingProfile::full_hd_24` tiedostossa `crates/motion-export/src/streaming.rs`, käytössä `apps/studio-desktop/src/export_worker.rs`- ja `sequence_worker.rs`-työntekijöissä. Vanha rasterirajaperustelu koskee edelleen perinteistä `sequence::preflight`-polkua, ei suoratoistopolkua. Mitattua nopeutta, hyväksyttyä Full HD -laatua tai 300 s -SLA:ta ei ole tässä todennettu.
+
 Tila: **suunnitelma**, ei automaattisen animaatiotuotannon toteutus tai
 hyväksyntä. Tämä dokumentti yhdistää kymmenen agentin suunnittelutyön nykyiseen
 Koeta Studion putkeen. Koonti: [automaation suunnitelma](../README.md).
@@ -98,7 +100,7 @@ tai sen CI-tarkistuksen onnistuminen ei merkitse vastaavaa tuoteominaisuutta val
 
 Nykyinen rasterivienti rajaa kumulatiiviset pikselit miljardiin ja välituotetavuja
 256 MiB:iin. 1920×1080×24×60 = 2 985 984 000 pikseliä ylittää ensimmäisen rajan;
-myös 30 s Full HD ylittää sen. Tätä ei voi merkitä valmiiksi Full HD -profiiliksi.
+myös 30 s Full HD ylittää sen. Tätä ei voi merkitä valmiiksi Full HD -profiiliksi perinteisellä rasteripolulla (suoratoistopolku, ks. banneri).
 Erikseen nimettävä 960×540/24 fps -referenssiprofiili alittaa pikselirajan 60 s
 tapauksessa (746 496 000), mutta sen läpäisy ei takaa tavubudjettia, laatua,
 suorituskykyä tai Full HD -kelpoisuutta. Resoluutio ei vaihdu automaattisesti.

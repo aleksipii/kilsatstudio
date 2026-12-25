@@ -1,5 +1,7 @@
 # Agentti 09 — laatu ja hyväksynnän näyttö
 
+> **Status: osittain päivitetty 2026-12-26.** `crates/motion-tts/src/lib.rs` (`SpeechRequest::validate`) hyväksyy nyt `en-us`, `en-gb` ja `fi-fi`; `finnish_voices.rs` on olemassa. Suomen puheen laatua, kuultavuutta tai huulisynkkaa ei ole tässä todennettu. Suoratoistava Full HD -vienti on olemassa: `StreamingProfile::full_hd_24` tiedostossa `crates/motion-export/src/streaming.rs`, käytössä `apps/studio-desktop/src/export_worker.rs`- ja `sequence_worker.rs`-työntekijöissä. Vanha rasterirajaperustelu koskee edelleen perinteistä `sequence::preflight`-polkua, ei suoratoistopolkua. Mitattua nopeutta, hyväksyttyä Full HD -laatua tai 300 s -SLA:ta ei ole tässä todennettu. Taulukon `blocked`-tilat ovat historiallisia suunnittelun tiloja, ei uutta mittausta.
+
 Tila: **suunnitelma**. Alla olevat rajat ovat ehdotettuja hyväksyntäehtoja,
 eivät tämän työn mittaustuloksia. Ammattimainen alkuperäinen tyylitelty animaatio
 on laatutavoite; Pixar-/Disney-pariteettia ei luvata eikä päätellä testien määrästä.
@@ -16,7 +18,7 @@ raja. 1080p × 24 fps × 60 s = 2 985 984 000 pikseliä: ehdotettu Full HD -prof
 ei nykyisellään läpäise tätä rajaa. Rajan poistaminen ei ole hyväksyttävä korjaus;
 tarvitaan erikseen budjetoitu vientitapa ja mittaukset.
 
-`motion_tts::SpeechRequest::validate` hyväksyy vain `en-us` ja `en-gb`.
+`motion_tts::SpeechRequest::validate` hyväksyi suunnitteluhetkellä vain `en-us` ja `en-gb`; nyt myös `fi-fi` (tarkistettu 2026-12-26).
 Suomenkielinen loppupilotti tarvitsee todellisen hyväksytyn tuontipuheen tai
 erikseen toteutetun ja varmennetun suomenkielisen palveluntarjoajan. Englannin
 tekstiarvio ei ole suomalaisen huulisynkan laatunäyttö.

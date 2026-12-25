@@ -1,6 +1,8 @@
 # A10 — Vienti, CI ja laadunvarmistus
 
-Tila: **review** · Portit: G3–G4 · Tehtävät: KS-004, KS-005 · Lähtö: commit `496a8a4`
+> **Status: päivitetty 2026-12-26.** PR #123 ja #126 on yhdistetty. Täyden HD:n suoratoistoprofiili on olemassa (`StreamingProfile::full_hd_24` tiedostossa `crates/motion-export/src/streaming.rs`). Oikea FFmpeg-ajo vain `#[ignore]`-testeissä: ei tässä todennettu. Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
+Tila: **vienti-QA yhdistetty** (alun perin review; PR #123, #126) · Portit: G3–G4 · Tehtävät: KS-004, KS-005 · Lähtö: commit `496a8a4`
 
 ## Tavoite
 
@@ -71,7 +73,7 @@ ja G4-näyttökooste orkestroijalle.
 ### Toteutunut lopputulema
 
 **A10 / KS-004 (vienti-QA) — 27.10.2026**, haara `feat/a10-export-qa`, pohja `main` `d9b88ae`.
-Tila `review`; ORK päättää hyväksynnästä.
+Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväksynnästä.
 
 - **Kello ja arvioija.** `encode_frame` laskee näytteen kanonisella kellolla
   (`motion_audio::clock::frame_to_sample`, ORK-G1-04) eikä omalla kopiolla. Testi

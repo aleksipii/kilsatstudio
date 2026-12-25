@@ -1,5 +1,7 @@
 # ORK — Orkestroija
 
+> **Status: osittain vanhentunut (lähdekoodista tarkistettu 2026-12-26).** Tilariveissä alla on 27.10.2026 tilanne. Ajantasainen tilannekuva: [status-audit-2026-12-23.md](../status-audit-2026-12-23.md) ja `docs/master-progress.md`. Tarkistettu historiasta (`git log`): KS-003c (puhelin kädessä, PR #128) ja KS-003d (aikahyppytesti ruuduilla, PR #139) on yhdistetty ja PR #123 on yhdistetty; työtilassa on nyt 16 cratea (`ls crates`). Testejä ei ajettu tässä päivityksessä. Avoinna edelleen: KS-002e (`examples/g2-minimal-scene/audio/` puuttuu), KS-002h (kirjaimellinen `24_000` tiedostoissa `crates/motion-script/src/auto_direction/mod.rs:15` ja `crates/motion-export/tests/support/mod.rs:21`), KS-006, KS-007.
+
 Tila: **running** · Portit: G0–G4 · Lähtö: commit `496a8a4` · Viimeisin päätös: ORK-G4-02 (PR:t #118, #123 ja ORK-dokumentit yhdistetty; G4 ei hyväksytty), 27.10.2026 (`main` `d9b88ae`)
 
 ## Tavoite
@@ -39,8 +41,8 @@ toteutusta, rinnakkaiset työt eivät kirjoita samoihin tiedostoihin ja jokainen
 | KS-003 | A04–A08 | KS-002 | G2: pienin toimiva kohtaus | running — näyte palautettu (ORK-G2-02): puhelin, WAV-puhe ja G2-kohtauksen aikahyppyvertailu puuttuvat |
 | KS-003a | A05 | KS-002 | Kiinnityssopimus, nivelrajat, kahden luun IK, `grip`-sidonta, esineluettelo `motion-rig`iin | done (PR #117 `824c399`) |
 | KS-003b | A06 | KS-002 | `spring`-moduuli: analyyttiset jouset, voimat, profiilit, vapautuksen alkuarvot | done (PR #115 `974ef76`; Dangle-sopimus PR #120 `d9b88ae`, A05:n katselmus ja sen ehto täytetty) |
-| KS-003c | A08 | KS-002; puhelinkohtaus myös KS-003a | Renderöintisopimus, syvyysjärjestys, rajaussäännöt, testikohtaus ja vertailukuvat | ready (ORK-G2-02 palautus 1): sopimus, syvyys ja rajaus yhdistetty (PR #116 `9c69902`); puhelin kädessä renderöitynä, sen rajaustesti ja vertailukuvat puuttuvat |
-| KS-003d | A04 | KS-002g, KS-003a, KS-003b | `EvaluatedScene`-pyynnöt A05/A08:lta, IK-kohteen ja vapautuksen ratkaisu `motion-scene`ssä | ready (avausehto täyttyi 27.10.2026; ORK-G2-02 palautus 3: G2-kohtauksen aikahyppy ≡ ruuduittainen toisto, puhelin ja suu mukana) |
+| KS-003c | A08 | KS-002; puhelinkohtaus myös KS-003a | Renderöintisopimus, syvyysjärjestys, rajaussäännöt, testikohtaus ja vertailukuvat | done (PR #128 yhdistetty, tarkistettu `git log`; alla historiallinen kuvaus 27.10.2026): sopimus, syvyys ja rajaus yhdistetty (PR #116 `9c69902`); puhelin kädessä renderöitynä, sen rajaustesti ja vertailukuvat puuttuvat |
+| KS-003d | A04 | KS-002g, KS-003a, KS-003b | `EvaluatedScene`-pyynnöt A05/A08:lta, IK-kohteen ja vapautuksen ratkaisu `motion-scene`ssä | done (aikahyppytesti ruuduilla PR #139, tarkistettu `git log`; historiallinen kuvaus 27.10.2026: ORK-G2-02 palautus 3: G2-kohtauksen aikahyppy ≡ ruuduittainen toisto, puhelin ja suu mukana) |
 | KS-004 | A09, A10 | KS-003 | G3: käyttöliittymä ja koko ketju käsikirjoitus → video | A09 ready (PR #118 yhdistetty `a2ddf7f`; `done` odottaa G2:ta, KS-003d:tä ja graafista käsikokeilua); A10: vienti-QA yhdistetty (PR #123 `c194e83`), koko ketju puheella ja puhelimella odottaa G2:ta |
 | KS-005 | A10 + ORK | KS-004 | G4: CI, macOS-käynnistys, vienti, mittaukset | running — näyttökooste ORK-G4-01; G4 **ei hyväksytty** (G2 ja G3 auki, KS-006/KS-007 tekemättä) |
 | KS-006 | A07 + A10 | KS-001 | `services/kokoro-runtime` Python-wheelien hash-lukitus (siirretty A01:ltä) | todo (G4-ehto; ei aloitettu, ORK-G4-01) |

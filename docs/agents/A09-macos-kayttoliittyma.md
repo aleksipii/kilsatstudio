@@ -1,6 +1,8 @@
 # A09 — macOS ja käyttöliittymä
 
-Tila: **ready** (KS-004, ORK-G2-02; PR #118 yhdistetty `a2ddf7f` käyttäjän luvalla; `done` odottaa G2:ta ja graafista käsikokeilua; `model_policy.rs` A07:n katselmuksella) · Portti: G3 · Tehtävä: KS-004 · Lähtö: commit `496a8a4`
+> **Status: päivitetty 2026-12-26.** Käyttöliittymätasot 2 ja 3 ovat koodissa (`apps/studio-desktop/src/ui_levels.rs`, `ik_drag.rs`); PR #118 ja #210 yhdistetty. Graafista käsikokeilua ei ole tässä todennettu. Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
+Tila: **tasot 2 ja 3 toteutettu koodissa** (alun perin ready; KS-004, ORK-G2-02; PR #118 yhdistetty `a2ddf7f` käyttäjän luvalla; `done` odottaa G2:ta ja graafista käsikokeilua; `model_policy.rs` A07:n katselmuksella) · Portti: G3 · Tehtävä: KS-004 · Lähtö: commit `496a8a4`
 
 ## Tavoite
 

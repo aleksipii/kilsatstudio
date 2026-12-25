@@ -1,5 +1,7 @@
 # Final license audit workstream
 
+> **Update 2026-12-26.** The counts below are a 2026-10-18 snapshot and are stale. Current `Cargo.lock` on main has 507 `[[package]]` entries (counted with grep, not via the collector), versus 423 recorded here; the lockfile SHA256 also differs from the one below. The "16 tests" and "nine unresolved items" results were not re-run, and the license inventory was not regenerated. Distribution approval remains unestablished by this document; see KS-007 in `docs/agents/00-orkestroija.md`.
+
 Status: open, evidence collection only. Owner: final-license-audit agent.
 Repository inspected on 2026-10-18 at commit
 `e2befcd0365a19d9cc7ae736532bc0f995e6b8b9`.

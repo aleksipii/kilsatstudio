@@ -1,6 +1,8 @@
 # A03 — Säännöt ja tapahtumat
 
-Tila: **done** G1-osalta (PR #106 `6ddfdcc`; ORK-G1) · palautus KS-002f **review** (haara `feat/a03-eventlog-24khz`): EventLogin `sample_rate` vain 24 000 Hz ([ORK-G1, puute 1](00-orkestroija.md#ork-g1--porttipäätös-hyväksytty-ehdoin-27102026)) · Portti: G1 · Tehtävä: KS-002 · Lähtö: commit `496a8a4`
+> **Status: päivitetty 2026-12-26.** PR #106 ja #113 on yhdistetty. Tarkistettu 2026-12-26 `git log`-historiasta; testejä ei ajettu.
+
+Tila: **done** G1-osalta (PR #106 `6ddfdcc`; ORK-G1) · palautus KS-002f **done** (PR #113 `5e93709`, haara `feat/a03-eventlog-24khz`): EventLogin `sample_rate` vain 24 000 Hz ([ORK-G1, puute 1](00-orkestroija.md#ork-g1--porttipäätös-hyväksytty-ehdoin-27102026)) · Portti: G1 · Tehtävä: KS-002 · Lähtö: commit `496a8a4`
 
 ## Tavoite
 
@@ -73,7 +75,7 @@ A06/A09:lle luovutettu tapahtumasopimus.
 ### Toteutunut lopputulema
 
 ### A03 / KS-002b — 27.10.2026
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #106)
 - Omistaja: A03
 - Tehty: haara `feat/a03-rules-eventlog` (`main` `b813727`:n päällä).
   - EventLog v1 ORK-G1-03:n mukaan uuteen moduuliin `crates/motion-script/src/event_log.rs`:
@@ -112,7 +114,7 @@ A06/A09:lle luovutettu tapahtumasopimus.
   (EventLog v1 käytettävissä), A07 näytekellon ja AudioTimeline v1:n.
 
 ### A03 / KS-002f — 27.10.2026
-- Tila: review
+- Tila: yhdistetty (alun perin review; PR #113)
 - Omistaja: A03
 - Tehty: haara `feat/a03-eventlog-24khz` (`main` `60c7310`:n päällä).
   - `event_log.rs`: `MAX_EVENT_LOG_SAMPLE_RATE` (1…192 000) korvattu vakiolla

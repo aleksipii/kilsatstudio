@@ -1,5 +1,7 @@
 # PRO-ORK — PRO-sarjan orkestroija
 
+> **Huomio 2026-12-26.** Agenttimäärittelyä `kilsat-pro-orchestrator` (ja P01–P08-agentteja) ei ole kansiossa `.claude/agents/`; tämä tiedosto on tehtävänanto, ei ajettava agentti. PR:t #144–#151 on yhdistetty (`git log`). Kohdat `kilsatstudio1.0`-fast-forward ja tagipäätös: ei todennettu.
+
 Tila: **running** (PR:t yhdistetty, `kilsatstudio1.0` odottaa lupaa) · Lähtö: `main` `d91994c` = `origin/kilsatstudio1.0`
 
 ## Tavoite

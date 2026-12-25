@@ -1,6 +1,8 @@
 # P04 — Elokuvakieli ja leikkaussäännöt
 
-Tila: **review** · Aalto 1 · Haara: `feat/pro-p04-cinematography` · Lähtö: `main` `d91994c`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #146 yhdistetty; `crates/motion-script/src/shots.rs`) · Aalto 1 · Haara: `feat/pro-p04-cinematography` · Lähtö: `main` `d91994c`
 
 ## Tavoite
 

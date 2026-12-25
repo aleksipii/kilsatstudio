@@ -1,6 +1,8 @@
 # P01 — Ajoitus ja blokkaus
 
-Tila: **todo** · Aalto 1 · Haara: `feat/pro-p01-timing` · Lähtö: `main` `d91994c`
+> **Status: päivitetty 2026-12-26.** Tarkistettu 2026-12-26: toteutus ja testit löytyvät koodista ja PR on yhdistetty (`git log`); testejä ei ajettu tässä päivityksessä, ja graafista käyttöliittymää ei kokeiltu.
+
+Tila: **done** (PR #145 yhdistetty; `Easing::EaseIn`/`EaseInOut`/`Back` tiedostossa `crates/motion-animation/src/lib.rs`, `exposure.rs`, `crates/motion-script/src/timing.rs`) · Aalto 1 · Haara: `feat/pro-p01-timing` · Lähtö: `main` `d91994c`
 
 ## Tavoite
 
@@ -42,21 +44,21 @@ Molemmat ovat esikatselussa ja viennissä täsmälleen samat.
 
 ## Tehtävät — tarkistuslista
 
-- [ ] Lisää easingit `EaseIn`, `EaseOut`, `EaseInOut` (kuutio) ja `Back { overshoot }`.
+- [x] Lisää easingit `EaseIn`, `EaseOut`, `EaseInOut` (kuutio) ja `Back { overshoot }`.
       Validoi overshoot: äärellinen ja rajattu. Vanhat projektit sarjoittuvat ennallaan.
-- [ ] Tee exposure-kvantisointi: `on: 1 | 2 | 3` kohtaukselle ja hahmolle. Arvioitava
+- [x] Tee exposure-kvantisointi: `on: 1 | 2 | 3` kohtaukselle ja hahmolle. Arvioitava
       aika pyöristetään alaspäin ryhmän ensimmäiseen ruutuun. Ääni ja suu eivät
       kvantisoidu, koska suu seuraa omaa kelloaan.
-- [ ] Lisää blokkaustila `interpolation: stepped`, joka pakottaa kaikki avaimet
+- [x] Lisää blokkaustila `interpolation: stepped`, joka pakottaa kaikki avaimet
       Hold-tilaan arvioinnissa mutta ei muuta tallennettua dataa.
-- [ ] MotionScript: `timing: { on: 2 }` kohtaukselle ja hahmolle sekä avainkohtainen
+- [x] MotionScript: `timing: { on: 2 }` kohtaukselle ja hahmolle sekä avainkohtainen
       `ease: ease_in_out | back(1.3)`. Tuntematon arvo antaa paikannetun virheen.
-- [ ] Testit:
+- [x] Testit:
       - kakkosilla parittomat ruudut ovat identtiset edeltäjänsä kanssa
       - aikahyppy on sama kuin ruuduittainen toisto
       - easing-käyrät ovat monotonisia rajoillaan (Backia lukuun ottamatta)
       - tuntemattomat avaimet antavat virheen
-- [ ] Päivitä `docs/motionscript.md` esimerkillä.
+- [x] Päivitä `docs/motionscript.md` esimerkillä.
 
 ## Hyväksymisehdot
 

@@ -1,5 +1,7 @@
 # 07 — Viiden minuutin suorituskyky ja työn ajoitus
 
+> **Status: osittain päivitetty 2026-12-26.** Suoratoistava Full HD -vienti on olemassa: `StreamingProfile::full_hd_24` tiedostossa `crates/motion-export/src/streaming.rs`, käytössä `apps/studio-desktop/src/export_worker.rs`- ja `sequence_worker.rs`-työntekijöissä. Vanha rasterirajaperustelu koskee edelleen perinteistä `sequence::preflight`-polkua, ei suoratoistopolkua. Mitattua nopeutta, hyväksyttyä Full HD -laatua tai 300 s -SLA:ta ei ole tässä todennettu.
+
 Tila: **suunnitelma, ei toteutettu tai mitattu palvelutasolupaus**. Tämä osa
 määrittelee, millä ehdoin 300 sekunnin tavoite voidaan myöhemmin hyväksyä. Se ei
 väitä Pixar-/Disney-laatua tai GPU-kiihdytystä.

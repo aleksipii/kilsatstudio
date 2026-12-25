@@ -1,5 +1,7 @@
 # 06 — Puhe, suunliikkeet ja äänen kello
 
+> **Status: osittain päivitetty 2026-12-26.** Väite "vain `en-us` ja `en-gb`" on väärä: `crates/motion-tts/src/lib.rs` (`SpeechRequest::validate`) hyväksyy nyt `en-us`, `en-gb` ja `fi-fi`; `finnish_voices.rs` on olemassa. Suomen puheen laatua, kuultavuutta tai huulisynkkaa ei ole tässä todennettu.
+
 Tila: **suunnitelma**, ei uusi toteutus eikä suomenkielisen puheen laatuhyväksyntä.
 Tarkastettu lähde: `7bb5e21331a672b15be5b2227c93ccc8171e8fa7`.
 Omistaja: ääniagentti, yksi kymmenestä suunnitteluagentista.
@@ -16,9 +18,7 @@ Omistaja: ääniagentti, yksi kymmenestä suunnitteluagentista.
   ja `CancellationToken`-peruutusta. Tuonti hyväksyy vain epätyhjän 24 kHz:n
   mono PCM16 WAVin; dekoodausvirhe epäonnistuu selvästi.
 - `crates/motion-tts/src/lib.rs`: `SpeechProvider`, `SpeechRequest::validate`,
-  `KokoroProvider`, `SpeechResult`. Nykyinen pyyntö hyväksyy **vain `en-us` ja
-  `en-gb`**. Suomenkielistä Kokoro-ääntä ei voi tämän toteutuksen perusteella
-  luvata. `VoiceSettings.style` on välimuistin metadataa, ei todistettu
+  `KokoroProvider`, `SpeechResult`. Pyyntö hyväksyi alun perin vain `en-us` ja `en-gb`; nykyinen validointi hyväksyy myös `fi-fi` (tarkistettu 2026-12-26). Suomenkielisen äänen laatua ei voi tämän perusteella luvata. `VoiceSettings.style` on välimuistin metadataa, ei todistettu
   akustinen tunneohjaus.
 - Samassa tiedostossa Kokoro-välimuistin avain sisältää pyynnön, asennuksen
   `model_version`-tunnisteen sekä malliasetuksen, painojen, äänen ja runtime-
