@@ -28,6 +28,7 @@ mod dock;
 mod event_editor;
 mod event_factory;
 mod export_worker;
+mod ffmpeg_detect;
 mod fi_errors;
 mod file_dialog;
 mod fmt_ui;
@@ -142,6 +143,7 @@ fn main() -> eframe::Result {
             studio.folder_picker = file_dialog::native_folder();
             studio.svg_picker = svg_import_panel::native();
             studio.use_bundled_speech();
+            studio.detect_ffmpeg();
             if let Some(path) = std::env::args().nth(1) {
                 studio.script_path = path;
                 studio.open_script();
@@ -5118,6 +5120,38 @@ impl Studio {
             }
         }
     }
+    /// Fills an empty FFmpeg path from a local install. Without any FFmpeg the
+    /// default export becomes the PNG frame sequence, which needs no encoder.
+    fn detect_ffmpeg(&mut self) {
+        self.apply_ffmpeg_detection(ffmpeg_detect::detect());
+    }
+    fn apply_ffmpeg_detection(&mut self, found: Option<std::path::PathBuf>) {
+        if self.ffmpeg_path.trim().is_empty() {
+            if let Some(path) = found {
+                self.ffmpeg_path = path.to_string_lossy().into_owned();
+            }
+        }
+        if self.export_format == export_worker::Format::Mp4
+            && !Path::new(self.ffmpeg_path.trim()).is_absolute()
+        {
+            self.export_format = export_worker::Format::Png;
+        }
+    }
+    /// Hint and picker shown in the export tab while MP4 cannot run.
+    fn ffmpeg_help_ui(&mut self, ui: &mut egui::Ui) {
+        ui.weak("MP4-video tarvitsee FFmpeg-ohjelman. Asenna se esimerkiksi Homebrew'lla komennolla brew install ffmpeg tai valitse jo asennettu ohjelma. PNG- ja SVG-kuvasarjat toimivat ilman sitä.");
+        if let Some(picker) = self.file_picker {
+            if ui
+                .button("Valitse FFmpeg…")
+                .on_hover_text("Valitse FFmpeg-ohjelmatiedosto levyltä")
+                .clicked()
+            {
+                if let Some(path) = picker(file_dialog::Purpose::Program, &self.ffmpeg_path) {
+                    self.ffmpeg_path = path.to_string_lossy().into_owned();
+                }
+            }
+        }
+    }
     fn apply_bundled_speech(&mut self, speech: bundled_speech::BundledSpeech) {
         self.python = speech.python.to_string_lossy().into_owned();
         self.config = speech.kokoro_config.to_string_lossy().into_owned();
@@ -6146,7 +6180,11 @@ impl Studio {
                 });
                 if ui.button("Avaa videon vienti").clicked() {
                     self.inspector_tab = InspectorTab::Export;
-                    self.export_format = export_worker::Format::Mp4;
+                    self.export_format = if Path::new(self.ffmpeg_path.trim()).is_absolute() {
+                        export_worker::Format::Mp4
+                    } else {
+                        export_worker::Format::Png
+                    };
                 }
             });
     }
@@ -7371,6 +7409,11 @@ impl Studio {
         }
     }
 
+    /// True when MP4 export would have an absolute FFmpeg path.
+    fn export_tool_ready_for_mp4(&self) -> bool {
+        Path::new(self.ffmpeg_path.trim()).is_absolute()
+    }
+
     /// True when the chosen format can run: MP4 needs an absolute FFmpeg path.
     fn export_tool_ready(&self) -> bool {
         !matches!(
@@ -7543,7 +7586,10 @@ impl Studio {
                         ui.visuals().warn_fg_color,
                         "FFmpeg ei ole käytettävissä. Anna FFmpeg-ohjelman koko polku tai valitse PNG- tai SVG-kuvasarja.",
                     );
+                    self.ffmpeg_help_ui(ui);
                 }
+            } else if !self.export_tool_ready_for_mp4() {
+                self.ffmpeg_help_ui(ui);
             }
             if self.export_format==export_worker::Format::StreamingMp4 {ui.weak(format!("Suoratoisto: {}; koko tuotantoputken nopeutta ei luvata tällä asetuksella.", studio_help::streaming_summary()));}
             field(
@@ -15180,6 +15226,26 @@ mod workspace_layout_tests {
         studio.ffmpeg_path.clear();
         studio.export_format = export_worker::Format::Png;
         assert!(studio.export_tool_ready());
+    }
+
+    #[test]
+    fn missing_ffmpeg_defaults_export_to_png_and_found_ffmpeg_keeps_mp4() {
+        let mut studio = Studio::default();
+        studio.apply_ffmpeg_detection(None);
+        assert_eq!(studio.export_format, export_worker::Format::Png);
+        assert!(studio.export_tool_ready());
+        assert!(studio.ffmpeg_path.is_empty());
+
+        let mut studio = Studio::default();
+        studio.apply_ffmpeg_detection(Some(std::path::PathBuf::from("/opt/homebrew/bin/ffmpeg")));
+        assert_eq!(studio.export_format, export_worker::Format::Mp4);
+        assert_eq!(studio.ffmpeg_path, "/opt/homebrew/bin/ffmpeg");
+
+        let mut studio = Studio::default();
+        studio.ffmpeg_path = "/custom/ffmpeg".into();
+        studio.apply_ffmpeg_detection(Some(std::path::PathBuf::from("/opt/homebrew/bin/ffmpeg")));
+        assert_eq!(studio.ffmpeg_path, "/custom/ffmpeg");
+        assert_eq!(studio.export_format, export_worker::Format::Mp4);
     }
 
     fn pick_test_folder(_: &str) -> Option<std::path::PathBuf> {

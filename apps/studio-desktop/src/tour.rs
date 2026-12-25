@@ -80,7 +80,7 @@ impl Step {
             Step::Save => "Paina Tallenna ylhäältä ja valitse työlle nimi ja kansio.",
             Step::OpenExport => "Valitse oikealta välilehti Vie video.",
             Step::Export => {
-                "Paina Vie pelkkä liike (äänetön). Kansio on jo valmiiksi ehdotettu. Valmis video tallentuu sinne."
+                "Paina Vie pelkkä liike (äänetön). Kansio on jo valmiiksi ehdotettu. Jos koneelta löytyi FFmpeg, tuloksena on MP4-video; muuten tulos on PNG-kuvasarja, ja MP4:n saat asentamalla tai valitsemalla FFmpegin Vie video -välilehdeltä."
             }
         }
     }

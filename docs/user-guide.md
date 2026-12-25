@@ -96,9 +96,14 @@ Paketti- ja mallilisenssit on tarkistamatta jakelua varten ([release-checklist.m
 Valitse **Vie video** -välilehti.
 
 - **Vie pelkkä liike** tekee äänettömän viennin; sopii ensimmäiseksi kokeeksi.
-- Vientimuotoja: kuvasarjat (PNG/SVG), MP4, GIF ja WebM. Videokoodaus käyttää FFmpegiä, joka on
-  tarkoitus toimittaa paketin mukana ([release-1.0.md](release-1.0.md)); koodaus tapahtuu taustalla
-  edistymisen ja keskeytyksen kanssa.
+- Vientimuotoja: kuvasarjat (PNG/SVG), MP4, GIF ja WebM. Videokoodaus käyttää FFmpegiä, jota paketti
+  ei sisällä ([release-1.0.md](release-1.0.md)); koodaus tapahtuu taustalla edistymisen ja
+  keskeytyksen kanssa.
+- Käynnistyksessä sovellus etsii FFmpegin kansioista `/opt/homebrew/bin`, `/usr/local/bin` ja
+  `/usr/bin` sekä `PATH`-muuttujan kansioista, ja täyttää polun vain jos kyseinen tiedosto on
+  olemassa ja suoritettava. Jos FFmpegiä ei löydy, oletusmuoto on PNG-kuvasarja ja Vie video
+  -välilehti neuvoo asentamaan FFmpegin (esim. `brew install ffmpeg`) tai valitsemaan sen
+  **Valitse FFmpeg…** -painikkeella (näkyy macOS-sovelluksessa). Voit myös kirjoittaa polun käsin.
 - Esikatselu ja vienti käyttävät samaa aikaa ja samaa 24 kHz:n äänikelloa.
 - Koodausvaiheen aikaraja skaalautuu tuloksen kestoon: vähintään 300 s, lisäksi 30 s jokaista
   tulosvideon sekuntia kohti, enintään 4 tuntia (`crates/motion-export/src/encode_progress.rs`).
