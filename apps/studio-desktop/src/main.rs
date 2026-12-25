@@ -2841,6 +2841,34 @@ impl Studio {
             }
         }
     }
+    /// Cancel the pending story/direction job and unlock editing. The worker
+    /// drops the cancelled generation's result; `poll_story` ignores any
+    /// update that still arrives because no pending job matches it.
+    fn cancel_story_job(&mut self) {
+        if self.story_pending.take().is_some() {
+            self.story_worker.cancel_through(self.story_generation);
+            self.status = "Taustatyö peruttu; projektia ei muutettu.".into();
+        }
+    }
+    /// A labelled cancel button, shown only while a story job is pending.
+    fn story_cancel_ui(&mut self, ui: &mut egui::Ui) {
+        if self.story_pending.is_none() {
+            return;
+        }
+        ui.horizontal(|ui| {
+            ui.spinner();
+            let cancel = ui
+                .add(
+                    egui::Button::new("Peruuta")
+                        .min_size(egui::vec2(crate::a11y::MIN_TARGET, crate::a11y::MIN_TARGET)),
+                )
+                .on_hover_text("Peruuta käynnissä oleva taustatyö ja vapauta muokkaus")
+                .named("Peruuta taustatyö");
+            if cancel.clicked() {
+                self.cancel_story_job();
+            }
+        });
+    }
     fn poll_story(&mut self) {
         while let Some(update) = self.story_worker.poll() {
             let Some(pending) = self
@@ -3038,6 +3066,7 @@ impl Studio {
                         .code_editor().lock_focus(false)
                         .char_limit(motion_script::story::MAX_STORY_BYTES),
                 ).named("Tekoälyn vastaus");
+                self.story_cancel_ui(ui);
                 ui.add_enabled_ui(self.editing_idle() && !self.story_text.trim().is_empty(), |ui| {
                     ui.horizontal_wrapped(|ui| {
                         if ui
@@ -6066,6 +6095,7 @@ impl Studio {
                 }).unwrap_or_default();
                 ui.weak(format!("HAHMO: vuorosana · {actors}"));
                 let idle = !self.busy && !self.diagnostics_busy && !self.export_busy && !self.setup_busy && self.story_pending.is_none();
+                self.story_cancel_ui(ui);
                 ui.add_enabled_ui(idle, |ui| {
                     ui.add(egui::TextEdit::multiline(&mut self.quick_start.dialogue)
                         .desired_rows(6).desired_width(f32::INFINITY).char_limit(16_000)).named("Vuorosanat");
@@ -11283,6 +11313,30 @@ mod scene_preview_tests {
         finish_story_job(&mut studio);
         assert_eq!(studio.source, original);
         assert!(studio.status.contains("hylättiin"));
+    }
+    #[test]
+    fn cancelled_story_job_is_ignored_and_editing_is_unlocked() {
+        let mut studio = settings_studio();
+        let original = studio.source.clone();
+        studio.story_text = include_str!("../../../examples/story/kahvitauko.yaml").into();
+        studio.load_story();
+        assert!(!studio.editing_idle());
+        studio.cancel_story_job();
+        assert!(studio.story_pending.is_none());
+        assert!(studio.editing_idle());
+        assert!(studio.status.contains("peruttu"));
+        // A late result from the cancelled generation must never be applied.
+        let deadline = Instant::now() + Duration::from_millis(500);
+        while Instant::now() < deadline {
+            studio.poll_story();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(studio.source, original);
+        assert!(studio.story_pending.is_none());
+        // A new job after the cancellation still runs normally.
+        studio.load_story();
+        finish_story_job(&mut studio);
+        assert_ne!(studio.source, original);
     }
     #[test]
     fn automatic_direction_appends_shots_with_project_undo() {
