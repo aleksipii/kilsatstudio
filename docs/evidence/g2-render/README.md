@@ -1,5 +1,7 @@
 # G2 reference images (A08, KS-003c)
 
+> **Status: historical record, checked 2026-12-26 (nothing re-run).** The scene file `examples/g2-minimal-scene/scene.kilsat` now hashes to `5d8f3ca66cb519107a8567a68bbbb4be62b60f1ea95fe3b43aaa2a42f1dc5dc9` (`shasum -a 256`), which matches neither hash recorded below. The recorded hashes and measurements therefore describe earlier file versions; whether the regression constants in `crates/motion-export/tests/support/g2.rs` were updated to the current file was not checked. The example `crates/motion-export/examples/g2_export.rs` still exists.
+
 Scene: [`examples/g2-minimal-scene/scene.kilsat`](../../../examples/g2-minimal-scene/README.md)
 (SHA-256 `8ba99dc39ed851d076f69370c83a35237b738aaa6a062ae1bba75366dcbd8f03`).
 Base commit `9342979` plus branch `feat/a08-g2-phone`. VEIKKO holds the catalog phone
