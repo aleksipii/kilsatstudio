@@ -150,6 +150,15 @@ raitakaistale, ruutuun napsautus), `timeline_view.rs` (`lane_label`), `ik_drag.r
 ikkunassa (1408 × 773) ennen ja jälkeen; muut vain yksikkö- ja otsakkeettomilla egui-testeillä.
 Tarkistukset ja tulokset ovat PR:n kuvauksessa.
 
+Teema ja komponentit (haara `feat/ui-theme-components`, roadmap-PR 1, hyväksytty suunnitelma
+`docs/design/proposal.md` luvut 4 ja 7): uudet `theme.rs` (tumma, vaalea ja molemmat
+korkeakontrastiset tokenit, oma kohdistusrengas) ja `components.rs` (pää-, sivu- ja poistopainike,
+valittu, syy-estetty, käynnissä, kortti, vaihepalkki). Teema on käytössä koko sovelluksessa.
+Liitetty vain "Vie kohtaus" (pääpainike) ja kolme "Vahvista poisto" -painiketta; vaihepalkkia,
+korttia, sivupainiketta ja käynnissä-tilaa ei ole vielä liitetty. Komponentit kuvattiin oikeassa
+ikkunassa väliaikaisella, commitoimattomalla galleriaikkunalla (`docs/design/screens/`).
+Näppäimistö- ja VoiceOver-käsikokeilua ei ole tehty.
+
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
 hyväksyntä (A07/orkestroija).

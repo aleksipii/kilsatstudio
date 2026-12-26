@@ -524,7 +524,7 @@ impl Panel {
             }
             if let Some((ok, message)) = &self.feedback {
                 let color = if *ok {
-                    egui::Color32::from_rgb(111, 219, 178)
+                    crate::settings::accent_color(ui.visuals())
                 } else {
                     egui::Color32::LIGHT_RED
                 };

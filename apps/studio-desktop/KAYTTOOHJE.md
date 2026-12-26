@@ -90,7 +90,7 @@ Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
 
 Aikajana näppäimistöllä: siirry aikajanalle Tab-näppäimellä tai napsauta sitä.
-Kohdistettu aikajana saa vihreän kehyksen. Vasen- ja oikeanuoli siirtää toistopäätä yhden
+Kohdistettu aikajana saa korostusvärisen kehyksen. Vasen- ja oikeanuoli siirtää toistopäätä yhden
 ruudun (Shift: 10 ruutua), Home ja End vievät alkuun ja loppuun, ylös- ja alasnuoli valitsee
 edellisen tai seuraavan tapahtuman, Alt+vasen- tai oikeanuoli siirtää valittua tapahtumaa ruudun
 (Alt+Shift: 10 ruutua), Delete tai askelpalautin pyytää poistovahvistuksen
