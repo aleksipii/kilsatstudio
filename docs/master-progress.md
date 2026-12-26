@@ -17,9 +17,6 @@ for this list.
 
 | Gap | Open PR |
 | --- | --- |
-| Story and auto-direction job has no cancel button; a stuck job locks editing | #298 |
-| Default MP4 export fails in the stock zip: no FFmpeg path and none bundled | #301 (detect FFmpeg, default to PNG when missing) |
-| TTS cache key lacks backend/environment identity | #300 |
 | World-engine modules (weather, nature, buildings, rooms, QC repair) not wired to the desktop UI or MotionScript | none |
 | Controlled English / ScriptIntent not wired to the desktop | none |
 | Dock > Quit bypasses the unsaved-work guard (fix must be tried on the owner's Mac) | none open; local branch `feat/a11y-names-quit` exists |
@@ -27,10 +24,21 @@ for this list.
 | No branch protection on `main` | none (repository setting) |
 | Docs conflict with code (user guide on `recovery.json` after "discard"; zip name says arm64 but output is universal) | none in the open list |
 | Fresco/PSD import (W7, V1) | waits for the owner's test file |
-| Dependabot #295 (png 0.18) and #297 (rodio 0.23) | open; code ported on the PR branches, CI not yet fully green at merge time of this note; #276 (resvg) is ignored by #293 |
 
 Owner gates, unchanged: Developer ID signing and notarisation, the `v1.0.0` tag, the 7 open licence items, Apple Silicon window
 acceptance, and Kokoro listening and offline tests.
+
+## Merge wave — PRs #295, #297, #298, #300, #301, #304, #307 (2026-12-26)
+
+Merged as merge commits with the user's permission. Every check reported on a PR head had passed before its merge; #304 and
+#307 (documentation) had no checks. Main ends at `4d3774e`; CI on that commit had not finished when this entry was written.
+
+- #298: cancel button for story and auto-direction jobs.
+- #300: TTS cache key includes backend/environment identity.
+- #301: local FFmpeg is detected; export defaults to PNG when it is missing.
+- #295: png 0.18.
+- #297: rodio 0.23 port of desktop playback. **No audio was played or heard**; a real output device, device switching and
+  lip-sync against the speaker were not tested.
 
 ## Merge wave — PRs #294, #296, #299, #302, #303, #305, #306 (2026-12-25)
 
