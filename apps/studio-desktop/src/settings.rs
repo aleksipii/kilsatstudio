@@ -5,7 +5,10 @@
 //! versioned JSON file. A missing file means defaults; a damaged or
 //! newer-version file is set aside, the defaults are used and the user gets a
 //! Finnish notice. Nothing here can panic on bad input.
-use crate::a11y::{self, Named};
+use crate::{
+    a11y::{self, Named},
+    theme,
+};
 use eframe::egui;
 use std::{
     path::{Path, PathBuf},
@@ -297,132 +300,9 @@ impl Store {
 
 // ---------------------------------------------------------------- theme
 
-#[derive(Clone, Copy)]
-struct Palette {
-    dark: bool,
-    panel: egui::Color32,
-    window: egui::Color32,
-    field: egui::Color32,
-    faint: egui::Color32,
-    text: egui::Color32,
-    button_text: egui::Color32,
-    button: egui::Color32,
-    hover: egui::Color32,
-    pressed: egui::Color32,
-    border: egui::Color32,
-    border_hover: egui::Color32,
-    focus: egui::Color32,
-    selected_fill: egui::Color32,
-    selected_text: egui::Color32,
-    fade: egui::Color32,
-    link: egui::Color32,
-    warn: egui::Color32,
-    error: egui::Color32,
-    border_width: f32,
-}
-
-const fn rgb(r: u8, g: u8, b: u8) -> egui::Color32 {
-    egui::Color32::from_rgb(r, g, b)
-}
-
-fn palette(dark: bool, high_contrast: bool) -> Palette {
-    match (dark, high_contrast) {
-        (true, false) => Palette {
-            dark: true,
-            panel: rgb(27, 31, 39),
-            window: rgb(30, 35, 43),
-            field: rgb(18, 22, 29),
-            faint: rgb(33, 39, 48),
-            text: egui::Color32::from_gray(248),
-            button_text: egui::Color32::from_gray(255),
-            // Dark enough that greyed-out button text keeps 4.5:1 (see the
-            // disabled-controls test).
-            button: rgb(42, 48, 58),
-            hover: rgb(49, 62, 70),
-            pressed: rgb(40, 95, 80),
-            border: rgb(128, 138, 152),
-            border_hover: rgb(170, 180, 194),
-            focus: rgb(111, 219, 178),
-            selected_fill: rgb(39, 89, 76),
-            selected_text: rgb(150, 240, 208),
-            fade: egui::Color32::from_gray(40),
-            link: rgb(130, 190, 255),
-            warn: rgb(245, 190, 100),
-            error: rgb(255, 130, 130),
-            border_width: 1.0,
-        },
-        (true, true) => Palette {
-            dark: true,
-            panel: egui::Color32::BLACK,
-            window: rgb(8, 8, 8),
-            field: egui::Color32::BLACK,
-            faint: rgb(22, 22, 22),
-            text: egui::Color32::WHITE,
-            button_text: egui::Color32::WHITE,
-            button: rgb(30, 30, 30),
-            hover: rgb(55, 55, 55),
-            pressed: rgb(0, 70, 150),
-            border: egui::Color32::WHITE,
-            border_hover: rgb(255, 235, 59),
-            focus: rgb(255, 235, 59),
-            selected_fill: rgb(0, 60, 130),
-            selected_text: rgb(255, 235, 59),
-            fade: egui::Color32::BLACK,
-            link: rgb(140, 200, 255),
-            warn: rgb(255, 210, 90),
-            error: rgb(255, 140, 140),
-            border_width: 1.5,
-        },
-        (false, false) => Palette {
-            dark: false,
-            panel: rgb(245, 246, 248),
-            window: egui::Color32::WHITE,
-            field: egui::Color32::WHITE,
-            faint: rgb(236, 239, 243),
-            text: rgb(20, 24, 31),
-            button_text: rgb(20, 24, 31),
-            button: rgb(226, 231, 238),
-            hover: rgb(210, 221, 232),
-            pressed: rgb(176, 222, 206),
-            border: rgb(104, 112, 124),
-            border_hover: rgb(60, 68, 80),
-            focus: rgb(0, 105, 76),
-            selected_fill: rgb(190, 230, 214),
-            selected_text: rgb(0, 80, 58),
-            fade: egui::Color32::from_gray(50),
-            link: rgb(0, 80, 170),
-            warn: rgb(130, 80, 0),
-            error: rgb(170, 20, 20),
-            border_width: 1.0,
-        },
-        (false, true) => Palette {
-            dark: false,
-            panel: egui::Color32::WHITE,
-            window: egui::Color32::WHITE,
-            field: egui::Color32::WHITE,
-            faint: rgb(238, 238, 238),
-            text: egui::Color32::BLACK,
-            button_text: egui::Color32::BLACK,
-            button: rgb(232, 232, 232),
-            hover: rgb(205, 215, 230),
-            pressed: rgb(170, 210, 255),
-            border: egui::Color32::BLACK,
-            border_hover: rgb(0, 40, 140),
-            focus: rgb(0, 40, 140),
-            selected_fill: rgb(200, 225, 255),
-            selected_text: egui::Color32::BLACK,
-            fade: egui::Color32::from_gray(60),
-            link: rgb(0, 40, 160),
-            warn: rgb(110, 60, 0),
-            error: rgb(150, 0, 0),
-            border_width: 1.5,
-        },
-    }
-}
-
 /// Visuals of one theme variant. Public to the tests that measure contrast.
 pub(crate) fn visuals_for(dark: bool, high_contrast: bool, reduce_motion: bool) -> egui::Visuals {
-    let p = palette(dark, high_contrast);
+    let p = theme::tokens(dark, high_contrast);
     let mut v = if p.dark {
         egui::Visuals::dark()
     } else {
@@ -438,36 +318,42 @@ pub(crate) fn visuals_for(dark: bool, high_contrast: bool, reduce_motion: bool) 
     v.selection.bg_fill = p.selected_fill;
     v.selection.stroke = egui::Stroke::new(1.5_f32, p.selected_text);
     v.window_stroke = egui::Stroke::new(1.0_f32, p.border);
+    let radius = egui::CornerRadius::same(theme::RADIUS);
+    v.window_corner_radius = radius;
+    v.menu_corner_radius = radius;
     let width = p.border_width;
     let widgets = &mut v.widgets;
     widgets.noninteractive.weak_bg_fill = p.fade;
     widgets.noninteractive.bg_fill = p.panel;
     widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, p.text);
-    widgets.noninteractive.bg_stroke = egui::Stroke::new(
-        1.0_f32,
-        if p.dark {
-            egui::Color32::from_gray(if high_contrast { 150 } else { 70 })
-        } else {
-            egui::Color32::from_gray(if high_contrast { 90 } else { 190 })
-        },
-    );
-    widgets.inactive.weak_bg_fill = p.button;
-    widgets.inactive.bg_fill = p.button;
+    widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, p.separator);
+    widgets.inactive.weak_bg_fill = p.control;
+    widgets.inactive.bg_fill = p.control;
     widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, p.button_text);
     widgets.inactive.bg_stroke = egui::Stroke::new(width, p.border);
-    widgets.hovered.weak_bg_fill = p.hover;
-    widgets.hovered.bg_fill = p.hover;
+    widgets.hovered.weak_bg_fill = p.control_hover;
+    widgets.hovered.bg_fill = p.control_hover;
     widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, p.button_text);
     widgets.hovered.bg_stroke = egui::Stroke::new(width, p.border_hover);
-    // Active is also what a keyboard-focused control looks like.
-    widgets.active.weak_bg_fill = p.pressed;
-    widgets.active.bg_fill = p.pressed;
+    // Active is also what a keyboard-focused control looks like; `theme`
+    // adds the focus ring that tells them apart.
+    widgets.active.weak_bg_fill = p.control_pressed;
+    widgets.active.bg_fill = p.control_pressed;
     widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, p.button_text);
     widgets.active.bg_stroke = egui::Stroke::new(width.max(1.5), p.focus);
-    widgets.open.weak_bg_fill = p.hover;
-    widgets.open.bg_fill = p.hover;
+    widgets.open.weak_bg_fill = p.control_hover;
+    widgets.open.bg_fill = p.control_hover;
     widgets.open.fg_stroke = egui::Stroke::new(1.0_f32, p.button_text);
     widgets.open.bg_stroke = egui::Stroke::new(width, p.border_hover);
+    for state in [
+        &mut widgets.noninteractive,
+        &mut widgets.inactive,
+        &mut widgets.hovered,
+        &mut widgets.active,
+        &mut widgets.open,
+    ] {
+        state.corner_radius = egui::CornerRadius::same(theme::WIDGET_RADIUS);
+    }
     if reduce_motion {
         v.text_cursor.blink = false;
     }
@@ -530,7 +416,7 @@ fn style_with(dark: bool, settings: &Settings, system: SystemAccessibility) -> e
         visuals: visuals_for(dark, high_contrast, reduce_motion),
         ..Default::default()
     };
-    style.spacing.item_spacing = egui::vec2(8.0, 7.0);
+    style.spacing.item_spacing = egui::vec2(theme::SPACE_2, 7.0);
     style.spacing.button_padding = egui::vec2(9.0, 5.0);
     // Every button, field, checkbox row and combo box is at least 24 points tall.
     style.spacing.interact_size.y = a11y::MIN_TARGET;
@@ -563,6 +449,7 @@ fn style_with(dark: bool, settings: &Settings, system: SystemAccessibility) -> e
 
 /// Installs the theme, text sizes, zoom and motion preference on `ctx`.
 pub(crate) fn apply(ctx: &egui::Context, settings: &Settings) {
+    theme::install_focus_ring(ctx);
     // Both themes are designed, so "follow the system" can switch at run time.
     ctx.set_style_of(egui::Theme::Dark, style_for(true, settings));
     ctx.set_style_of(egui::Theme::Light, style_for(false, settings));
@@ -1097,7 +984,10 @@ mod tests {
         // Negative control: the previous dark theme (default egui borders on the
         // same panel colour) is exactly what this test must reject.
         let old = egui::Visuals::dark();
-        let old_ratio = contrast(old.widgets.inactive.bg_stroke.color, rgb(27, 31, 39));
+        let old_ratio = contrast(
+            old.widgets.inactive.bg_stroke.color,
+            egui::Color32::from_rgb(27, 31, 39),
+        );
         assert!(old_ratio < 3.0, "{old_ratio:.2}");
         for variant in VARIANTS {
             let v = visuals_for(variant.0, variant.1, false);

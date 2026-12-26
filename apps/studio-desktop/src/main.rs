@@ -15,6 +15,7 @@ mod camera_framing;
 mod character_builder_panel;
 mod clip_editor;
 mod clip_library;
+mod components;
 mod composition_editor;
 mod confirmations;
 mod cue_rule_editor;
@@ -74,6 +75,7 @@ mod studio_help;
 mod svg_import_panel;
 mod swap_triggers;
 mod templates;
+mod theme;
 mod timeline_edit;
 mod timeline_view;
 #[cfg(test)]
@@ -831,7 +833,7 @@ impl Studio {
                 if let Some((scene, id, source)) = self.lifecycle_delete.clone() {
                     ui.colored_label(settings::error_color(ui.visuals()), format!("Poistetaanko {}?", if scene { format!("{} tapahtumineen", direct_manipulation::scene_heading(&id).to_lowercase()) } else { format!("hahmo {id}") }));
                     ui.weak("Käytössä olevaa hahmoa ei voi poistaa. Kumoa palauttaa tehdyt muutokset.");
-                    if ui.button("Vahvista poisto").clicked() {
+                    if ui.add(components::ActionButton::danger("Vahvista poisto")).clicked() {
                         self.lifecycle_delete = None;
                         if source != self.source { self.status = "Käsikirjoitus vaihtui; valitse poistettava kohde uudelleen.".into(); }
                         else if scene {
@@ -5672,7 +5674,7 @@ impl Studio {
                 {
                     color
                 } else if self.script.is_some() {
-                    ACCENT
+                    theme::tokens_of(ui.visuals()).rule
                 } else {
                     settings::warning_color(ui.visuals())
                 },
@@ -7446,9 +7448,10 @@ impl Studio {
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add_enabled(self.script.is_some(), egui::Button::new("Vie kohtaus"))
+                    .add(components::ActionButton::primary("Vie kohtaus").disabled(
+                        self.script.is_none().then_some("Tarkista ensin käsikirjoitus."),
+                    ))
                     .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
-                    .on_disabled_hover_text("Tarkista ensin käsikirjoitus.")
                     .clicked()
                 {
                     start = Some(false);
@@ -7734,7 +7737,10 @@ impl Studio {
                 !self.busy && !self.diagnostics_busy && !self.export_busy,
                 |ui| {
                     ui.horizontal(|ui| {
-                        if ui.button("Vahvista poisto").clicked() {
+                        if ui
+                            .add(components::ActionButton::danger("Vahvista poisto"))
+                            .clicked()
+                        {
                             self.confirm_event_delete();
                         }
                         if ui.button("Peru poisto").clicked() {
@@ -8261,7 +8267,10 @@ impl Studio {
                 ui.label(format!("{selected} tapahtumaa valittu"));
                 if self.pending_group_delete.is_some() {
                     if ui
-                        .add_enabled(editable, egui::Button::new("Vahvista poisto"))
+                        .add_enabled(
+                            editable,
+                            components::ActionButton::danger("Vahvista poisto"),
+                        )
                         .named(format!("Vahvista {selected} tapahtuman poisto"))
                         .clicked()
                     {
@@ -8692,7 +8701,7 @@ impl Studio {
             let track_width = (ruler.width() - label_width - 10.0).max(1.0);
             let x_at = |time: f64| view.x_at(time, duration, track_left, track_width);
             let painter = ui.painter_at(ruler);
-            painter.rect_filled(ruler, 2.0, egui::Color32::from_rgb(21, 25, 32));
+            painter.rect_filled(ruler, 2.0, theme::TIMELINE_BG);
             let tracks_painter = painter.with_clip_rect(egui::Rect::from_min_max(
                 egui::pos2(track_left - 30.0, ruler.top()),
                 egui::pos2(track_left + track_width + 10.0, ruler.bottom()),
@@ -8836,7 +8845,7 @@ impl Studio {
             let track_height = |track: usize| layout.track_heights.get(track).copied().unwrap_or(row);
             let lanes_clip = egui::Rect::from_min_max(egui::pos2(track_left, rect.top()), egui::pos2(track_left + track_width, rect.bottom()));
             let bars = painter.with_clip_rect(lanes_clip.intersect(painter.clip_rect()));
-            painter.rect_filled(rect, 4.0, egui::Color32::from_rgb(21, 25, 32));
+            painter.rect_filled(rect, 4.0, theme::TIMELINE_BG);
             for time in view.ticks(duration, track_width) {
                 let x = x_at(time);
                 bars.line_segment([egui::pos2(x, rect.top() + header), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(48)));
@@ -9066,7 +9075,7 @@ impl Studio {
         }
     }
 }
-const ACCENT: egui::Color32 = egui::Color32::from_rgb(111, 219, 178);
+const ACCENT: egui::Color32 = theme::ACCENT_ON_DARK;
 
 /// Accessible name of the timeline; it also lists its keyboard commands.
 /// Timeline bar ids from here up are the pending recorded take, not scene events.
@@ -9195,22 +9204,13 @@ const GESTURE: egui::Color32 = egui::Color32::from_rgb(162, 132, 216);
 const SPEAK: egui::Color32 = egui::Color32::from_rgb(71, 172, 152);
 const FACE: egui::Color32 = egui::Color32::from_rgb(222, 112, 150);
 
-/// Toolbar background: the designed dark shade, or the window colour in the
-/// other themes so text keeps its contrast.
+/// Toolbar background.
 fn toolbar_fill(visuals: &egui::Visuals) -> egui::Color32 {
-    if visuals.dark_mode && visuals.panel_fill != egui::Color32::BLACK {
-        egui::Color32::from_rgb(25, 29, 36)
-    } else {
-        visuals.window_fill
-    }
+    theme::tokens_of(visuals).toolbar
 }
 /// Background of the central work area, behind the stage and its labels.
 fn canvas_fill(visuals: &egui::Visuals) -> egui::Color32 {
-    if visuals.dark_mode && visuals.panel_fill != egui::Color32::BLACK {
-        egui::Color32::from_rgb(16, 19, 25)
-    } else {
-        visuals.extreme_bg_color
-    }
+    theme::tokens_of(visuals).canvas
 }
 /// Draws `fill` over `rect` and runs `add` in a child ui inset by `margin`.
 fn region(
@@ -11729,10 +11729,10 @@ mod scene_preview_tests {
         assert_eq!(ctx.theme(), egui::Theme::Dark);
         let visuals = ctx.style().visuals.clone();
         assert!(visuals.dark_mode);
-        assert_eq!(visuals.panel_fill, egui::Color32::from_rgb(27, 31, 39));
+        assert_eq!(visuals.panel_fill, theme::tokens(true, false).panel);
         assert_eq!(
             visuals.widgets.noninteractive.fg_stroke.color,
-            egui::Color32::from_gray(248)
+            theme::tokens(true, false).text
         );
     }
 
