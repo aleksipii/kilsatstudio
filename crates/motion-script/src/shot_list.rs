@@ -93,6 +93,15 @@ fn shot_id(scene: &str, number: u32) -> String {
 /// Every shot of `script`, scene by scene. Scenes without camera keys are one
 /// shot each. More than [`MAX_LISTED_SHOTS`] shots is an error.
 pub fn shot_list(script: &Script) -> Result<Vec<ShotInfo>, crate::Error> {
+    // Rule camera moves are part of the picture, so list the expanded script,
+    // the one preview and export draw.
+    let expanded;
+    let script = if script.rules.is_empty() {
+        script
+    } else {
+        expanded = script.expand_rules().map_err(crate::Error::from)?;
+        &expanded
+    };
     let fps = f64::from(script.project.fps.max(1));
     let gap = 0.5 / fps;
     let mut shots = Vec::new();

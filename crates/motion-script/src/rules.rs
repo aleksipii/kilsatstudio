@@ -8,13 +8,17 @@
 //! authored events, fixed times and logged key presses, never on their own
 //! outputs, so recursion and cycles cannot occur. There is no scripting language
 //! and no runtime evaluation.
+//!
+//! Authored work wins over rules: an output that collides with authored data or
+//! with a higher-ranked rule is left out and reported as suppressed, with its
+//! cause, in the [`Provenance`] of its [`RuleFiring`]. It is never an error.
 use crate::event_log::{valid_key, EventLog, EventLogError, ExternalEvent, MAX_KEY_NAME};
 use crate::{
     camera_preset_keys, valid_clip_name, validate_emotion, CameraKey, CameraPreset, ClipBlendMode,
     ClipInstance, Error, Event, Script,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Maximum named rules per screenplay.
 pub const MAX_RULES: usize = 64;
@@ -87,6 +91,14 @@ pub struct RuleCondition {
     /// Exclusive upper bound on the trigger time, in scene seconds.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub until: Option<f64>,
+    // The rule-level `priority` and `enabled` keys, reached through
+    // [`Rule::priority`] and [`Rule::enabled`]. They live here, unserialized,
+    // so that `Rule` literals written before these keys still compile; they are
+    // not part of the `when` schema.
+    #[serde(skip)]
+    priority: i32,
+    #[serde(skip)]
+    disabled: bool,
 }
 
 /// Bounded effect that maps onto an existing composition capability.
@@ -122,24 +134,106 @@ pub enum RuleEffect {
 }
 
 /// One named reusable rule.
+///
+/// In YAML a rule may also carry `priority` (integer, default 0, higher wins)
+/// and `enabled` (default true); see [`Rule::priority`] and [`Rule::enabled`].
+/// Both are omitted when default.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(from = "RuleDocument", into = "RuleDocument")]
 pub struct Rule {
     pub on: RuleTrigger,
     /// Emotion or gesture name the triggering event must carry.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<String>,
     /// Scene time for `time` triggers.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub at: Option<f64>,
-    #[serde(default, rename = "when", skip_serializing_if = "is_default")]
     pub condition: RuleCondition,
-    #[serde(rename = "then")]
     pub effect: RuleEffect,
+}
+
+impl Rule {
+    /// Rank among rules: a higher priority wins a collision and layers its clips
+    /// on top. Equal priorities order by rule name.
+    pub fn priority(&self) -> i32 {
+        self.condition.priority
+    }
+    /// A disabled rule is still validated but produces no output.
+    pub fn enabled(&self) -> bool {
+        !self.condition.disabled
+    }
+    pub fn set_priority(&mut self, priority: i32) {
+        self.condition.priority = priority;
+    }
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.condition.disabled = !enabled;
+    }
+    /// Whether the rule needs `priority` or `enabled`, which older builds reject.
+    pub fn uses_precedence_keys(&self) -> bool {
+        self.priority() != 0 || !self.enabled()
+    }
+}
+
+/// The YAML shape of [`Rule`].
+#[derive(Serialize, Deserialize)]
+#[serde(rename = "Rule", deny_unknown_fields)]
+struct RuleDocument {
+    on: RuleTrigger,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    at: Option<f64>,
+    #[serde(default, rename = "when", skip_serializing_if = "is_default")]
+    condition: RuleCondition,
+    #[serde(rename = "then")]
+    effect: RuleEffect,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    priority: i32,
+    #[serde(default = "yes", skip_serializing_if = "is_true")]
+    enabled: bool,
+}
+
+impl From<RuleDocument> for Rule {
+    fn from(document: RuleDocument) -> Self {
+        let mut rule = Rule {
+            on: document.on,
+            value: document.value,
+            at: document.at,
+            condition: document.condition,
+            effect: document.effect,
+        };
+        rule.set_priority(document.priority);
+        rule.set_enabled(document.enabled);
+        rule
+    }
+}
+
+impl From<Rule> for RuleDocument {
+    fn from(mut rule: Rule) -> Self {
+        let (priority, enabled) = (rule.priority(), rule.enabled());
+        rule.set_priority(0);
+        rule.set_enabled(true);
+        RuleDocument {
+            on: rule.on,
+            value: rule.value,
+            at: rule.at,
+            condition: rule.condition,
+            effect: rule.effect,
+            priority,
+            enabled,
+        }
+    }
 }
 
 fn is_default(condition: &RuleCondition) -> bool {
     *condition == RuleCondition::default()
+}
+fn is_zero(priority: &i32) -> bool {
+    *priority == 0
+}
+fn yes() -> bool {
+    true
+}
+fn is_true(enabled: &bool) -> bool {
+    *enabled
 }
 
 /// Typed rule failure; converts to [`Error`] (`Unsupported` stays `Unsupported`).
@@ -237,6 +331,83 @@ pub enum FiringSource {
     Logged(usize),
 }
 
+/// What authored an output. Only user rules exist today.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Origin {
+    /// The rule of this name under `rules:`.
+    UserRule(String),
+}
+
+/// The trigger an output hangs on. It does not depend on the generated
+/// `r_<rule>_<n>` numbering, which shifts when earlier triggers are added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Anchor {
+    pub scene: String,
+    /// Subject actor; `None` for a `time` or `key` camera rule without one.
+    pub actor: Option<String>,
+    pub trigger: RuleTrigger,
+    /// Trigger time as a project frame (rounded to nearest).
+    pub frame: u64,
+    /// Position among the scene's triggers of the same kind, actor and frame.
+    pub ordinal: u32,
+}
+
+/// Why the output exists, for the user interface to word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ReasonCode {
+    EmotionChange,
+    Speech,
+    Gesture,
+    Movement,
+    SceneTime,
+    KeyPress,
+}
+
+impl From<RuleTrigger> for ReasonCode {
+    fn from(trigger: RuleTrigger) -> Self {
+        match trigger {
+            RuleTrigger::Emotion => Self::EmotionChange,
+            RuleTrigger::Speak => Self::Speech,
+            RuleTrigger::Gesture => Self::Gesture,
+            RuleTrigger::Move => Self::Movement,
+            RuleTrigger::Time => Self::SceneTime,
+            RuleTrigger::Key => Self::KeyPress,
+        }
+    }
+}
+
+/// What a suppressed output collided with.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum Suppression {
+    /// An authored camera key inside the camera span, at this scene time.
+    AuthoredCameraKey { at: f64 },
+    /// An authored clip instance already has the generated ID.
+    AuthoredClipId { id: String },
+    /// The camera span overlaps an applied output of this higher-ranked rule
+    /// (or an earlier output of the same rule).
+    Rule { name: String },
+}
+
+/// Whether an output is in the expanded script.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum Status {
+    Applied,
+    Suppressed { by: Suppression },
+}
+
+/// Where one rule output came from and what happened to it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Provenance {
+    pub origin: Origin,
+    pub anchor: Anchor,
+    pub reason: ReasonCode,
+    pub status: Status,
+}
+
 /// One rule firing whose conditions held, in expansion order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuleFiring {
@@ -245,8 +416,10 @@ pub struct RuleFiring {
     /// Trigger time in scene seconds, before the effect offset.
     pub time: f64,
     pub source: FiringSource,
-    /// Generated clip instance ID; `None` for a camera effect.
+    /// Generated clip instance ID; `None` for a camera effect or a suppressed
+    /// output.
     pub clip_instance: Option<String>,
+    pub provenance: Provenance,
 }
 
 /// Expanded script plus the firings that produced its rule outputs.
@@ -259,14 +432,24 @@ pub struct RuleExpansion {
 impl Script {
     /// Expand rules into an ordinary script (rules cleared) and validate the result.
     ///
-    /// Output order is deterministic: rules by ascending name, then firings by
-    /// ascending trigger time and authored event order. Generated clip instances
-    /// are appended after authored ones with IDs `r_<rule>_<n>` (`n` from 1 per
-    /// rule and scene), so rule names control override layering. Preview, seek
-    /// and export all evaluate this one expanded script. `key` rules do not fire
-    /// here; use [`Script::expand_rules_with_events`].
+    /// Output order is deterministic. Rules rank by descending priority, then
+    /// ascending name; firings by ascending trigger time and authored event
+    /// order. Generated clip instances are appended after authored ones, lowest
+    /// priority first and by name within a priority, with IDs `r_<rule>_<n>`
+    /// (`n` from 1 per rule and scene), so priority and then name control
+    /// override layering. A camera output that collides with an authored key or
+    /// a higher-ranked camera output, and a clip output whose ID is authored,
+    /// are suppressed. Preview, seek and export all evaluate this one expanded
+    /// script. `key` rules do not fire here; use
+    /// [`Script::expand_rules_with_events`].
     pub fn expand_rules(&self) -> Result<Script, RuleError> {
         self.expand(None).map(|expansion| expansion.script)
+    }
+
+    /// [`Script::expand_rules`] with every firing and its [`Provenance`],
+    /// applied and suppressed, in rank order per scene.
+    pub fn expand_rules_with_provenance(&self) -> Result<RuleExpansion, RuleError> {
+        self.expand(None)
     }
 
     /// Expand rules with external input from `log`, which is validated against
@@ -299,6 +482,12 @@ impl Script {
         for (name, rule) in &self.rules {
             self.check_rule(name, rule)?;
         }
+        // Stable sort: equal priorities keep the map's name order.
+        let mut ranked: Vec<(&String, &Rule)> =
+            self.rules.iter().filter(|(_, r)| r.enabled()).collect();
+        ranked.sort_by_key(|(_, rule)| std::cmp::Reverse(rule.priority()));
+        let fps = f64::from(self.project.fps);
+        let frame_of = |time: f64| (time * fps).round() as u64;
         let mut total = 0usize;
         for scene in &mut out.scenes {
             let original = self.scenes.iter().find(|s| s.id == scene.id).unwrap();
@@ -320,16 +509,30 @@ impl Script {
                     emotions.entry(actor).or_default().push((*at, value));
                 }
             }
+            // Ordinal of each authored event among those of its kind, actor
+            // and frame.
+            let mut ordinals = vec![0u32; original.events.len()];
+            let mut seen = HashMap::new();
+            for index in &order {
+                let event = &original.events[*index];
+                let (time, actor) = event.actor_time();
+                let next = seen
+                    .entry((std::mem::discriminant(event), actor, frame_of(time)))
+                    .or_insert(0u32);
+                ordinals[*index] = *next;
+                *next += 1;
+            }
+            let mut generated: Vec<(i32, ClipInstance)> = Vec::new();
             let mut scene_outputs = 0usize;
             let mut camera_spans: Vec<(f64, f64, String)> = Vec::new();
             let mut new_camera: Vec<CameraKey> = Vec::new();
-            let mut ids: std::collections::BTreeSet<String> = original
+            let authored_ids: std::collections::BTreeSet<&str> = original
                 .composition
                 .clip_instances
                 .iter()
-                .map(|i| i.id.clone())
+                .map(|i| i.id.as_str())
                 .collect();
-            for (name, rule) in &self.rules {
+            for &(name, rule) in &ranked {
                 if !rule.condition.scenes.is_empty() && !rule.condition.scenes.contains(&scene.id) {
                     continue;
                 }
@@ -387,7 +590,19 @@ impl Script {
                     }
                 }
                 let mut n = 0usize;
+                let mut key_ordinals: BTreeMap<u64, u32> = BTreeMap::new();
                 for firing in firings {
+                    let frame = frame_of(firing.time);
+                    let ordinal = match firing.source {
+                        FiringSource::Authored(index) => ordinals[index],
+                        FiringSource::Time => 0,
+                        // Counted over every matching press, before conditions.
+                        FiringSource::Logged(_) => {
+                            let next = key_ordinals.entry(frame).or_default();
+                            *next += 1;
+                            *next - 1
+                        }
+                    };
                     if !condition_holds(name, rule, &emotions, &firing)? {
                         continue;
                     }
@@ -406,6 +621,7 @@ impl Script {
                                 *offset
                             }
                         };
+                    let mut status = Status::Applied;
                     let clip_instance = match &rule.effect {
                         RuleEffect::Clip {
                             clip,
@@ -429,28 +645,32 @@ impl Script {
                                 });
                             }
                             let id = format!("r_{name}_{n}");
-                            if !ids.insert(id.clone()) {
-                                return Err(RuleError::Conflict(format!(
-                                    "scene {}: generated clip instance {id} duplicates an authored ID",
-                                    scene.id
-                                )));
+                            // Generated IDs are unique among themselves, so a
+                            // taken ID is an authored one.
+                            if authored_ids.contains(id.as_str()) {
+                                status = Status::Suppressed {
+                                    by: Suppression::AuthoredClipId { id },
+                                };
+                                None
+                            } else {
+                                let instance = ClipInstance {
+                                    id: id.clone(),
+                                    clip: clip.clone(),
+                                    actor: target.into(),
+                                    at: start,
+                                    duration: *duration,
+                                    weight: *weight,
+                                    blend_mode: *blend_mode,
+                                    normalized_group: None,
+                                    fade_in: *fade_in,
+                                    fade_out: *fade_out,
+                                    weight_keys: vec![],
+                                    looping: false,
+                                    joint_mask: vec![],
+                                };
+                                generated.push((rule.priority(), instance));
+                                Some(id)
                             }
-                            scene.composition.clip_instances.push(ClipInstance {
-                                id: id.clone(),
-                                clip: clip.clone(),
-                                actor: target.into(),
-                                at: start,
-                                duration: *duration,
-                                weight: *weight,
-                                blend_mode: *blend_mode,
-                                normalized_group: None,
-                                fade_in: *fade_in,
-                                fade_out: *fade_out,
-                                weight_keys: vec![],
-                                looping: false,
-                                joint_mask: vec![],
-                            });
-                            Some(id)
                         }
                         RuleEffect::Camera {
                             preset, duration, ..
@@ -459,33 +679,35 @@ impl Script {
                             if !start.is_finite() || start < 0.0 || !end.is_finite() {
                                 return Err(invalid(name, "camera span must be finite and >= 0"));
                             }
-                            if let Some((_, _, other)) = camera_spans
-                                .iter()
-                                .find(|(s, e, _)| start <= *e && *s <= end)
-                            {
-                                return Err(RuleError::Conflict(format!(
-                                    "scene {}: camera outputs of rules {other} and {name} overlap",
-                                    scene.id
-                                )));
-                            }
-                            if let Some(key) = original
+                            let authored = original
                                 .composition
                                 .camera
                                 .iter()
-                                .find(|k| k.at >= start && k.at <= end)
-                            {
-                                return Err(RuleError::Conflict(format!(
-                                    "scene {}: rule {name} camera span [{start}, {end}] contains authored camera key at {}",
-                                    scene.id, key.at
-                                )));
+                                .filter(|k| k.at >= start && k.at <= end)
+                                .map(|k| k.at)
+                                .min_by(f64::total_cmp);
+                            let other = camera_spans
+                                .iter()
+                                .find(|(s, e, _)| start <= *e && *s <= end);
+                            if let Some(at) = authored {
+                                status = Status::Suppressed {
+                                    by: Suppression::AuthoredCameraKey { at },
+                                };
+                            } else if let Some((_, _, other)) = other {
+                                status = Status::Suppressed {
+                                    by: Suppression::Rule {
+                                        name: other.clone(),
+                                    },
+                                };
+                            } else {
+                                camera_spans.push((start, end, name.clone()));
+                                let keys = camera_preset_keys(preset.preset(), *duration)
+                                    .map_err(|e| invalid(name, e.to_string()))?;
+                                new_camera.extend(keys.into_iter().map(|mut k| {
+                                    k.at += start;
+                                    k
+                                }));
                             }
-                            camera_spans.push((start, end, name.clone()));
-                            let keys = camera_preset_keys(preset.preset(), *duration)
-                                .map_err(|e| invalid(name, e.to_string()))?;
-                            new_camera.extend(keys.into_iter().map(|mut k| {
-                                k.at += start;
-                                k
-                            }));
                             None
                         }
                     };
@@ -495,9 +717,28 @@ impl Script {
                         time: firing.time,
                         source: firing.source,
                         clip_instance,
+                        provenance: Provenance {
+                            origin: Origin::UserRule(name.clone()),
+                            anchor: Anchor {
+                                scene: scene.id.clone(),
+                                actor: firing.actor.map(str::to_owned),
+                                trigger: rule.on,
+                                frame,
+                                ordinal,
+                            },
+                            reason: rule.on.into(),
+                            status,
+                        },
                     });
                 }
             }
+            // Later instances override earlier ones: lowest priority first.
+            // Stable, so equal priorities keep name order.
+            generated.sort_by_key(|(priority, _)| *priority);
+            scene
+                .composition
+                .clip_instances
+                .extend(generated.into_iter().map(|(_, instance)| instance));
             if !new_camera.is_empty() {
                 scene.composition.camera.extend(new_camera);
                 scene

@@ -1,0 +1,45 @@
+project: {title: Rules compatibility, fps: 24, width: 640, height: 360}
+animation_clips:
+  wave_head:
+    duration: 2
+    bone_tracks: {head: [{at: 0, x: 2}, {at: 1, x: 6}, {at: 2, x: 4}]}
+characters:
+  A: {asset: a}
+  B: {asset: b, voice: {provider: kokoro, preset: af_heart, language: en-us, speed: 1.0}}
+scenes:
+  - id: one
+    duration: 10
+    events:
+      - {type: emotion, at: 3, actor: B, value: sad}
+      - {type: emotion, at: 1, actor: A, value: happy}
+      - {type: gesture, at: 2, actor: A, value: wave, duration: 1}
+      - {type: speak, at: 4, actor: B, text: Hello there}
+      - {type: move, at: 6, actor: B, x: 500, y: 300, duration: 2}
+      - {type: gesture, at: 7, actor: A, value: nod, duration: 1}
+    composition:
+      camera:
+        - {at: 0, x: 0, y: 0, zoom: 1}
+        - {at: 9.5, x: 20, y: 0, zoom: 1.2}
+      clip_instances:
+        - {id: hand, clip: wave_head, actor: B, at: 0, duration: 1}
+  - id: two
+    duration: 6
+    events:
+      - {type: emotion, at: 1, actor: A, value: happy}
+rules:
+  aaa:
+    on: gesture
+    then: {type: clip, clip: wave_head, duration: 1.5, blend_mode: additive}
+  cam:
+    on: speak
+    then: {type: camera, preset: push_in, duration: 2}
+  smile:
+    on: emotion
+    value: happy
+    when: {actor: A}
+    then: {type: clip, clip: wave_head, offset: 0.5, duration: 1, weight: 0.5, fade_in: 0.25}
+  tick:
+    on: time
+    at: 2.5
+    when: {actor: A, scenes: [one]}
+    then: {type: clip, clip: wave_head, duration: 1}

@@ -60,9 +60,9 @@ pub use prop_cues::{
     MAX_PROP_ACTIONS, MAX_PROP_ANCHORS, MAX_PROP_ANCHOR_COORD, MAX_PROP_CUES,
 };
 pub use rules::{
-    FiringSource, Rule, RuleCameraPreset, RuleCondition, RuleEffect, RuleError, RuleExpansion,
-    RuleFiring, RuleTrigger, Rules, MAX_RULES, MAX_RULE_NAME, MAX_RULE_OUTPUTS,
-    MAX_RULE_OUTPUTS_PER_SCENE,
+    Anchor, FiringSource, Origin, Provenance, ReasonCode, Rule, RuleCameraPreset, RuleCondition,
+    RuleEffect, RuleError, RuleExpansion, RuleFiring, RuleTrigger, Rules, Status, Suppression,
+    MAX_RULES, MAX_RULE_NAME, MAX_RULE_OUTPUTS, MAX_RULE_OUTPUTS_PER_SCENE,
 };
 pub use screens::{
     video_frame_asset, ScreenCue, ScreenSource, MAX_SCREEN_CUES, MAX_SCREEN_FPS,
@@ -87,7 +87,7 @@ pub use swaps::{
     TriggerPress, SWAPS_VERSION,
 };
 pub use timing::{ActorEasing, ResolvedTiming, Timing, EASINGS};
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct VoiceConfig {
     pub provider: String,
@@ -95,7 +95,7 @@ pub struct VoiceConfig {
     pub language: String,
     pub speed: f32,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Character {
     #[serde(default)]
@@ -677,7 +677,7 @@ impl Default for Layer {
         }
     }
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Scene {
     #[serde(default)]
@@ -688,7 +688,7 @@ pub struct Scene {
     pub duration: f64,
     pub events: Vec<Event>,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Project {
     pub title: String,
@@ -840,7 +840,7 @@ impl CaptionStyle {
         Ok(())
     }
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Script {
     #[serde(default)]

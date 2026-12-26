@@ -133,6 +133,26 @@ A06/A09:lle luovutettu tapahtumasopimus.
 - Seuraavaksi: käyttäjän katselmus ja yhdistämislupa; sen jälkeen ORK poistaa ORK-G1:n
   ehdon (KS-002b), ja A06/A09 voivat käyttää EventLogia.
 
+### A03 / R1 ja P1 (roadmap PR 4) — 2026-12-26
+- Tila: review (haara `feat/rule-provenance`)
+- Omistaja: A03 (P1:n `motion-scene`- ja vientiosat samassa PR:ssä tehtävänannon mukaan)
+- Tehty:
+  - `rules.rs`: jokaisesta laukaisusta alkuperä (`Provenance`: origin, anchor, reason, status);
+    `expand_rules_with_provenance`. Käsin tehty voittaa: törmäävä sääntötulos vaimennetaan syyn
+    kanssa (käsin tehty kamera-avain, käsin varattu klippitunniste, korkeammalle sijoittuva
+    kamerasääntö) eikä käsikirjoitus muutu virheelliseksi.
+  - Säännön avaimet `priority` (oletus 0) ja `enabled` (oletus true); ohittaa päätöksen A03-D1
+    (omistajan hyväksymä lisäys). Rust-puolella käytetään metodeja, jotta vanhat
+    `Rule`-literaalit kääntyvät edelleen.
+  - `shot_list` laajentaa säännöt ennen listausta; `motion_scene::evaluate` käyttää laajennettua
+    käsikirjoitusta uudelleen, kunnes lähde muuttuu.
+  - `.kilsat` tallennetaan versiona 4 vain, kun uusia avaimia käytetään.
+- Tarkistettu: ks. PR.
+- Tekemättä: käyttöliittymä alkuperälle (U1); `fi_errors.rs`:n ja `motion-project`in
+  versiovirheen teksti mainitsee edelleen versiot 1–3; sääntöklippejä ei lasketa viennin
+  työmääräarvioon; `Overridden`/`Orphaned` (R3).
+- Seuraavaksi: katselmus; R2 ja D2.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A03. Lue `AGENTS.md`, `docs/agents/README.md` ja
