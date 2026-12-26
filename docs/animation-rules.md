@@ -32,7 +32,14 @@ rules:
     at: 0
     when: {scenes: [intro]}
     then: {type: camera, preset: push_in, offset: 0, duration: 3}
+    priority: 10               # optional integer, default 0; higher wins
+    enabled: true              # optional, default true
 ```
+
+`priority` and `enabled` are rule keys, not `when` conditions, and are omitted
+from saved text when default. Builds that predate them reject a screenplay that
+uses them. A `.kilsat` project whose rules use either is saved with
+`format_version: 4`.
 
 Camera presets are `push_in`, `pull_out`, `pan_left` and `pan_right`, with the same
 geometry as [camera presets](camera-presets.md), shifted to start at
@@ -52,13 +59,16 @@ key (1..32 ASCII letters, digits, `_` or `-`). Without an event log they never f
 `Script::expand_rules()` returns an ordinary screenplay with `rules` cleared and the
 outputs written into each scene's composition. It is a pure function of the
 screenplay, so preview, seek and export agree. `ValidatedScript::new` and
-`motion_scene::evaluate` expand automatically; `parse` and `Script::validate` run the
+`motion_scene::evaluate` expand automatically
+(`evaluate` reuses the expansion while the screenplay is unchanged); `parse` and `Script::validate` run the
 full expansion and validation, so a screenplay with bad rules does not parse.
 
-- Order: rules by ascending name; firings by trigger time, then authored event
-  order. Generated clip instances are appended after authored ones with IDs
-  `r_<rule>_<n>` (`n` counts from 1 per rule and scene). Name rules accordingly to
-  control override layering.
+- Order: rules by descending priority, then ascending name; firings by trigger
+  time, then authored event order. Generated clip instances are appended after
+  authored ones, lowest priority first and by name within a priority, with IDs
+  `r_<rule>_<n>` (`n` counts from 1 per rule and scene, suppressed outputs
+  included).
+- Authored work wins. See [suppression and provenance](#suppression-and-provenance).
 - Rules fire on authored events, fixed times and logged key presses, never on rule
   output, so there is no recursion or cycle. Rules cannot call other rules.
 - Bounds: 64 rules; 128 outputs per scene; 1024 per screenplay. The existing clip
@@ -71,27 +81,44 @@ full expansion and validation, so a screenplay with bad rules does not parse.
 ## Rule contract (A03)
 
 This is the contract consumers (A04 timeline, A06 released limbs, A07 viseme rules,
-A09 key and camera input) may rely on. It records the behavior that existed before
-A03; A03 added the `key` trigger and the event log without changing it.
+A09 key and camera input) may rely on. A03 added the `key` trigger and the event
+log; `priority`, `enabled` and suppression came later (roadmap task R1). A
+screenplay that was valid before them expands to the same result.
 
 | Topic | Rule |
 | --- | --- |
-| Order | Rules by ascending name (`BTreeMap`). Within a rule: `time` → one firing at `at`; event triggers → authored events sorted by `at`, ties in authored order (stable sort); `key` → logged presses of the scene in log order, which validation guarantees is sample order. |
-| Priority | The rule name is the priority. Outputs are appended in the order above; for overlapping clip instances the later one layers on top, so a later name wins an override. There is no separate priority field (decision A03-D1). |
-| Overlap | Clip outputs may overlap each other and authored clips (layering as above, existing per-scene/per-actor clip limits apply). Camera outputs may not overlap each other or contain an authored camera key: `Conflict`. A generated ID equal to an authored ID: `Conflict`. |
+| Order | Rules by descending priority, then ascending name (`BTreeMap`). Within a rule: `time` → one firing at `at`; event triggers → authored events sorted by `at`, ties in authored order (stable sort); `key` → logged presses of the scene in log order, which validation guarantees is sample order. |
+| Priority | `priority` (default 0, higher wins), then rule name. It decides which of two colliding camera outputs applies and which of two overlapping clip instances layers on top. With equal priorities a later name wins a clip override, and an earlier name wins a camera collision. |
+| Overlap | Clip outputs may overlap each other and authored clips (layering as above, existing per-scene/per-actor clip limits apply). A camera output that contains an authored camera key, or overlaps an applied camera output, is suppressed. A clip output whose generated ID is authored is suppressed. |
 | Chaining | None (decision A03-D2). Effects emit clips or camera keys, which are not facts any trigger matches; logged events are input, not outputs. Expanding an expanded script is a no-op (rules are cleared). |
 | Bounds | 64 rules; 128 outputs per scene; 1024 per screenplay; event logs ≤ 4096 events. Exceeding any bound is a typed error, never truncation. |
 | Purity | `expand_rules` and `expand_rules_with_events` are pure functions of (script, log). Same inputs → same firings, same IDs, same expanded script. No hidden history or clock reads. |
 
-**A03-D1 — no explicit priority field.** Name order already gives a total,
-documented and tested order, and generated IDs (`r_<rule>_<n>`) derive from it. A
-second ordering key would need its own tie-break back to the name and would let two
-fields disagree. Rename a rule (e.g. `10_base`, `20_accent`) to change priority.
-Revisit only if a consumer needs priority independent of a stable name.
+**A03-D1 (superseded).** The rule name was the only priority. The owner approved
+an additive `priority` field in roadmap task R1; name order still breaks ties.
 
 **A03-D2 — no chained rules.** No current consumer needs an effect to create a new
 fact. If one is added later it needs a fixed chain depth and firing budget that fail
 with `RuleError::Bound`, plus tests; that is a new, versioned rule feature.
+
+## Suppression and provenance
+
+A rule output that collides with authored data or a higher-ranked rule is left out
+of the expanded script; the screenplay stays valid.
+`Script::expand_rules_with_provenance()` returns every firing, applied or not. Its
+`provenance` holds:
+
+| Field | Content |
+| --- | --- |
+| `origin` | `UserRule(name)` |
+| `anchor` | scene, actor, trigger kind, trigger frame and ordinal among same-frame triggers. It follows the trigger, not the output number, which shifts when an earlier trigger is added. |
+| `reason` | `EmotionChange`, `Speech`, `Gesture`, `Movement`, `SceneTime` or `KeyPress` |
+| `status` | `Applied`, or `Suppressed { by }` with `AuthoredCameraKey { at }`, `AuthoredClipId { id }` or `Rule { name }` |
+
+A camera span is closed at both ends, so a key or another output touching an end
+collides. Suppressed outputs still count toward the output bounds. A disabled rule
+is validated but produces no firing. Manual gestures and moves do not suppress rule
+clips; clips keep their blend semantics.
 
 ## EventLog v1
 
@@ -130,7 +157,8 @@ validates; `to_json` validates and writes pretty JSON (stable for equal logs).
 `Script::expand_rules_with_events(&log)` validates the log against the script and
 returns `RuleExpansion { script, firings }`. `firings` lists every firing whose
 conditions held, in expansion order, with scene, rule, trigger time, source
-(`Authored(event index)`, `Time` or `Logged(log index)`) and generated clip ID.
+(`Authored(event index)`, `Time` or `Logged(log index)`), generated clip ID and
+provenance.
 Only `key` events trigger rules; drag, release and camera-pose events are input for
 the timeline and physics consumers (A04/A06) and A09's recording. Embedding a log in
 the project file and recording it from the UI are A09's G3 work.
@@ -143,12 +171,21 @@ the project file and recording it from the UI are A09's G3 work.
 | --- | --- | --- |
 | `UnknownReference` | unknown clip, actor or scene ID | `Validation` |
 | `Unsupported` | trigger, effect, camera preset, emotion or gesture value not supported | `Unsupported` |
-| `Conflict` | overlapping rule camera spans, rule span containing an authored camera key, generated ID equal to an authored instance ID, effect rejected by the expanded screenplay (for example a clip on a custom-rig actor) | `Validation` |
+| `Conflict` | effect rejected by the expanded screenplay (for example a clip on a custom-rig actor) | `Validation` |
 | `Bound` | rule count or output count exceeded | `Validation` |
 | `Invalid` | non-finite or non-positive durations, bad names, `at` on a non-time trigger | `Validation` |
 | `EventLog` | event log syntax, bounds, order, values or references (`EventLogError` with an `events[i].field` path) | `Validation`; `UnsupportedVersion` → `Unsupported` |
 
 Unknown YAML fields are syntax errors (strict schema).
+
+## Which paths see rule output
+
+| Path | Reads | Rule output |
+| --- | --- | --- |
+| Preview, seek, frame, PNG/SVG, MP4, ProRes and animated export | `ValidatedScript` or `motion_scene::evaluate` | included (parity test) |
+| `shot_list` (storyboard, animatic, shot board) | expands first | included (parity test) |
+| OTIO, captions, audio preparation | scenes, durations, transitions, `speak` events, audio cues | none needed: rules add only clips and camera keys |
+| Export work-budget estimate | authored script | rule clips are not counted; the expanded script still obeys the clip limits |
 
 ## Expansion cost (measured)
 

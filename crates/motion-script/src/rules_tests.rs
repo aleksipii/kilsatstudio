@@ -1,4 +1,7 @@
-use crate::{parse, to_source, Error, RuleError, Script};
+use crate::{
+    parse, to_source, Anchor, Error, Origin, Provenance, ReasonCode, RuleError, RuleTrigger,
+    Script, Status, Suppression,
+};
 
 const BASE: &str = "
 animation_clips:
@@ -94,28 +97,225 @@ fn time_trigger_and_neutral_default() {
 }
 
 #[test]
-fn camera_rules_merge_with_keys_and_conflicts_are_reported() {
-    let rule = "  cam:\n    on: emotion\n    value: happy\n    when: {scenes: [one]}\n    then: {type: camera, preset: push_in, duration: 2}\n";
-    let script = expand(rule).unwrap();
+fn camera_rules_merge_with_authored_keys() {
+    let script = expand(CAMERA).unwrap();
     let keys = &script.scenes[0].composition.camera;
     assert_eq!(
         (keys[0].at, keys[0].zoom, keys[1].at, keys[1].zoom),
         (1.0, 1.0, 3.0, 1.25)
     );
-    // Two firings with overlapping spans conflict.
-    let two = rule.replace("    value: happy\n", "");
-    assert!(matches!(expand(&two), Err(Error::Validation(m)) if m.contains("overlap")));
-    // Authored key inside the span conflicts.
+    // Beyond the scene end is rejected by composition validation.
+    assert!(expand(&CAMERA.replace("duration: 2", "duration: 20")).is_err());
+}
+
+const CAMERA: &str = "  cam:\n    on: emotion\n    value: happy\n    when: {scenes: [one]}\n    then: {type: camera, preset: push_in, duration: 2}\n";
+
+fn with_camera_key(rules: &str, at: f64) -> String {
     let authored = BASE.replace(
         "- id: one\n    duration: 10",
-        "- id: one\n    duration: 10\n    composition: {camera: [{at: 2, x: 0, y: 0, zoom: 1}]}",
+        &format!("- id: one\n    duration: 10\n    composition: {{camera: [{{at: {at}, x: 0, y: 0, zoom: 1}}]}}"),
     );
-    let source = format!("{authored}rules:\n{rule}");
+    format!("{authored}rules:\n{rules}")
+}
+
+fn statuses(script: &Script) -> Vec<(String, f64, Status)> {
+    script
+        .expand_rules_with_provenance()
+        .unwrap()
+        .firings
+        .into_iter()
+        .map(|f| (f.rule, f.time, f.provenance.status))
+        .collect()
+}
+
+fn by_rule(name: &str) -> Status {
+    Status::Suppressed {
+        by: Suppression::Rule { name: name.into() },
+    }
+}
+
+#[test]
+fn manual_camera_key_suppresses_the_rule_and_keeps_the_script_valid() {
+    // On both ends of the closed span and inside it.
+    for at in [1.0, 2.0, 3.0] {
+        let script = parse(&with_camera_key(CAMERA, at)).unwrap();
+        let expansion = script.expand_rules_with_provenance().unwrap();
+        assert_eq!(
+            expansion.script.scenes[0].composition.camera,
+            script.scenes[0].composition.camera
+        );
+        assert_eq!(expansion.firings.len(), 1);
+        assert_eq!(
+            expansion.firings[0].provenance,
+            Provenance {
+                origin: Origin::UserRule("cam".into()),
+                anchor: Anchor {
+                    scene: "one".into(),
+                    actor: Some("A".into()),
+                    trigger: RuleTrigger::Emotion,
+                    frame: 24,
+                    ordinal: 0,
+                },
+                reason: ReasonCode::EmotionChange,
+                status: Status::Suppressed {
+                    by: Suppression::AuthoredCameraKey { at }
+                },
+            }
+        );
+        let again = script.expand_rules_with_provenance().unwrap();
+        assert_eq!(again.script, expansion.script);
+        assert_eq!(again.firings, expansion.firings);
+    }
+    let clear = parse(&with_camera_key(CAMERA, 3.5)).unwrap();
+    assert_eq!(statuses(&clear)[0].2, Status::Applied);
+}
+
+#[test]
+fn overlapping_camera_outputs_keep_the_higher_ranked_one() {
+    // Same rule: the earlier firing holds (A turns happy at 1 s in each scene).
+    let every = CAMERA
+        .replace("    value: happy\n", "")
+        .replace(
+            "    when: {scenes: [one]}\n",
+            "    when: {scenes: [one], actor: A}\n",
+        )
+        .replace("duration: 2", "duration: 6");
+    let script = parse(&with_rules(
+        &every.replace("duration: 6", "duration: 6, offset: 0"),
+    ))
+    .unwrap();
+    assert_eq!(
+        statuses(&script),
+        [
+            ("cam".into(), 1.0, Status::Applied),
+            ("cam".into(), 6.0, by_rule("cam")),
+        ]
+    );
+    // Equal priority: name order. Higher priority: wins whatever its name.
+    let two = format!("{CAMERA}{}", CAMERA.replace("cam:", "zoom:"));
+    let script = parse(&with_rules(&two)).unwrap();
+    assert_eq!(
+        statuses(&script),
+        [
+            ("cam".into(), 1.0, Status::Applied),
+            ("zoom".into(), 1.0, by_rule("cam")),
+        ]
+    );
+    let script = parse(&with_rules(&format!("{two}    priority: 1\n"))).unwrap();
+    assert_eq!(
+        statuses(&script),
+        [
+            ("zoom".into(), 1.0, Status::Applied),
+            ("cam".into(), 1.0, by_rule("zoom")),
+        ]
+    );
+    assert_eq!(
+        script.expand_rules().unwrap().scenes[0]
+            .composition
+            .camera
+            .len(),
+        2
+    );
+    // A suppressed output blocks nothing.
+    let lost = parse(&with_camera_key(&two, 2.0)).unwrap();
+    for (_, _, status) in statuses(&lost) {
+        assert!(matches!(
+            status,
+            Status::Suppressed {
+                by: Suppression::AuthoredCameraKey { .. }
+            }
+        ));
+    }
+}
+
+#[test]
+fn priority_layers_clips_and_disabled_rules_produce_nothing() {
+    let aaa = "  aaa:\n    on: emotion\n    value: happy\n    when: {scenes: [one]}\n    then: {type: clip, clip: wave_head, duration: 1}\n";
+    let both = format!("{aaa}{}", aaa.replace("aaa", "bbb"));
+    let ids = |rules: &str| {
+        expand(rules).unwrap().scenes[0]
+            .composition
+            .clip_instances
+            .iter()
+            .map(|i| i.id.clone())
+            .collect::<Vec<_>>()
+    };
+    // The later instance overrides: name order, unless priority says otherwise.
+    assert_eq!(ids(&both), ["r_aaa_1", "r_bbb_1"]);
+    assert_eq!(
+        ids(&both.replace("  bbb:\n", "  bbb:\n    priority: -1\n")),
+        ["r_bbb_1", "r_aaa_1"]
+    );
+    assert_eq!(
+        ids(&both.replace("  aaa:\n", "  aaa:\n    priority: 5\n")),
+        ["r_bbb_1", "r_aaa_1"]
+    );
+    let off = both.replace("  aaa:\n", "  aaa:\n    enabled: false\n");
+    assert_eq!(ids(&off), ["r_bbb_1"]);
+    assert_eq!(statuses(&parse(&with_rules(&off)).unwrap()).len(), 1);
+    // A disabled rule is still checked.
     assert!(
-        matches!(parse(&source), Err(Error::Validation(m)) if m.contains("authored camera key"))
+        expand(&off.replace("clip: wave_head, duration: 1", "clip: nope, duration: 1")).is_err()
     );
-    // Beyond the scene end is rejected by composition validation.
-    assert!(expand(&rule.replace("duration: 2", "duration: 20")).is_err());
+}
+
+#[test]
+fn priority_and_enabled_are_optional_and_round_trip() {
+    let plain = parse(&with_rules(HAPPY)).unwrap();
+    let yaml = to_source(&plain).unwrap();
+    assert!(!yaml.contains("priority") && !yaml.contains("enabled"));
+    let defaults = format!("{HAPPY}    priority: 0\n    enabled: true\n");
+    assert_eq!(
+        to_source(&parse(&with_rules(&defaults)).unwrap()).unwrap(),
+        yaml
+    );
+
+    let set = format!("{HAPPY}    priority: -3\n    enabled: false\n");
+    let script = parse(&with_rules(&set)).unwrap();
+    let rule = &script.rules["smile"];
+    assert_eq!((rule.priority(), rule.enabled()), (-3, false));
+    assert!(rule.uses_precedence_keys() && !plain.rules["smile"].uses_precedence_keys());
+    let again = parse(&to_source(&script).unwrap()).unwrap();
+    assert_eq!(again.rules, script.rules);
+    // They are rule keys, not conditions.
+    let misplaced = format!("{HAPPY}    when: {{priority: 1}}\n");
+    assert!(matches!(expand(&misplaced), Err(Error::Syntax(_))));
+}
+
+#[test]
+fn anchors_follow_the_trigger_not_the_output_number() {
+    let rules = "  r:\n    on: gesture\n    then: {type: clip, clip: wave_head, duration: 1}\n";
+    let anchors = |source: &str| {
+        parse(source)
+            .unwrap()
+            .expand_rules_with_provenance()
+            .unwrap()
+            .firings
+            .into_iter()
+            .map(|f| {
+                (
+                    f.clip_instance.unwrap(),
+                    f.provenance.anchor.frame,
+                    f.provenance.anchor.ordinal,
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = anchors(&with_rules(rules));
+    assert_eq!(before, [("r_r_1".into(), 48, 0), ("r_r_2".into(), 168, 0)]);
+    let inserted = BASE.replace(
+        "      - {type: gesture, at: 2,",
+        "      - {type: gesture, at: 0.5, actor: A, value: nod, duration: 1}\n      - {type: gesture, at: 7, actor: A, value: wave, duration: 1}\n      - {type: gesture, at: 2,",
+    );
+    assert_eq!(
+        anchors(&format!("{inserted}rules:\n{rules}")),
+        [
+            ("r_r_1".into(), 12, 0),
+            ("r_r_2".into(), 48, 0),
+            ("r_r_3".into(), 168, 0),
+            ("r_r_4".into(), 168, 1),
+        ]
+    );
 }
 
 #[test]
@@ -212,9 +412,22 @@ fn bounds_and_id_conflicts() {
         "- id: two",
         "- id: two\n    composition: {clip_instances: [{id: r_smile_1, clip: wave_head, actor: A, at: 0, duration: 1}]}",
     );
-    let source = format!("{collide}rules:\n{HAPPY}");
-    assert!(
-        matches!(parse(&source), Err(Error::Validation(m)) if m.contains("duplicates an authored ID"))
+    // The authored instance stays and the rule output gives way.
+    let script = parse(&format!("{collide}rules:\n{HAPPY}")).unwrap();
+    let expansion = script.expand_rules_with_provenance().unwrap();
+    assert_eq!(
+        expansion.script.scenes[1].composition,
+        script.scenes[1].composition
+    );
+    let suppressed = expansion.firings.iter().find(|f| f.scene == "two").unwrap();
+    assert_eq!(suppressed.clip_instance, None);
+    assert_eq!(
+        suppressed.provenance.status,
+        Status::Suppressed {
+            by: Suppression::AuthoredClipId {
+                id: "r_smile_1".into()
+            }
+        }
     );
 }
 

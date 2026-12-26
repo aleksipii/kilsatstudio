@@ -24,6 +24,9 @@ pub const BONE_LAYERS_FORMAT_VERSION: u32 = 3;
 /// Saved format of a project that keeps character builder recipes. Shares the
 /// number 3 with bone layers: version 3 means "has fields version 2 lacks".
 pub const RECIPES_FORMAT_VERSION: u32 = 3;
+/// Saved format of a project whose screenplay rules use `priority` or
+/// `enabled`. Builds that know only version 3 reject it by version.
+pub const RULE_PRECEDENCE_FORMAT_VERSION: u32 = 4;
 /// Most builder recipes one project may keep.
 pub const MAX_CHARACTER_RECIPES: usize = 256;
 pub const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
@@ -154,9 +157,22 @@ impl ProjectDocument {
         document.validate()?;
         Ok(document)
     }
-    /// The format version this document is saved as: [`BONE_LAYERS_FORMAT_VERSION`]
-    /// when any artwork layer follows a bone, otherwise [`FORMAT_VERSION`].
+    /// The format version this document is saved as:
+    /// [`RULE_PRECEDENCE_FORMAT_VERSION`] when a screenplay rule uses
+    /// `priority` or `enabled`, else [`RECIPES_FORMAT_VERSION`] or
+    /// [`BONE_LAYERS_FORMAT_VERSION`] when it has recipes or bone layers,
+    /// otherwise [`FORMAT_VERSION`].
     pub fn saved_format_version(&self) -> u32 {
+        let precedence = motion_script::parse(&self.source)
+            .is_ok_and(|script| script.rules.values().any(|r| r.uses_precedence_keys()));
+        if precedence {
+            RULE_PRECEDENCE_FORMAT_VERSION
+        } else {
+            self.layout_format_version()
+        }
+    }
+    /// The version the document's own fields need, ignoring the screenplay.
+    fn layout_format_version(&self) -> u32 {
         if !self.character_recipes.is_empty() {
             RECIPES_FORMAT_VERSION
         } else if self.art.layers.iter().any(|layer| layer.bone.is_some()) {
@@ -421,9 +437,11 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         }
     } else if version == u64::from(FORMAT_VERSION)
         || version == u64::from(BONE_LAYERS_FORMAT_VERSION)
+        || version == u64::from(RULE_PRECEDENCE_FORMAT_VERSION)
     {
         let mut document: ProjectDocument = serde_json::from_slice(bytes)?;
-        if version == u64::from(FORMAT_VERSION) && document.saved_format_version() != FORMAT_VERSION
+        if version == u64::from(FORMAT_VERSION)
+            && document.layout_format_version() != FORMAT_VERSION
         {
             return invalid(
                 "bone-attached artwork or character recipes need project format version 3; this version 2 file is inconsistent",
@@ -683,10 +701,10 @@ mod tests {
         let decoded = decode(&encode(&doc).unwrap()).unwrap();
         assert_eq!(decoded.source, SOURCE);
         assert_eq!(decoded.assets, doc.assets);
-        assert!(decode(br#"{"format_version":4,"future_field":true}"#)
+        assert!(decode(br#"{"format_version":5,"future_field":true}"#)
             .unwrap_err()
             .to_string()
-            .contains("version 4"));
+            .contains("version 5"));
         assert!(decode(&vec![b' '; MAX_DOCUMENT_BYTES + 1]).is_err());
         assert!(ProjectDocument::new("invalid yaml: [").is_err());
     }

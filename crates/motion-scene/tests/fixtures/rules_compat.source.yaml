@@ -1,0 +1,117 @@
+animation_clips:
+  wave_head:
+    duration: 2.0
+    bone_tracks:
+      head:
+        - {at: 0.0, x: 2.0, y: 0.0, rotation: 0.0, scale_x: 1.0, scale_y: 1.0, easing: linear}
+        - {at: 1.0, x: 6.0, y: 0.0, rotation: 0.0, scale_x: 1.0, scale_y: 1.0, easing: linear}
+        - {at: 2.0, x: 4.0, y: 0.0, rotation: 0.0, scale_x: 1.0, scale_y: 1.0, easing: linear}
+
+rules:
+  aaa:
+    on: gesture
+    then:
+      type: clip
+      clip: wave_head
+      offset: 0.0
+      duration: 1.5
+      weight: 1.0
+      blend_mode: additive
+      fade_in: 0.0
+      fade_out: 0.0
+  cam:
+    on: speak
+    then: {type: camera, preset: push_in, offset: 0.0, duration: 2.0}
+  smile:
+    on: emotion
+    value: happy
+    when: {actor: A}
+    then:
+      type: clip
+      clip: wave_head
+      offset: 0.5
+      duration: 1.0
+      weight: 0.5
+      fade_in: 0.25
+      fade_out: 0.0
+  tick:
+    on: time
+    at: 2.5
+    when:
+      scenes: [one]
+      actor: A
+    then:
+      type: clip
+      clip: wave_head
+      offset: 0.0
+      duration: 1.0
+      weight: 1.0
+      fade_in: 0.0
+      fade_out: 0.0
+
+project: {title: Rules compatibility, fps: 24, width: 640, height: 360}
+
+characters:
+  A: {default_pose: null, asset: a, voice: null}
+  B:
+    default_pose: null
+    asset: b
+    voice: {provider: kokoro, preset: af_heart, language: en-us, speed: 1.0}
+
+scenes:
+  - composition:
+      transition: {type: cut}
+      background_color: '#181f2c'
+      background_keys: []
+      camera:
+        - {at: 0.0, x: 0.0, y: 0.0, zoom: 1.0}
+        - {at: 9.5, x: 20.0, y: 0.0, zoom: 1.2}
+      layers: {}
+      actor_tracks: {}
+      clip_weights: {}
+      clip_weight_tracks: {}
+      clip_instances:
+        - id: hand
+          clip: wave_head
+          actor: B
+          at: 0.0
+          duration: 1.0
+          weight: 1.0
+          fade_in: 0.0
+          fade_out: 0.0
+          weight_keys: []
+          looping: false
+          joint_mask: []
+      bone_tracks: {}
+      joint_tracks: {}
+      fade_in: 0.0
+      fade_out: 0.0
+    background: null
+    id: one
+    duration: 10.0
+    events:
+      - {type: emotion, at: 3.0, actor: B, value: sad}
+      - {type: emotion, at: 1.0, actor: A, value: happy}
+      - {type: gesture, at: 2.0, actor: A, value: wave, duration: 1.0}
+      - {type: speak, at: 4.0, actor: B, text: Hello there, emotion: null, audio: null}
+      - {type: move, at: 6.0, actor: B, x: 500.0, y: 300.0, duration: 2.0}
+      - {type: gesture, at: 7.0, actor: A, value: nod, duration: 1.0}
+  - composition:
+      transition: {type: cut}
+      background_color: '#181f2c'
+      background_keys: []
+      camera: []
+      layers: {}
+      actor_tracks: {}
+      clip_weights: {}
+      clip_weight_tracks: {}
+      clip_instances: []
+      bone_tracks: {}
+      joint_tracks: {}
+      fade_in: 0.0
+      fade_out: 0.0
+    background: null
+    id: two
+    duration: 6.0
+    events:
+      - {type: emotion, at: 1.0, actor: A, value: happy}

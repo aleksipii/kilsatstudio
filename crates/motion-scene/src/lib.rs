@@ -14,6 +14,7 @@ pub use sequence::{SceneContribution, SceneSpan, SequenceTimeline};
 pub mod time;
 pub use time::SEQUENCE_SAMPLE_RATE;
 mod dangle;
+mod expanded;
 mod foot_lock;
 mod hands;
 mod idle;
@@ -902,27 +903,24 @@ impl ValidatedScript {
         self.evaluate(scene_index, time::sample_to_seconds(local_sample))
     }
 }
+/// Evaluate a script at a scene time. Validates on each call, except that a
+/// script with rules or held props is expanded once and reused while it stays
+/// unchanged, so moving the playhead does not expand it again.
 pub fn evaluate(
     script: &Script,
     scene_index: usize,
     time_seconds: f64,
 ) -> Result<EvaluatedScene, Error> {
+    if needs_expansion(script) {
+        return expanded::validated(script)?.evaluate(scene_index, time_seconds);
+    }
     script.validate()?;
-    let expanded;
-    let script = if script.rules.is_empty() && !script.has_held_props() {
-        script
-    } else {
-        let mut copy = if script.rules.is_empty() {
-            script.clone()
-        } else {
-            script.expand_rules().map_err(motion_script::Error::from)?
-        };
-        copy.resolve_held_props()?;
-        expanded = copy;
-        &expanded
-    };
     let prepared = PreparedAnimation::new(script)?;
     evaluate_validated(script, &prepared, scene_index, time_seconds, None)
+}
+/// Whether frames are evaluated from a copy that differs from the authored script.
+fn needs_expansion(script: &Script) -> bool {
+    !script.rules.is_empty() || script.has_held_props()
 }
 /// Hands and feet of rigged actors with two-bone limb chains, by actor id.
 pub type LimbEnds = std::collections::BTreeMap<String, Vec<LimbEnd>>;
@@ -933,7 +931,12 @@ pub fn limb_ends(
     scene_index: usize,
     time_seconds: f64,
 ) -> Result<LimbEnds, Error> {
-    ValidatedScript::new(std::sync::Arc::new(script.clone()))?.limb_ends(scene_index, time_seconds)
+    let validated = if needs_expansion(script) {
+        expanded::validated(script)?
+    } else {
+        ValidatedScript::new(std::sync::Arc::new(script.clone()))?
+    };
+    validated.limb_ends(scene_index, time_seconds)
 }
 /// Distance, in actor units, at which a gaze target pulls the pupils to full travel.
 const GAZE_FULL_DISTANCE: f64 = 100.0;

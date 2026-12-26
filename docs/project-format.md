@@ -47,3 +47,8 @@ characters as complete validated source transactions. Scene duplication copies
 events with a unique new scene identifier. Removing the final scene is rejected.
 Character removal is rejected while any scene event still references that
 character. These operations do not rewrite asset files or run speech synthesis.
+
+A project whose screenplay rules use `priority` or `enabled`
+([animation rules](animation-rules.md)) is saved with `format_version: 4`, so a
+build that does not know the keys rejects it by version. Every other project is
+saved as before (version 2, or 3 for bone layers and character recipes).
