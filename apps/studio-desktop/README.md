@@ -352,7 +352,7 @@ agent ownership: [execution-v1](../../docs/automation/execution-v1.md).
 
 ## Screen cues: your own image or video on a phone
 
-**Edit → Näyttö: kuva tai video puhelimessa** (level 2) edits the selected
+**3 Esikatselu → Muokkaa → Näyttö: kuva tai video puhelimessa** edits the selected
 scene's `composition.screens` (see [docs/screen-slots.md](../../docs/screen-slots.md)).
 It lists every character slot (`actor.slot`, from rig `screens`; the catalog
 phone and tablet add one) and the scene's cues. A cue draft sets the slot, start

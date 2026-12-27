@@ -159,6 +159,14 @@ korttia, sivupainiketta ja käynnissä-tilaa ei ole vielä liitetty. Komponentit
 ikkunassa väliaikaisella, commitoimattomalla galleriaikkunalla (`docs/design/screens/`).
 Näppäimistö- ja VoiceOver-käsikokeilua ei ole tehty.
 
+Sovelluskuori (haara `feat/app-shell-stages`, roadmap-PR 3): kolme tasoa on korvattu neljällä
+vaiheella (Käsikirjoitus, Hahmot ja paikat, Esikatselu, Vienti) ja "Asiantuntijatyökalut"-valinnalla
+(uudet `shell.rs`, `inspector.rs`, `script_stage.rs`; `ui_levels.rs` sisältää enää raahaustallentimen
+ja jousitaulukon). Kohteiden uudet paikat: `docs/design/app-shell-inventory.md`. Tason valintaa
+koskevat yllä olevat kohdat kuvaavat aiempaa toteutusta. Ikkuna kuvattiin näkymittäin
+(`docs/design/screens/shell-after-*.png`); näppäimistö- ja VoiceOver-käsikokeilua ei ole tehty.
+Tarkistukset ovat PR:n kuvauksessa.
+
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
 hyväksyntä (A07/orkestroija).

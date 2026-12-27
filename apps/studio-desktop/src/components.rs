@@ -11,7 +11,6 @@ use eframe::egui::{self, Color32};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Variant {
     Primary,
-    #[cfg_attr(not(test), allow(dead_code))]
     Secondary,
     Danger,
 }
@@ -43,7 +42,6 @@ impl<'a> ActionButton<'a> {
     }
 
     /// Any other action.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn secondary(label: &'a str) -> Self {
         Self::new(label, Variant::Secondary)
     }
@@ -61,7 +59,6 @@ impl<'a> ActionButton<'a> {
     }
 
     /// The action is running: a spinner is shown and it cannot be started again.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn busy(mut self, busy: bool) -> Self {
         self.busy = busy;
         self
@@ -69,7 +66,6 @@ impl<'a> ActionButton<'a> {
 
     /// Makes this one choice of several; the chosen one gets an outline and a
     /// check mark, not only a colour.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn selected(mut self, selected: bool) -> Self {
         self.selected = Some(selected);
         self
@@ -184,7 +180,6 @@ fn paint_check(painter: &egui::Painter, rect: egui::Rect, colour: Color32) {
 
 /// A raised group of related content. A selected card has a thick outline and a
 /// check mark in its corner.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn card<R>(
     ui: &mut egui::Ui,
     selected: bool,
@@ -216,36 +211,33 @@ pub(crate) fn card<R>(
 }
 
 /// Where a workflow stage stands.
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StageState<'a> {
     Done,
     Current,
     Upcoming,
-    /// Not reachable yet, with the reason.
+    /// Not reachable yet, with the reason. No stage of the shell is blocked:
+    /// every tool stays reachable.
+    #[cfg_attr(not(test), allow(dead_code))]
     Blocked(&'a str),
 }
 
-#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Stage<'a> {
     pub label: &'a str,
+    /// Hover text of a reachable stage.
+    pub hint: &'a str,
     pub state: StageState<'a>,
 }
 
-/// Numbered workflow steps. Returns the stage the user asked to switch to.
-/// Not yet part of the application shell.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn stage_bar(ui: &mut egui::Ui, stages: &[Stage<'_>]) -> Option<usize> {
-    let mut chosen = None;
-    ui.horizontal_wrapped(|ui| {
-        for (index, stage) in stages.iter().enumerate() {
-            if stage_step(ui, index + 1, stage).clicked() && stage.state != StageState::Current {
-                chosen = Some(index);
-            }
-        }
-    });
-    chosen
+/// Numbered workflow steps, added to the current layout (the caller provides
+/// the row). Returns one response per stage.
+pub(crate) fn stage_bar(ui: &mut egui::Ui, stages: &[Stage<'_>]) -> Vec<egui::Response> {
+    stages
+        .iter()
+        .enumerate()
+        .map(|(index, stage)| stage_step(ui, index + 1, stage))
+        .collect()
 }
 
 fn stage_step(ui: &mut egui::Ui, number: usize, stage: &Stage<'_>) -> egui::Response {
@@ -327,6 +319,8 @@ fn stage_step(ui: &mut egui::Ui, number: usize, stage: &Stage<'_>) -> egui::Resp
         ui.ctx()
             .accesskit_node_builder(response.id, |node| node.set_description(reason.to_owned()));
         response = response.on_hover_text(reason);
+    } else {
+        response = response.on_hover_text(stage.hint);
     }
     response
 }
@@ -361,18 +355,22 @@ mod tests {
             &[
                 Stage {
                     label: "Käsikirjoitus",
+                    hint: "vaihe",
                     state: StageState::Done,
                 },
                 Stage {
                     label: "Hahmot ja paikat",
+                    hint: "vaihe",
                     state: StageState::Current,
                 },
                 Stage {
                     label: "Esikatselu",
+                    hint: "vaihe",
                     state: StageState::Upcoming,
                 },
                 Stage {
                     label: "Vienti",
+                    hint: "vaihe",
                     state: StageState::Blocked("Tee ensin jakso."),
                 },
             ],

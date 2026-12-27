@@ -39,6 +39,7 @@ mod hand_props;
 mod help_markdown;
 mod ik_drag;
 mod input_latency;
+mod inspector;
 mod keyframe_editor;
 mod kokoro_setup;
 mod live_clip_editor;
@@ -61,10 +62,12 @@ mod scene_worker;
 mod screen_cues;
 mod screen_video_worker;
 mod script_editor;
+mod script_stage;
 mod sequence_panel;
 mod sequence_worker;
 mod set_dressing;
 mod settings;
+mod shell;
 mod shortcuts;
 mod shot_board;
 mod status;
@@ -134,9 +137,7 @@ fn main() -> eframe::Result {
         Box::new(|cc| {
             settings::apply(&cc.egui_ctx, &saved_settings);
             let mut studio = Studio::default();
-            if let Some(level) = ui_levels::UiLevel::from_number(saved_settings.ui_level) {
-                studio.ui_level = level;
-            }
+            studio.expert = saved_settings.expert_tools;
             let welcome_dismissed = saved_settings.welcome_dismissed;
             if let Some(path) = settings_path {
                 studio.settings.enable(path, saved_settings);
@@ -220,12 +221,11 @@ fn same_optional_arc<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
         _ => false,
     }
 }
-#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum InspectorTab {
     #[default]
     Edit,
     Speech,
-    Export,
     Advanced,
 }
 
@@ -391,8 +391,16 @@ struct Studio {
     /// Shot statuses and notes. Like `caption_mode`, kept outside undo history and
     /// persisted only in `.kilsat` project documents.
     production: motion_project::ProductionDocument,
-    /// Progressive-disclosure level. UI state only: never in the screenplay or project.
-    ui_level: ui_levels::UiLevel,
+    /// Workflow stage and view switches. UI state only: never in the
+    /// screenplay or the project.
+    stage: shell::Stage,
+    /// "Asiantuntijatyökalut"; remembered in the application settings.
+    expert: bool,
+    /// The collapsible panels of the preview stage.
+    show_library: bool,
+    show_stage_controls: bool,
+    show_properties: bool,
+    project_settings_open: bool,
     /// Project model policy (ADR-A01-09), persisted in `.kilsat` documents.
     model_policy: motion_project::ModelPolicy,
     /// Canvas drags as EventLog v1, persisted in `.kilsat` documents.
@@ -687,7 +695,12 @@ impl Default for Studio {
             export_format: export_worker::Format::Mp4,
             caption_mode: Default::default(),
             production: Default::default(),
-            ui_level: Default::default(),
+            stage: Default::default(),
+            expert: false,
+            show_library: true,
+            show_stage_controls: false,
+            show_properties: true,
+            project_settings_open: false,
             model_policy: Default::default(),
             drag_recorder: Default::default(),
             unsaved: Default::default(),
@@ -2734,6 +2747,7 @@ impl Studio {
         match templates::build(template, &self.episode_title) {
             Ok(source) => {
                 self.adopt_new_document(source);
+                self.set_stage(shell::Stage::Script);
                 self.confirm_new_episode = false;
                 self.status = "Uusi jakso valmis. Tallenna se uutena tiedostona. Kumoa palauttaa edellisen projektin sisällön.".into();
             }
@@ -2800,6 +2814,7 @@ impl Studio {
         self.selected_actor = Some("NOUTAJA".into());
         self.selected_joint = "head".into();
         self.editor_tab = false;
+        self.set_stage(shell::Stage::Preview);
         self.character_mode = true;
         self.inspector_tab = InspectorTab::Edit;
         self.reset_scene();
@@ -3505,7 +3520,7 @@ impl Studio {
             })
             .and_then(|c| c.rig.as_ref())
         else {
-            ui.weak("Valitse mukautettu nivelhahmo näyttämöltä tai vasemmalta.");
+            ui.weak("Valitse mukautettu nivelhahmo näyttämöltä tai hahmoluettelosta.");
             return;
         };
         let problem = hand_props::hand_problem(rig, self.hand_props.hand);
@@ -4196,31 +4211,12 @@ impl Studio {
                 }
             }
             ui.separator();
-            let before = self.character_mode;
-            let r = ui
-                .selectable_value(&mut self.character_mode, true, "Hahmot")
-                .on_hover_text("Hahmotila: valitse ja vedä hahmoja ja niiden raajoja näyttämöllä");
-            a11y::tab(r, self.character_mode);
-            let r = ui
-                .selectable_value(&mut self.character_mode, false, "Kuvitus")
-                .on_hover_text("Kuvitustila: piirrä ja muokkaa taustojen ja esineiden tasoja");
-            a11y::tab(r, !self.character_mode);
-            if before != self.character_mode {
-                self.character_drag = None;
-                self.art_editor.reset();
-            }
+            self.stage_view_switches(ui);
         });
-        // Onion skin and IK rows live in one collapsed section, so the stage
-        // gets the height, and a window that is too small scrolls them.
+        // Onion skin and IK rows are folded away, so the stage gets the
+        // height, and a window that is too small scrolls them.
         let controls_max = stage_controls_max_height(ui.available_height());
-        egui::CollapsingHeader::new(if self.character_mode {
-            "Haamuruudut ja IK-ohjaimet"
-        } else {
-            "Kuvituksen ohje"
-        })
-        .id_salt("stage_controls")
-        .default_open(false)
-        .show(ui, |ui| {
+        if self.show_stage_controls {
             egui::ScrollArea::vertical()
                 .id_salt("stage_controls_scroll")
                 .max_height(controls_max)
@@ -4235,11 +4231,28 @@ impl Studio {
                     ui.weak(if self.character_mode {
                         "Vedä hahmoa lisätäksesi avainruudun nykyiseen aikaan. Siirrä toistopäätä ja vedä uudelleen. Esc peruu vedon."
                     } else {
-                        "Kuvituksen työkalut löytyvät oikealta Muokkaa-välilehdeltä."
+                        "Kuvituksen työkalut ovat oikealla."
                     });
                     ui.weak("Kohtauksen esikatselu · suun liike seuraa äänikelloa");
                 });
-        });
+        }
+        // The cast stage has no timeline; set keys still need a playhead.
+        if self.stage == shell::Stage::Cast && !self.character_mode {
+            let duration = self
+                .script
+                .as_ref()
+                .and_then(|script| script.scenes.get(self.scene_index))
+                .map(|scene| scene.duration);
+            if let Some(duration) = duration {
+                let mut at = self.playhead;
+                if ui
+                    .add(egui::Slider::new(&mut at, 0.0..=duration).text("Toistokohta (s)"))
+                    .changed()
+                {
+                    self.seek_scene(at);
+                }
+            }
+        }
         ui.add_space(6.0);
         if self.advanced_canvas_needed() {
             self.native_canvas_ui(ui);
@@ -4296,7 +4309,10 @@ impl Studio {
                     self.last_stage_rect = Some(rect);
                     self.paint_onion_skin(ui, rect, &script, &scene);
                     if self.character_mode {
-                        let enabled = self.editing_idle() && !self.scene_playing();
+                        // The export stage shows the picture; it is not edited there.
+                        let enabled = self.stage != shell::Stage::Export
+                            && self.editing_idle()
+                            && !self.scene_playing();
                         self.character_canvas_ui(ui, rect, &scene, enabled);
                     } else if let Some(document) = &mut self.project_document {
                         let enabled = !self.busy && !self.diagnostics_busy && !self.export_busy;
@@ -4344,6 +4360,13 @@ impl Studio {
             }
         } else {
             ui.label("Paina Tarkista, jotta voit esikatsella kohtausta.");
+            if ui
+                .add(components::ActionButton::secondary("Avaa Käsikirjoitus"))
+                .on_hover_text("Siirry vaiheeseen 1 · Cmd+1")
+                .clicked()
+            {
+                self.set_stage(shell::Stage::Script);
+            }
         }
         self.record_art_transaction();
     }
@@ -4542,7 +4565,7 @@ impl Studio {
                             if self.source == expected {
                                 self.scene_index = first;
                                 self.reset_scene();
-                                self.inspector_tab = InspectorTab::Export;
+                                self.set_stage(shell::Stage::Export);
                                 self.status=format!("Puheeseen ajoitettu ohjaus valmis: {shots} otosta, {} varmennettua WAVia, {:.1} s valmistelu. Valmistele Koko projekti / kohtauskooste esikatselua ja vientiä varten. Kumoa peruu lähdemuutoksen; WAVit säilyvät projektikansiossa.",ready.audio.len(),fmt_ui::Num(elapsed));
                             }
                         }
@@ -4557,7 +4580,8 @@ impl Studio {
         }
     }
     fn live_head_preview(&self) -> Option<(String, f64)> {
-        if !self.character_mode
+        if self.stage != shell::Stage::Preview
+            || !self.character_mode
             || self.inspector_tab != InspectorTab::Edit
             || !self.editing_idle()
             || self.scene_playing()
@@ -5462,402 +5486,6 @@ impl Studio {
             ui.label(mouth_source_text(preview.clip.mouth_source()));
         }
     }
-    fn workspace_ui(&mut self, ctx: &egui::Context) {
-        close_menus_on_escape(ctx);
-        self.window_shortcuts(ctx);
-        self.cancel_confirmation_on_escape(ctx);
-        self.space_toggles_playback(ctx);
-        if !self.busy && !self.diagnostics_busy && document_shortcuts_enabled(ctx) {
-            let redo = ctx.input_mut(|input| {
-                input.consume_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::COMMAND | egui::Modifiers::SHIFT,
-                    egui::Key::Z,
-                ))
-            });
-            let undo = ctx.input_mut(|input| {
-                input.consume_shortcut(&egui::KeyboardShortcut::new(
-                    egui::Modifiers::COMMAND,
-                    egui::Key::Z,
-                ))
-            });
-            if redo || undo {
-                self.undo_edit(redo);
-            }
-        }
-        // Cmd+S / Cmd+Shift+S / Cmd+O work in text fields too, like other Mac apps.
-        if let Some(shortcut) = ctx.input_mut(file_dialog::read_shortcut) {
-            self.run_shortcut(shortcut);
-        }
-        egui::TopBottomPanel::top("studio_toolbar")
-            .min_height(48.0)
-            .frame(
-                egui::Frame::new()
-                    .fill(toolbar_fill(&ctx.style().visuals))
-                    .inner_margin(6.0),
-            )
-            .show(ctx, |ui| {
-                // Below this width the less used commands move into "Lisää", so
-                // the bar keeps to one or two rows at large zoom and text sizes.
-                let scale = dock::text_scale(ui.style());
-                let narrow = ui.available_width() < TOOLBAR_FULL_WIDTH * scale;
-                // Level and AI policy join the menu when the bar is much narrower.
-                let very_narrow = ui.available_width() < TOOLBAR_FULL_WIDTH * 0.7 * scale;
-                // A tall wrapped bar scrolls instead of pushing the stage away.
-                egui::ScrollArea::vertical()
-                    .id_salt("toolbar_scroll")
-                    .max_height((ctx.screen_rect().height() * 0.4).max(48.0))
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if let Some(logo) = brand::logo_texture(ctx) {
-                        ui.add(egui::Image::new((logo.id(), egui::vec2(28.0, 28.0))))
-                            .on_hover_text(brand::APP_NAME);
-                    }
-                    ui.label(egui::RichText::new("KOETA STUDIO").strong().size(dock::scaled(ui, 14.0)));
-                    ui.separator();
-                    ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
-                        let (open_label, open_help) = if self.file_picker.is_some() {
-                            ("Avaa…", "Valitse avattava .kilsat- tai YAML-tiedosto · Cmd+O")
-                        } else {
-                            ("Avaa", "Avaa projekti MotionScript-välilehden tiedostopolusta · Cmd+O")
-                        };
-                        if ui.button(open_label).on_hover_text(open_help).clicked() {
-                            self.open_dialog();
-                        }
-                        let save = ui
-                            .button("Tallenna")
-                            .on_hover_text("Tallenna projekti annettuun polkuun; korvaa samannimisen tiedoston · Cmd+S");
-                        self.tour.mark(ui, tour::Target::Save, &save);
-                        if save.clicked() {
-                            self.save_now();
-                        }
-                        if self.file_picker.is_some()
-                            && !narrow
-                            && ui
-                                .button("Tallenna nimellä…")
-                                .on_hover_text("Valitse uusi tiedostonimi ja kansio · Cmd+Shift+S")
-                                .clicked()
-                        {
-                            self.save_as_dialog();
-                        }
-                        if ui
-                            .button("Tarkista")
-                            .on_hover_text("Tarkistaa käsikirjoituksen ja päivittää kohtaukset, hahmot ja mahdolliset virheet")
-                            .clicked()
-                        {
-                            self.validate();
-                        }
-                        let pending_change = self
-                            .pending_text_edit
-                            .as_ref()
-                            .is_some_and(|before| before != &self.source);
-                        if ui
-                            .add_enabled(
-                                pending_change || self.history.can_undo(),
-                                egui::Button::new("Kumoa"),
-                            )
-                            .on_hover_text("Kumoa projektin muokkaus · Cmd/Ctrl+Z")
-                            .clicked()
-                        {
-                            self.undo_edit(false);
-                        }
-                        if ui
-                            .add_enabled(
-                                !pending_change && self.history.can_redo(),
-                                egui::Button::new("Tee uudelleen"),
-                            )
-                            .on_hover_text("Palauta kumottu muokkaus · Cmd/Ctrl+Shift+Z")
-                            .clicked()
-                        {
-                            self.undo_edit(true);
-                        }
-                        if !narrow
-                            && ui
-                                .button("Ääniesimerkki")
-                                .on_hover_text(
-                                    "Testiääniä ilman puhemallin lataamista. Ei oikeaa puhetta.",
-                                )
-                                .clicked()
-                        {
-                            self.request_discard(unsaved_guard::Action::SoundCheck);
-                        }
-                    });
-                    if narrow {
-                        let more = ui.menu_button("Lisää", |ui| {
-                            let idle = !self.busy && !self.diagnostics_busy;
-                            if self.file_picker.is_some()
-                                && ui
-                                    .add_enabled(idle, egui::Button::new("Tallenna nimellä…"))
-                                    .on_hover_text("Valitse uusi tiedostonimi ja kansio · Cmd+Shift+S")
-                                    .clicked()
-                            {
-                                self.save_as_dialog();
-                                ui.close_menu();
-                            }
-                            if ui
-                                .add_enabled(idle, egui::Button::new("Ääniesimerkki"))
-                                .on_hover_text("Testiääniä ilman puhemallin lataamista. Ei oikeaa puhetta.")
-                                .clicked()
-                            {
-                                self.request_discard(unsaved_guard::Action::SoundCheck);
-                                ui.close_menu();
-                            }
-                            if ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() {
-                                self.help_open = true;
-                                ui.close_menu();
-                            }
-                            if ui.button("Tervetuloikkuna").on_hover_text("Aloitusikkuna: esimerkki, opastettu animaatio ja projektin avaus").clicked() {
-                                self.welcome.show_window();
-                                ui.close_menu();
-                            }
-                            if ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() {
-                                self.about_open = true;
-                                ui.close_menu();
-                            }
-                        });
-                        more.response.on_hover_text("Harvemmin tarvittavat toiminnot: Tallenna nimellä, Ääniesimerkki, Ohjeet, Tervetuloikkuna ja Tietoja");
-                    }
-                    if !narrow && ui.button("Ohjeet").on_hover_text("Suomenkielinen käyttöopas: mistä tehdään mitäkin").clicked() { self.help_open = true; }
-                    if !narrow && ui.button("Tietoja").on_hover_text("Versio, lisenssit ja virheraportin tallennus tiedostoon").clicked() { self.about_open = true; }
-                    if ui.button("Asetukset").on_hover_text("Teema, tekstikoko, zoomaus, korkea kontrasti ja vähennetty liike · Cmd+,").clicked() { self.settings.window_open = true; }
-                    if very_narrow {
-                        ui.menu_button("Taso ja tekoäly", |ui| self.level_and_policy_ui(ui));
-                    } else {
-                        ui.separator();
-                        self.level_and_policy_ui(ui);
-                    }
-                    // On narrow windows the right-aligned label would draw over the
-                    // level picker; move it to its own row instead.
-                    // `available_width` spans the whole row in a wrapping layout.
-                    let remaining = ui.max_rect().right() - ui.cursor().left();
-                    if remaining < TOOLBAR_STATUS_WIDTH {
-                        ui.end_row();
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // Never wraps: a one-line chip even when the row is short.
-                        ui.add(
-                            egui::Label::new(egui::RichText::new(OFFLINE_CHIP).weak())
-                                .wrap_mode(egui::TextWrapMode::Extend),
-                        )
-                        .on_hover_text("Sovellus toimii ilman verkkoa ja laskee tämän koneen prosessorilla");
-                    });
-                });
-                    });
-            });
-        self.refresh_status();
-        self.tour_ui(ctx);
-        self.docked_workspace_ui(ctx);
-        studio_help::show(ctx, &mut self.help_open, &mut self.help_topic);
-        self.welcome_ui(ctx);
-        about::show(
-            ctx,
-            &mut self.about_open,
-            &self.status,
-            &status::scene_summary(self.script.as_ref(), self.scene_index),
-            &mut self.about_saved,
-        );
-        self.app_settings_ui(ctx);
-    }
-
-    /// Status bar: severity dot, message, and progress with cancel while a job runs.
-    fn status_bar_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            // Painted, not a text glyph: the bundled fonts have no U+25CF.
-            let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-            ui.painter().circle_filled(
-                dot.center(),
-                4.0,
-                if let Some(color) = self
-                    .status_tracker
-                    .severity(&self.status)
-                    .color(ui.visuals())
-                {
-                    color
-                } else if self.script.is_some() {
-                    theme::tokens_of(ui.visuals()).rule
-                } else {
-                    settings::warning_color(ui.visuals())
-                },
-            );
-            // Long jobs report and cancel here, so the toolbar never reflows.
-            let busy = self.busy || self.diagnostics_busy;
-            let reserve = if busy { 260.0 } else { 0.0 };
-            let text_width = (ui.available_width() - reserve).max(40.0);
-            ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
-                let severity = self.status_tracker.severity(&self.status);
-                let shown = status::display_text(&self.status, severity);
-                let mut text = egui::RichText::new(&shown);
-                if let Some(color) = severity.color(ui.visuals()) {
-                    text = text.color(color);
-                }
-                // Colour is not the only cue: the hover text and the
-                // screen-reader name start with the severity.
-                let spoken = format!("{}: {}", severity.label(), shown);
-                ui.add(egui::Label::new(text).truncate())
-                    .named(spoken.clone())
-                    .on_hover_text(spoken);
-            });
-            if busy {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(cancel) = &self.active_cancel {
-                        if cancel.is_cancelled() {
-                            ui.label("Pysäytetään…");
-                        } else if ui
-                            .small_button(if self.export_busy {
-                                "Peru vienti"
-                            } else {
-                                "Peru valmistelu"
-                            })
-                            .clicked()
-                        {
-                            cancel.cancel();
-                            self.status = "Peruutusta pyydetty…".into();
-                        }
-                    }
-                    if let Some(progress) = self.export_progress.filter(|_| self.export_busy) {
-                        ui.monospace(format!(
-                            "{} / {}",
-                            progress.completed_frames, progress.total_frames
-                        ));
-                    }
-                    ui.spinner();
-                });
-            }
-        });
-    }
-    /// Places the regions with `dock::layout` and adds them in reading order,
-    /// which is also the Tab order: project list, stage, inspector, timeline.
-    fn docked_workspace_ui(&mut self, ctx: &egui::Context) {
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE)
-            .show(ctx, |ui| {
-                let scale = dock::text_scale(ui.style());
-                let rects = dock::layout(ui.max_rect(), &self.dock, self.dock_view, scale);
-                self.last_rects = Some(rects);
-                let visuals = ui.visuals().clone();
-                let side = visuals.panel_fill;
-                if let Some(tabs) = rects.tabs {
-                    self.dock_tabs_ui(ui, tabs);
-                }
-                if let Some(rect) = rects.left {
-                    self.project_region = rect;
-                    region(ui, rect, "dock_project", side, 8.0, |ui| {
-                        self.project_ui(ui)
-                    });
-                }
-                if let Some(rect) = rects.stage {
-                    region(ui, rect, "dock_stage", canvas_fill(&visuals), 6.0, |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("viewport_scroll")
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                self.reveal_focus(ui, rect);
-                                self.scene_ui(ui);
-                            });
-                    });
-                }
-                if let Some(rect) = rects.right {
-                    region(ui, rect, "dock_inspector", side, 8.0, |ui| {
-                        self.inspector_region_ui(ui)
-                    });
-                }
-                if let Some(rect) = rects.timeline {
-                    region(ui, rect, "dock_timeline", side, 6.0, |ui| {
-                        self.timeline_ui(ui)
-                    });
-                }
-                region(ui, rects.status, "dock_status", side, 3.0, |ui| {
-                    self.status_bar_ui(ui)
-                });
-                self.previous_focus = ui
-                    .ctx()
-                    .memory(|m| m.focused())
-                    .and_then(|id| ui.ctx().read_response(id).map(|r| (id, r.rect)));
-                // Draggable gaps between the regions of the full layout.
-                if let (Some(left), Some(stage), Some(right), Some(timeline)) =
-                    (rects.left, rects.stage, rects.right, rects.timeline)
-                {
-                    let gap = |x0: f32, x1: f32, y0: f32, y1: f32| {
-                        egui::Rect::from_min_max(egui::pos2(x0, y0), egui::pos2(x1, y1))
-                    };
-                    let dx = splitter(
-                        ui,
-                        "left",
-                        gap(left.right(), stage.left(), left.top(), left.bottom()),
-                        false,
-                    );
-                    self.dock.drag_left(dx);
-                    let dx = splitter(
-                        ui,
-                        "right",
-                        gap(stage.right(), right.left(), right.top(), right.bottom()),
-                        false,
-                    );
-                    self.dock.drag_right(dx);
-                    let dy = splitter(
-                        ui,
-                        "timeline",
-                        gap(
-                            timeline.left(),
-                            timeline.right(),
-                            stage.bottom(),
-                            timeline.top(),
-                        ),
-                        true,
-                    );
-                    self.dock.drag_timeline(dy);
-                }
-            });
-    }
-
-    /// Cmd+Q and Cmd+W. macOS handles Cmd+Q in its menu before the window sees
-    /// the key, so the menu item is also pointed at the window (see `quit_menu`);
-    /// both routes end in the same unsaved-changes window as the close button.
-    fn window_shortcuts(&mut self, ctx: &egui::Context) {
-        let (quit, close) = ctx.input_mut(|input| {
-            (
-                input.consume_key(egui::Modifiers::COMMAND, egui::Key::Q),
-                input.consume_key(egui::Modifiers::COMMAND, egui::Key::W),
-            )
-        });
-        if quit || (close && !self.close_top_dialog()) {
-            self.request_quit(ctx);
-        }
-    }
-
-    /// Closes the topmost open dialog window. False when none is open.
-    fn close_top_dialog(&mut self) -> bool {
-        if self.unsaved.has_pending() {
-            // The unsaved-changes window is modal: Cmd+W answers "Peruuta".
-            self.answer_guard(unsaved_guard::Choice::Cancel);
-            return true;
-        }
-        for open in [
-            &mut self.welcome.open,
-            &mut self.help_open,
-            &mut self.about_open,
-            &mut self.settings.window_open,
-            &mut self.character_builder.open,
-            &mut self.svg_import.open,
-        ] {
-            if *open {
-                *open = false;
-                return true;
-            }
-        }
-        false
-    }
-
-    /// Quit the app, asking first when there are unsaved changes.
-    fn request_quit(&mut self, ctx: &egui::Context) {
-        if self.unsaved.has_pending() {
-            return;
-        }
-        self.request_discard(unsaved_guard::Action::Close);
-        if self.unsaved.is_closing() {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        }
-    }
 
     /// Arrow keys move the focus between the palette chips. `ids` are the
     /// chips of this frame in reading order.
@@ -5922,79 +5550,6 @@ impl Studio {
         let clipped = region.intersects(rect) && !region.contains_rect(rect);
         if columns && (clipped || (previous_inside && !region.contains_rect(rect))) {
             ui.scroll_to_rect(rect, None);
-        }
-    }
-
-    /// The tab row of the compact layout.
-    fn dock_tabs_ui(&mut self, ui: &mut egui::Ui, rect: egui::Rect) {
-        ui.painter().rect_filled(rect, 0.0, ui.visuals().panel_fill);
-        let mut row = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt("dock_tabs")
-                .max_rect(rect.shrink2(egui::vec2(6.0, 2.0)))
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        row.set_clip_rect(rect.intersect(ui.clip_rect()));
-        row.label("Näytä:");
-        for (view, label) in dock::View::ALL {
-            let response = row.selectable_value(&mut self.dock_view, view, label);
-            a11y::tab(response, self.dock_view == view);
-        }
-    }
-
-    /// The inspector: tab strip, scrolling body and, on the export tab, the
-    /// export buttons pinned under the body so they never scroll out of sight.
-    fn inspector_region_ui(&mut self, ui: &mut egui::Ui) {
-        // On a short region the tab strip scrolls with the body, so the body
-        // and the pinned buttons still get room.
-        let short = ui.available_height() < 420.0 * dock::text_scale(ui.style());
-        if !short {
-            self.inspector_header_ui(ui);
-        }
-        let area = ui.available_rect_before_wrap();
-        let actions_height = self.export_actions_height(ui);
-        let pinned =
-            self.inspector_tab == InspectorTab::Export && area.height() > actions_height + 40.0;
-        self.export_pinned = pinned;
-        let body = if pinned {
-            egui::Rect::from_min_max(
-                area.min,
-                egui::pos2(area.right(), area.bottom() - actions_height),
-            )
-        } else {
-            area
-        };
-        let mut body_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt("inspector_body")
-                .max_rect(body)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
-        // Scrolling both ways keeps a wide editor (curve editor,
-        // rule tables) inside the panel instead of widening it.
-        egui::ScrollArea::both()
-            .id_salt(("inspector_scroll", self.inspector_tab))
-            .auto_shrink([false, false])
-            .show(&mut body_ui, |ui| {
-                self.reveal_focus(ui, body);
-                if short {
-                    self.inspector_header_ui(ui);
-                }
-                self.inspector_ui(ui);
-            });
-        if pinned {
-            let actions =
-                egui::Rect::from_min_max(egui::pos2(area.left(), body.bottom()), area.max);
-            let mut actions_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt("export_actions")
-                    .max_rect(actions)
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            actions_ui.set_clip_rect(actions.intersect(ui.clip_rect()));
-            actions_ui.separator();
-            self.export_actions_ui(&mut actions_ui);
         }
     }
 
@@ -6121,197 +5676,6 @@ impl Studio {
         }
     }
 
-    fn quick_start_ui(&mut self, ui: &mut egui::Ui) {
-        egui::CollapsingHeader::new("Luo animaatio vuorosanoista")
-            .default_open(false)
-            .show(ui, |ui| {
-                ui.label("1. Kirjoita yksi vuorosana riville");
-                let actors = self.script.as_ref().map(|script| {
-                    script.characters.keys().cloned().collect::<Vec<_>>().join(", ")
-                }).unwrap_or_default();
-                ui.weak(format!("HAHMO: vuorosana · {actors}"));
-                let idle = !self.busy && !self.diagnostics_busy && !self.export_busy && !self.setup_busy && self.story_pending.is_none();
-                self.story_cancel_ui(ui);
-                ui.add_enabled_ui(idle, |ui| {
-                    ui.add(egui::TextEdit::multiline(&mut self.quick_start.dialogue)
-                        .desired_rows(6).desired_width(f32::INFINITY).char_limit(16_000)).named("Vuorosanat");
-                    ui.horizontal(|ui| {
-                        ui.label("Sekuntia per vuorosana");
-                        ui.add(egui::DragValue::new(&mut self.quick_start.seconds_per_line)
-                            .range(1.0..=30.0).speed(0.5)).named("Sekuntia per vuorosana");
-                    });
-                    ui.weak("Ajoitus on luonnos. Pitkä repliikki tarvitsee lisää aikaa. Nykyiset kohtaukset säilyvät; Kumoa poistaa uuden kohtauksen.");
-                    if ui.button("Luo kohtaus vuorosanoista").clicked() {
-                        self.create_dialogue_scene();
-                    }
-                    ui.weak(format!(
-                        "Automaattiohjaus: enintään 2 puhujaa, {} vuorosanaa ja {} sekuntia. Tunne voidaan merkitä: EMMA[happy]: Hei! Tarkista arvioitu ajoitus puheesta.",
-                        motion_script::auto_direction::MAX_LINES,
-                        motion_script::auto_direction::MAX_DURATION_SAMPLES / motion_script::auto_direction::SAMPLE_RATE,
-                    ));
-                    if ui.button("Automaattiohjaa luonnos (arvioitu puhe)").clicked() {self.auto_direct_dialogue();}
-                    ui.weak("Puheohjaus käyttää oikeita WAV-kestoja, lisää reaktio-otoksia ja säilyttää muokattavan lähteen. Valitse hahmojen äänet oikealta Puhe-välilehdeltä.");
-                    if self.direction_imports_for!=self.quick_start.dialogue {self.direction_imports.clear();self.direction_imports_for=self.quick_start.dialogue.clone();}
-                    egui::CollapsingHeader::new("Omat WAV-äänet repliikeille (valinnainen)").show(ui,|ui|{
-                        if let Some(script)=&self.script {match motion_script::auto_direction::parse_dialogue(&self.quick_start.dialogue,script){
-                            Ok(lines)=>{for line in lines{ui.label(format!("Rivi {} · {}: {}",line.source_line,line.actor,line.text));ui.add(crate::a11y::line(self.direction_imports.entry(line.source_line).or_default()).hint_text("WAV-polku tai tyhjä: käytä hahmon puheääntä")).named(format!("Rivin {} WAV-polku", line.source_line));}},
-                            Err(error)=>{ui.weak(error);}
-                        }}
-                        ui.weak("Tuodun WAVin on oltava 24 kHz mono PCM16. Vuorosanojen muuttaminen tyhjentää nämä sidonnat.");
-                    });
-                    if ui.button("Ohjaa oikean puheen mukaan").clicked(){self.start_measured_direction();}
-                });
-                ui.separator();
-                ui.label("2. Valmistele puhe");
-            ui.weak("Avaa oikealta Puhe: valitse Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite. Piper tarvitsee erikseen asennetun mallin ja profiilin.");
-                ui.add_enabled_ui(idle && self.script.is_some(), |ui| {
-                    if ui.button("Valmistele kohtauksen ääni").on_hover_text("Tekee kohtauksen kaikkien repliikkien puheen tällä koneella").clicked() {
-                        self.prepare_scene_audio();
-                    }
-                });
-                if self.scene_preview.is_some() {
-                    ui.label("Ääni valmis. Kuuntele alhaalta Toista ääni -painikkeella.");
-                }
-                ui.label("3. Tallenna projekti");
-                field(ui, "Projektikansio (koko polku)", &mut self.project_root);
-                field(ui, "Projektitiedosto (.kilsat, projektikansion sisällä). Tallennus korvaa tiedoston.", &mut self.script_path);
-                ui.add_enabled_ui(idle, |ui| {
-                    if ui.button("Tallenna projekti").clicked() {
-                        self.save_now();
-                    }
-                });
-                if ui.button("Avaa videon vienti").clicked() {
-                    self.inspector_tab = InspectorTab::Export;
-                    self.export_format = if Path::new(self.ffmpeg_path.trim()).is_absolute() {
-                        export_worker::Format::Mp4
-                    } else {
-                        export_worker::Format::Png
-                    };
-                }
-            });
-    }
-
-    fn project_ui(&mut self, ui: &mut egui::Ui) {
-        let previous_tab = self.editor_tab;
-        ui.horizontal(|ui| {
-            let r = ui.selectable_value(&mut self.editor_tab, false, "Projekti");
-            a11y::tab(r, !self.editor_tab);
-            let r = ui.selectable_value(&mut self.editor_tab, true, "MotionScript");
-            a11y::tab(r, self.editor_tab);
-        });
-        if previous_tab != self.editor_tab {
-            self.flush_text_edit();
-        }
-        ui.separator();
-        egui::ScrollArea::vertical().id_salt("project_scroll").show(ui, |ui| {
-            let region = self.project_region;
-            self.reveal_focus(ui, region);
-            if self.editor_tab {
-                ui.weak("MotionScript: englanninkielinen YAML. Paina Tarkista muokkauksen jälkeen.");
-                ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
-                    field(ui, "YAML- tai .kilsat-tiedoston koko polku. Tallennus korvaa tiedoston.", &mut self.script_path);
-                    ui.add_space(6.0);
-                    let editor_id = egui::Id::new("screenplay_editor");
-                    ui.horizontal(|ui| {
-                        if ui.button("Muotoile").on_hover_text(
-                            "Kirjoittaa YAMLin yhtenäiseen muotoon: osiot omille riveilleen ja lyhyet avainkehykset yhdelle riville. Data ei muutu; tiedoston alun ja osioiden yläpuolen kommentit säilyvät.",
-                        ).clicked() {
-                            self.format_source();
-                        }
-                        if let Some((line, column)) = self.source_error {
-                            if ui.button(format!("Siirry virheeseen: rivi {line}, sarake {column}")).clicked() {
-                                let index = script_editor::char_index(&self.source, line, column);
-                                script_editor::place_cursor(ui.ctx(), editor_id, index);
-                            }
-                        }
-                        ui.weak(format!("{} riviä", self.source.lines().count()));
-                    });
-                    let before = self.source.clone();
-                    let mut layouter = script_editor::layouter;
-                    let response = ui.add(egui::TextEdit::multiline(&mut self.source)
-                        .id(editor_id)
-                        .desired_rows(32).desired_width(f32::INFINITY).char_limit(MAX_SOURCE_BYTES)
-                        .font(egui::TextStyle::Monospace).code_editor().lock_focus(false).layouter(&mut layouter)).named("MotionScript-käsikirjoitus");
-                    if response.changed()
-                    {
-                        self.source_error = None;
-                        if self.pending_text_edit.is_none() { self.pending_text_edit = Some(before); }
-                        self.alignment.clear(); self.scene_alignment.clear();
-                        self.stop_playback(); self.invalidate_scene(); self.jobs.clear(); self.preview = None;
-                        self.status = "Käsikirjoitus muuttui; paina Tarkista ennen äänen valmistelua.".into();
-                    }
-                    if response.lost_focus() { self.flush_text_edit(); }
-                });
-                return;
-            }
-            ui.add_space(6.0);
-            self.creation_ui(ui);
-            if let Some(script) = &self.script { ui.label(egui::RichText::new(&script.project.title).strong().size(dock::scaled(ui, 16.0))); }
-            ui.add_space(12.0);
-            ui.weak("Valitse kohtaus, vedä hahmoa ja toista alhaalta.");
-            section_label(ui, "KOHTAUKSET");
-            let scenes: Vec<_> = self.script.as_ref().map(|s| s.scenes.iter().enumerate()
-                .map(|(i, scene)| (i, scene.id.clone(), scene.duration)).collect()).unwrap_or_default();
-            if scenes.is_empty() {
-                ui.label("Projektissa ei ole vielä kohtauksia.");
-                if ui.button("+ Uusi kohtaus").on_hover_text("Lisää tyhjä 10 sekunnin kohtaus").clicked() {
-                    self.create_empty_scene();
-                }
-            }
-            ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
-                for (index, id, duration) in scenes {
-                    if ui.selectable_label(self.scene_index == index, format!("{}     {}", direct_manipulation::scene_label(&id), fmt_ui::sec(duration, 2))).on_hover_text("Valitse kohtaus näyttämölle ja aikajanalle").clicked()
-                        && self.scene_index != index
-                    {
-                        self.scene_index = index; self.reset_scene(); self.preview = None;
-                    }
-                }
-            });
-            ui.add_space(16.0);
-            section_label(ui, "HAHMOT");
-            let characters: Vec<_> = self.script.as_ref().map(|s| s.characters.iter()
-                .map(|(id, c)| (id.clone(), c.asset.clone())).collect()).unwrap_or_default();
-            if characters.is_empty() {
-                ui.label("Projektissa ei ole vielä hahmoja. Lisää ensimmäinen hahmo.");
-                if ui.button("Avaa Hahmonrakentaja").on_hover_text("Rakenna oma hahmo ja lisää se kohtaukseen").clicked() {
-                    self.character_builder.open = true;
-                }
-            }
-            for (id, asset) in characters {
-                // The asset path is an internal reference; it stays as a tooltip.
-                let item = ui.selectable_label(self.selected_actor.as_deref() == Some(id.as_str()), &id)
-                    .on_hover_text(format!("Hahmon aineisto: {asset}"));
-                self.tour.mark(ui, tour::Target::Character, &item);
-                if item.clicked() {
-                    self.selected_actor = Some(id); self.selected_event = None;
-                }
-                ui.add_space(5.0);
-            }
-            ui.separator();
-            self.story_ui(ui);
-            self.quick_start_ui(ui);
-            egui::CollapsingHeader::new("Projektin lisätyökalut").show(ui, |ui| {
-                self.settings_ui(ui);
-                self.structure_ui(ui);
-                self.assets_ui(ui);
-            });
-            if self.script.is_none() {
-                ui.label("Paina Tarkista, jotta projekti ja kohtaukset latautuvat.");
-            }
-            ui.add_space(16.0);
-            ui.weak("Valitse hahmo listasta tai näyttämöltä. Ohjeet-painike neuvoo animoinnin.");
-            if self.demo_assets.as_ref().is_some_and(|assets| {
-                self.jobs.iter().any(|job| {
-                    job.imported_audio.as_ref().is_some_and(|path| path.starts_with(&assets.root))
-                })
-            }) {
-                ui.add_space(8.0);
-                ui.colored_label(settings::warning_color(ui.visuals()), "SYNTEETTINEN ÄÄNIESIMERKKI");
-                ui.weak("Esimerkki käyttää testiääniä ja havainnollista suun ajoitusta. Kopioi väliaikaiset resurssit ennen pysyvän projektin tallentamista.");
-            }
-        });
-    }
-
     fn art_inspector_ui(&mut self, ui: &mut egui::Ui) {
         let Some(script) = &self.script else {
             return;
@@ -6325,7 +5689,13 @@ impl Studio {
         if let Some(document) = &mut self.project_document {
             self.art_editor
                 .clear_history_for_context(format!("{}:{}", self.document_revision, scene.id));
-            if ui.button("Lataa kuvat uudelleen levyltä").clicked() {
+            if ui
+                .button("Lataa kuvat uudelleen levyltä")
+                .on_hover_text(
+                    "Lukee projektin kuvatiedostot uudelleen, kun niitä on muokattu levyllä",
+                )
+                .clicked()
+            {
                 self.art_resources.reload();
                 if self.sequence_panel.busy() {
                     self.busy = false;
@@ -6477,59 +5847,6 @@ impl Studio {
         }
         let result = draft.apply(&self.source);
         self.apply_structure(result);
-    }
-
-    fn cue_rule_inspector_ui(&mut self, ui: &mut egui::Ui) {
-        let Some(script) = &self.script else {
-            return;
-        };
-        let editable = !self.busy && !self.diagnostics_busy && !self.export_busy;
-        let mut apply_cues = false;
-        let mut apply_rules = false;
-        if let Some(scene) = script.scenes.get(self.scene_index) {
-            if !self.cue_draft.as_ref().is_some_and(|(source, draft)| {
-                source == &self.source
-                    && draft.scene_index == self.scene_index
-                    && draft.scene_id == scene.id
-            }) {
-                self.cue_draft = Some((
-                    self.source.clone(),
-                    cue_rule_editor::CueDraft::new(scene, self.scene_index),
-                ));
-            }
-            ui.add_enabled_ui(editable, |ui| {
-                egui::CollapsingHeader::new("Äänivihjeet").show(ui, |ui| {
-                    ui.small("Kohtauksen tai käsikirjoituksen vaihtaminen lataa tallennetut äänivihjeet ja hylkää käyttämättömät muutokset.");
-                    if let Some((_, draft)) = &mut self.cue_draft {
-                        apply_cues = draft.ui(ui);
-                    }
-                });
-            });
-        }
-        if !self
-            .rule_draft
-            .as_ref()
-            .is_some_and(|(source, _)| source == &self.source)
-        {
-            self.rule_draft = Some((
-                self.source.clone(),
-                cue_rule_editor::RuleDraft::new(&script.rules),
-            ));
-        }
-        ui.add_enabled_ui(editable, |ui| {
-            egui::CollapsingHeader::new("Animaatiosäännöt").show(ui, |ui| {
-                ui.small("Käsikirjoituksen vaihtaminen lataa tallennetut säännöt ja hylkää käyttämättömät muutokset.");
-                if let Some((_, draft)) = &mut self.rule_draft {
-                    apply_rules = draft.ui(ui);
-                }
-            });
-        });
-        if apply_cues {
-            self.apply_cue_draft();
-        }
-        if apply_rules {
-            self.apply_rule_draft();
-        }
     }
 
     fn apply_bone_draft(&mut self) {
@@ -7162,254 +6479,6 @@ impl Studio {
             self.stop_other_playback();
         }
     }
-    /// Tool tabs and the caption choice; they stay put while the tab scrolls.
-    fn inspector_header_ui(&mut self, ui: &mut egui::Ui) {
-        use ui_levels::Tool;
-        let level = self.ui_level;
-        ui.heading("Työkalut");
-        ui.horizontal_wrapped(|ui| {
-            for (tab, label) in [
-                (InspectorTab::Edit, "Muokkaa"),
-                (InspectorTab::Speech, "Puhe"),
-                (InspectorTab::Export, "Vie video"),
-                (InspectorTab::Advanced, "Lisäasetukset"),
-            ] {
-                if tab == InspectorTab::Advanced && !level.shows(Tool::AdvancedTab) {
-                    continue;
-                }
-                let r = ui.selectable_value(&mut self.inspector_tab, tab, label);
-                if tab == InspectorTab::Export {
-                    self.tour.mark(ui, tour::Target::ExportTab, &r);
-                }
-                a11y::tab(r, self.inspector_tab == tab);
-            }
-        });
-        if self.inspector_tab == InspectorTab::Advanced && !level.shows(Tool::AdvancedTab) {
-            self.inspector_tab = InspectorTab::Edit;
-        }
-        if self.inspector_tab != InspectorTab::Edit
-            || !self.character_mode
-            || !level.shows(Tool::PoseControls)
-        {
-            self.webcam_pose.set_context("head controls hidden");
-            self.head_draft = None;
-        }
-        ui.separator();
-        // Keep the caption override available on every tab and synchronized to sequence export.
-        if caption_mode_ui(ui, &mut self.caption_mode) {
-            self.status = format!(
-                "Tekstitys: {}. Valinta vaikuttaa esikatseluun ja vientiin; käsikirjoitus säilyy ennallaan.",
-                caption_mode_label(self.caption_mode)
-            );
-        }
-        self.sequence_panel.set_caption_mode(self.caption_mode);
-        self.sequence_panel.set_production(&self.production);
-        ui.separator();
-    }
-
-    fn inspector_ui(&mut self, ui: &mut egui::Ui) {
-        use ui_levels::Tool;
-        let level = self.ui_level;
-        match self.inspector_tab {
-            InspectorTab::Edit => {
-                ui.weak("Valitse hahmo näyttämöltä tai tapahtuma aikajanalta. Muokkaus toimii, kun toisto on pysäytetty.");
-                if let Some(actor) = &self.selected_actor {
-                    ui.label(
-                        egui::RichText::new(actor)
-                            .strong()
-                            .size(dock::scaled(ui, 18.0)),
-                    );
-                }
-                if self.character_mode {
-                    if level.shows(Tool::PoseControls) {
-                        self.hand_props_ui(ui);
-                        self.screen_cues_ui(ui);
-                        self.camera_framing_ui(ui);
-                        self.head_controls_ui(ui);
-                        self.keyframe_inspector_ui(ui);
-                    }
-                    if level.shows(Tool::SwapTriggers) {
-                        self.swap_triggers_ui(ui);
-                    }
-                    if level.shows(Tool::EventInspector) {
-                        self.event_inspector_ui(ui);
-                        principle_hints::ui(ui, self.script.as_ref(), self.scene_index);
-                    }
-                    if level.shows(Tool::VisemeCheck) {
-                        self.viseme_check_ui(ui);
-                        self.xsheet_ui(ui);
-                    }
-                    if level.shows(Tool::PhysicsProfile) {
-                        ui.separator();
-                        egui::CollapsingHeader::new("Fysiikkaprofiilit ja jouset").show(ui, |ui| {
-                            ui_levels::spring_profiles_ui(ui, level.shows(Tool::SpringParameters));
-                            ui.separator();
-                            self.dangle_ui(ui);
-                        });
-                    }
-                    if level.shows(Tool::RuleList) {
-                        ui.separator();
-                        self.rule_list_ui(ui);
-                    }
-                    if level.shows(Tool::RigTools) {
-                        egui::CollapsingHeader::new("Rig-nivelet, säännöt ja klipit").show(
-                            ui,
-                            |ui| {
-                                self.custom_rig_ui(ui);
-                                self.bone_inspector_ui(ui);
-                                self.cue_rule_inspector_ui(ui);
-                                self.joint_inspector_ui(ui);
-                                self.clip_inspector_ui(ui);
-                                self.clip_library_ui(ui);
-                                self.live_clip_ui(ui);
-                            },
-                        );
-                        egui::CollapsingHeader::new("Model sheet ja hahmotyyli").show(ui, |ui| {
-                            let character = self.script.as_ref().and_then(|script| {
-                                let actor = self.selected_actor.as_deref().or_else(|| {
-                                    script.characters.keys().next().map(String::as_str)
-                                })?;
-                                let (actor, character) = script.characters.get_key_value(actor)?;
-                                Some((actor.as_str(), character.rig.as_ref()?))
-                            });
-                            self.model_sheet.ui(ui, character);
-                        });
-                        ui.weak("Kädet ja jalat: kytke näyttämöltä IK-veto ja vedä raajaa. Avaimet näkyvät aikajanan IK-raidoilla.");
-                    }
-                    ui.separator();
-                    ui.label(format!(
-                        "Tapahtumaloki: {} tapahtumaa (raahaukset ja vapautukset, 24 kHz)",
-                        self.drag_recorder.log().events.len()
-                    ));
-                    if ui
-                        .add_enabled(
-                            !self.drag_recorder.log().events.is_empty()
-                                && !self.drag_recorder.is_dragging(),
-                            egui::Button::new("Tyhjennä tapahtumaloki"),
-                        )
-                        .clicked()
-                    {
-                        self.drag_recorder.clear();
-                        self.status =
-                            "Tapahtumaloki tyhjennetty; tallenna .kilsat säilyttääksesi muutoksen."
-                                .into();
-                    }
-                } else {
-                    ui.weak("Kuvitus-tila: piirrä tai muokkaa tasoja. Vaihda näyttämöltä Hahmot, kun haluat siirtää hahmoa.");
-                    self.art_inspector_ui(ui);
-                }
-            }
-            InspectorTab::Speech => {
-                ui.heading("Puhe ja äänet");
-                ui.weak("1. Valitse Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite. 2. Valmistele kohtauksen ääni. 3. Kuuntele aikajanan Toista ääni -painikkeella.");
-                let mut piper_path = self.piper_config_path.clone();
-                field(
-                    ui,
-                    "Piper-asetustiedosto (JSON, koko polku)",
-                    &mut piper_path,
-                );
-                self.set_piper_profile(piper_path);
-                ui.weak("Suomi: valitse hahmolle Piper / fi-fi. Malli ja ohjelma asennetaan erikseen; asetus ei lataa niitä. Suun automaattinen liike on nimetty arvio, ei mitattu huulisynkka.");
-                let profile_idle = self.editing_idle() && !self.setup_busy;
-                ui.add_enabled_ui(profile_idle, |ui| {
-                    if let Some(path) = self.piper_profile_editor.ui(ui) {
-                        self.set_piper_profile(path.to_string_lossy().into_owned());
-                    }
-                });
-                if let Some(preset) = self.system_inventory.ui(ui) {
-                    if let Some(draft) = &mut self.voice_draft {
-                        draft.voice = Some(motion_script::VoiceConfig {
-                            provider: "system".into(),
-                            preset,
-                            language: "fi-fi".into(),
-                            speed: 1.0,
-                        });
-                    }
-                }
-                if !self.direction_report.is_empty() {
-                    egui::CollapsingHeader::new("Puheohjauksen ääniraportti").show(ui, |ui| {
-                        ui.label(&self.direction_report);
-                        if ui.button("Kopioi ääniraportti").clicked() {
-                            ui.ctx().copy_text(self.direction_report.clone());
-                        }
-                    });
-                }
-                self.voice_inspector_ui(ui);
-                self.dialogue_ui(ui);
-                ui.add_enabled_ui(self.editing_idle() && !self.setup_busy, |ui| {
-                    if ui
-                        .add_enabled(
-                            self.script.is_some(),
-                            egui::Button::new("Valmistele kohtauksen ääni"),
-                        )
-                        .on_hover_text("Tekee kohtauksen kaikkien repliikkien puheen tällä koneella. Ilman tätä voit viedä pelkän liikkeen.")
-                        .clicked()
-                    {
-                        self.prepare_scene_audio();
-                    }
-                });
-                if let Some(preview) = &self.scene_preview {
-                    ui.colored_label(
-                        settings::accent_color(ui.visuals()),
-                        format!(
-                            "Ääni valmis · {} repliikkiä · {:.2} s",
-                            preview.clips.len(),
-                            fmt_ui::Num(preview.audio.duration_seconds())
-                        ),
-                    );
-                }
-                egui::CollapsingHeader::new("Kokoron asennus · englanninkielinen puhe")
-                    .show(ui, |ui| self.kokoro_setup_ui(ui));
-                egui::CollapsingHeader::new("Valitun repliikin ääni ja aaltomuoto").show(
-                    ui,
-                    |ui| {
-                        ui.add_enabled_ui(self.editing_idle(), |ui| self.line_preview_ui(ui));
-                    },
-                );
-            }
-            InspectorTab::Export => {
-                ui.heading("Vie video");
-                ui.weak("Valittu kohtaus: valitse muoto ja uusi tuloskansio. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
-                self.export_ui(ui);
-                ui.separator();
-                let enabled = !self.busy && !self.export_busy && !self.diagnostics_busy;
-                if let Some(message) =
-                    self.shot_board
-                        .ui(ui, self.script.as_ref(), &mut self.production, enabled)
-                {
-                    self.status = message;
-                }
-                ui.separator();
-                self.sequence_ui(ui);
-            }
-            InspectorTab::Advanced => {
-                ui.weak("Tekniset tarkistukset ja puheen kohdistus. Ensimmäisen hahmoliikkeen tekeminen ei tarvitse näitä asetuksia.");
-                self.native_alignment_ui(ui);
-                egui::CollapsingHeader::new("Metal-laitteen tarkistus")
-                    .show(ui, |ui| self.gpu_check.ui(ui));
-                egui::CollapsingHeader::new("Suorituskyvyn havainnot")
-                    .show(ui, |ui| self.ui_metrics.ui(ui));
-                egui::CollapsingHeader::new("Puheen ajonaikaiset lisäasetukset")
-                    .show(ui, |ui| self.runtime_ui(ui));
-                if self.diagnostics_busy {
-                    ui.spinner();
-                    ui.label("Tarkistetaan paikallista asennusta…");
-                }
-                if let Some(report) = &self.diagnostics_report {
-                    egui::CollapsingHeader::new("Paikallisen asennuksen raportti")
-                        .default_open(true)
-                        .show(ui, |ui| match report {
-                            Ok(message) => {
-                                ui.label(message);
-                            }
-                            Err(message) => {
-                                ui.colored_label(settings::error_color(ui.visuals()), message);
-                            }
-                        });
-                }
-            }
-        }
-    }
 
     /// True when MP4 export would have an absolute FFmpeg path.
     fn export_tool_ready_for_mp4(&self) -> bool {
@@ -7448,9 +6517,9 @@ impl Studio {
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui
-                    .add(components::ActionButton::primary("Vie kohtaus").disabled(
-                        self.script.is_none().then_some("Tarkista ensin käsikirjoitus."),
-                    ))
+                    .add(components::ActionButton::primary("Vie kohtaus")
+                        .disabled(self.script.is_none().then_some("Tarkista ensin käsikirjoitus."))
+                        .busy(self.export_busy))
                     .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
                     .clicked()
                 {
@@ -7486,7 +6555,7 @@ impl Studio {
                 self.export_format.label()
             )
         } else if !prepared {
-            "Valmistele kohtauksen ääni Puhe-välilehdellä tai vie pelkkä liike.".into()
+            "Valmistele kohtauksen ääni Esikatselun Puhe-välilehdellä tai vie pelkkä liike.".into()
         } else {
             String::new()
         }
@@ -7553,7 +6622,7 @@ impl Studio {
 
     fn export_ui(&mut self, ui: &mut egui::Ui) {
         ui.weak(
-            "Vie valittu kohtaus. Valmistele ensin ääni Puhe-välilehdellä, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
+            "Vie valittu kohtaus. Valmistele ensin ääni Esikatselun Puhe-välilehdellä, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
         );
         let prepared = self.prepared_for_export();
         // Speech and sound cues that a motion-only export leaves out.
@@ -7627,7 +6696,7 @@ impl Studio {
             } else {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
-                    format!("Pelkkä liike jättää pois {sounds} repliikkiä tai äänitehostetta. Valmistele ääni Puhe-välilehdellä, jos haluat ne mukaan."),
+                    format!("Pelkkä liike jättää pois {sounds} repliikkiä tai äänitehostetta. Valmistele ääni Esikatselun Puhe-välilehdellä, jos haluat ne mukaan."),
                 );
             }
         }
@@ -7839,7 +6908,7 @@ impl Studio {
             export_worker::Sound::Silent
         } else if !self.prepared_for_export() {
             self.set_error(
-                "Vienti ei alkanut: kohtauksen ääntä ei ole valmisteltu. Valmistele ääni Puhe-välilehdellä tai paina Vie pelkkä liike (äänetön).",
+                "Vienti ei alkanut: kohtauksen ääntä ei ole valmisteltu. Valmistele ääni Esikatselun Puhe-välilehdellä tai paina Vie pelkkä liike (äänetön).",
             );
             return;
         } else if let Some(preview) = self.scene_preview.as_ref() {
@@ -8598,7 +7667,7 @@ impl Studio {
                         ui.add_space(4.0);
                         ui.small("Omat liikkeet");
                         if saved_blocks.is_empty() {
-                            ui.weak("Tallenna liike Muokkaa-välilehden liikekirjastoon, niin se näkyy tässä.");
+                            ui.weak("Tallenna liike liikekirjastoon (asiantuntijatyökalut, Muokkaa), niin se näkyy tässä.");
                         }
                         ui.horizontal_wrapped(|ui| {
                             for block in saved_blocks {
@@ -9204,76 +8273,9 @@ const GESTURE: egui::Color32 = egui::Color32::from_rgb(162, 132, 216);
 const SPEAK: egui::Color32 = egui::Color32::from_rgb(71, 172, 152);
 const FACE: egui::Color32 = egui::Color32::from_rgb(222, 112, 150);
 
-/// Toolbar background.
-fn toolbar_fill(visuals: &egui::Visuals) -> egui::Color32 {
-    theme::tokens_of(visuals).toolbar
-}
 /// Background of the central work area, behind the stage and its labels.
 fn canvas_fill(visuals: &egui::Visuals) -> egui::Color32 {
     theme::tokens_of(visuals).canvas
-}
-/// Draws `fill` over `rect` and runs `add` in a child ui inset by `margin`.
-fn region(
-    ui: &mut egui::Ui,
-    rect: egui::Rect,
-    name: &str,
-    fill: egui::Color32,
-    margin: f32,
-    add: impl FnOnce(&mut egui::Ui),
-) {
-    if rect.width() < 1.0 || rect.height() < 1.0 {
-        return;
-    }
-    ui.painter().rect_filled(rect, 0.0, fill);
-    let inner = rect.shrink(margin);
-    let mut child = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt(name)
-            .max_rect(inner)
-            .layout(egui::Layout::top_down(egui::Align::Min)),
-    );
-    child.set_clip_rect(inner.intersect(ui.clip_rect()));
-    add(&mut child);
-}
-
-/// A draggable gap. Returns the drag distance along the dragged axis this
-/// frame. It has no keyboard focus; the panels also fit without resizing.
-fn splitter(ui: &mut egui::Ui, name: &str, rect: egui::Rect, horizontal: bool) -> f32 {
-    let response = ui.interact(rect, egui::Id::new(("dock_gap", name)), egui::Sense::DRAG);
-    let active = response.hovered() || response.dragged();
-    if active {
-        ui.ctx().set_cursor_icon(if horizontal {
-            egui::CursorIcon::ResizeVertical
-        } else {
-            egui::CursorIcon::ResizeHorizontal
-        });
-    }
-    let stroke = if active {
-        ui.visuals().widgets.hovered.bg_stroke
-    } else {
-        ui.visuals().widgets.noninteractive.bg_stroke
-    };
-    let line = if horizontal {
-        [
-            egui::pos2(rect.left(), rect.center().y),
-            egui::pos2(rect.right(), rect.center().y),
-        ]
-    } else {
-        [
-            egui::pos2(rect.center().x, rect.top()),
-            egui::pos2(rect.center().x, rect.bottom()),
-        ]
-    };
-    ui.painter().line_segment(line, stroke);
-    if !response.dragged() {
-        return 0.0;
-    }
-    let delta = response.drag_delta();
-    if horizontal {
-        delta.y
-    } else {
-        delta.x
-    }
 }
 
 fn section_label(ui: &mut egui::Ui, text: &str) {
@@ -9608,21 +8610,8 @@ impl Studio {
             Arc::new(self.local_provider())
         }
     }
-    fn level_and_policy_ui(&mut self, ui: &mut egui::Ui) {
-        if ui_levels::level_picker(ui, &mut self.ui_level) {
-            self.remember_level();
-            if !self.ui_level.shows(ui_levels::Tool::AdvancedTab)
-                && self.inspector_tab == InspectorTab::Advanced
-            {
-                self.inspector_tab = InspectorTab::Edit;
-            }
-            self.status = format!(
-                "Käyttöliittymätaso {}: {} Taso on näkymäasetus eikä tallennu projektiin.",
-                self.ui_level.number(),
-                self.ui_level.summary()
-            );
-        }
-        ui.separator();
+    /// The project's model policy (ADR-A01-09), in the project settings.
+    fn model_policy_ui(&mut self, ui: &mut egui::Ui) {
         let mut strict = self.model_policy.is_strict();
         let idle = self.editing_idle() && !self.setup_busy;
         if ui
@@ -9641,8 +8630,9 @@ impl Studio {
                 "Ei tekoälyä -tila pois: paikalliset puhemallit sallittu. Tallenna .kilsat säilyttääksesi valinnan.".into()
             };
         }
+        ui.weak("Ei puhesynteesiä eikä muita malleja tässä projektissa.");
     }
-    /// Level 2: mouth shape at the playhead from prepared scene audio.
+    /// Mouth shape at the playhead from prepared scene audio.
     fn viseme_check_ui(&self, ui: &mut egui::Ui) {
         ui.separator();
         ui.label("Viseemitarkistus");
@@ -9661,7 +8651,7 @@ impl Studio {
             ui.label(format!("{actor}: {}", viseme_label(viseme)));
         }
     }
-    /// Level 3: read-only rule list from the validated screenplay.
+    /// Read-only rule list from the validated screenplay.
     fn rule_list_ui(&self, ui: &mut egui::Ui) {
         egui::CollapsingHeader::new("Sääntöluettelo").show(ui, |ui| {
             let Some(script) = &self.script else {
@@ -9849,14 +8839,6 @@ fn close_menus_on_escape(ctx: &egui::Context) -> bool {
 }
 
 /// Right-aligned toolbar group: the offline chip, plus spinner and cancel while busy.
-/// Width of the toolbar's right-aligned OFFLINE_CHIP label. Busy jobs report
-/// in the status bar, so the toolbar keeps one layout while they run.
-const TOOLBAR_STATUS_WIDTH: f32 = 150.0;
-/// Toolbar width (points, at 100 % text) that fits every command in one row.
-const TOOLBAR_FULL_WIDTH: f32 = 1500.0;
-/// The always visible offline chip of the toolbar.
-const OFFLINE_CHIP: &str = "Offline · prosessori";
-
 /// Scale for the composited stage image (shown centred): fills the width but never grows
 /// past its native size or the visible height, so the frame's bottom stays on screen.
 /// Smallest stage height in points; controls above it scroll instead.
@@ -11905,7 +10887,7 @@ mod scene_preview_tests {
             std::fs::write(path, serde_json::to_vec(&serde_json::json!({"width":1440,"height":900,"pixels_per_point":output.pixels_per_point,"textures":textures,"meshes":meshes})).unwrap()).unwrap();
         }
         // Minimum window size and editor tab must remain runnable without a GPU.
-        studio.editor_tab = true;
+        studio.open_screenplay_text();
         let output = ctx.run(
             egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
@@ -13800,7 +12782,7 @@ mod finnish_workspace_tests {
         let mut studio = Studio::default();
         studio.validate();
         let before = studio.snapshot();
-        // Level 1 hides the advanced tab and falls back to editing.
+        // Without the expert tools the advanced tab falls back to editing.
         studio.inspector_tab = InspectorTab::Advanced;
         let _ = ctx.run(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -13809,13 +12791,18 @@ mod finnish_workspace_tests {
             });
         });
         assert!(studio.inspector_tab == InspectorTab::Edit);
-        studio.ui_level = ui_levels::UiLevel::Deep;
-        for (tab, label) in [
-            (InspectorTab::Edit, "Valitse hahmo"),
-            (InspectorTab::Speech, "Puhe ja äänet"),
-            (InspectorTab::Export, "Valittu kohtaus"),
-            (InspectorTab::Advanced, "Tekniset tarkistukset"),
+        studio.expert = true;
+        for (stage, tab, label) in [
+            (shell::Stage::Preview, InspectorTab::Edit, "Valitse hahmo"),
+            (shell::Stage::Preview, InspectorTab::Speech, "Puhe ja äänet"),
+            (shell::Stage::Export, InspectorTab::Edit, "Valittu kohtaus"),
+            (
+                shell::Stage::Preview,
+                InspectorTab::Advanced,
+                "Tekniset tarkistukset",
+            ),
         ] {
+            studio.stage = stage;
             studio.inspector_tab = tab;
             let output = ctx.run(
                 egui::RawInput {
@@ -13838,6 +12825,7 @@ mod finnish_workspace_tests {
             );
             assert_eq!(studio.snapshot(), before);
         }
+        studio.stage = shell::Stage::Preview;
         studio.inspector_tab = InspectorTab::Edit;
         let output = ctx.run(
             egui::RawInput {
@@ -13850,7 +12838,7 @@ mod finnish_workspace_tests {
             |ctx| studio.workspace_ui(ctx),
         );
         let shown = text(&output);
-        for label in ["Ohjeet", "Projekti", "Näyttämö", "AIKAJANA", "Muokkaa"] {
+        for label in ["Ohjeet", "Esikatselu", "Näyttämö", "AIKAJANA", "Muokkaa"] {
             assert!(shown.contains(label), "missing workspace control: {label}");
         }
         assert_eq!(studio.snapshot(), before);
@@ -14434,7 +13422,7 @@ mod accessibility_tests {
         )
     }
 
-    /// Every visible control of every level, inspector tab and editor tab has an
+    /// Every visible control of every stage, tab and expert view has an
     /// accessible name and a hit target of at least 24 × 24 points.
     #[test]
     fn every_workspace_control_is_named_and_large_enough() {
@@ -14449,27 +13437,12 @@ mod accessibility_tests {
             .and_then(|script| script.characters.keys().next().cloned());
         let mut unnamed = std::collections::BTreeSet::new();
         let mut small = std::collections::BTreeSet::new();
-        for level in [
-            ui_levels::UiLevel::Script,
-            ui_levels::UiLevel::Visual,
-            ui_levels::UiLevel::Deep,
-        ] {
-            studio.ui_level = level;
-            for tab in [
-                InspectorTab::Edit,
-                InspectorTab::Speech,
-                InspectorTab::Export,
-                InspectorTab::Advanced,
-            ] {
-                for editor_tab in [false, true] {
-                    studio.inspector_tab = tab;
-                    studio.editor_tab = editor_tab;
-                    let _ = frame(&ctx, &mut studio);
-                    let (missing, tiny) = a11y::audit(&frame(&ctx, &mut studio));
-                    unnamed.extend(missing);
-                    small.extend(tiny);
-                }
-            }
+        for view in shell::test_views::all() {
+            view.apply(&mut studio);
+            let _ = frame(&ctx, &mut studio);
+            let (missing, tiny) = a11y::audit(&frame(&ctx, &mut studio));
+            unnamed.extend(missing);
+            small.extend(tiny);
         }
         let list = |set: std::collections::BTreeSet<String>| {
             set.into_iter().collect::<Vec<_>>().join("\n")
@@ -14528,7 +13501,7 @@ mod accessibility_tests {
         studio_theme(&ctx);
         let mut studio = Studio::default();
         studio.validate();
-        studio.editor_tab = true;
+        studio.open_screenplay_text();
         let _ = frame(&ctx, &mut studio);
         // The screenplay editor owns the keyboard.
         ctx.memory_mut(|memory| memory.request_focus(egui::Id::new("screenplay_editor")));
@@ -14776,24 +13749,11 @@ mod accessibility_tests {
     /// undo step (a silent, unrecoverable edit).
     #[test]
     fn every_visible_button_can_be_clicked_without_panic_or_silent_edit() {
-        let levels = [
-            ui_levels::UiLevel::Script,
-            ui_levels::UiLevel::Visual,
-            ui_levels::UiLevel::Deep,
-        ];
-        let tabs = [
-            InspectorTab::Edit,
-            InspectorTab::Speech,
-            InspectorTab::Export,
-            InspectorTab::Advanced,
-        ];
-        let fresh = |level, tab, editor_tab| {
+        let fresh = |view: shell::test_views::View| {
             let mut studio = Studio::default();
             studio.validate();
             studio.mark_saved();
-            studio.ui_level = level;
-            studio.inspector_tab = tab;
-            studio.editor_tab = editor_tab;
+            view.apply(&mut studio);
             studio.selected_actor = studio
                 .script
                 .as_ref()
@@ -14801,38 +13761,34 @@ mod accessibility_tests {
             studio
         };
         let mut clicked = std::collections::BTreeSet::new();
-        for level in levels {
-            for tab in tabs {
-                for editor_tab in [false, true] {
-                    let ctx = egui::Context::default();
-                    studio_theme(&ctx);
-                    ctx.enable_accesskit();
-                    let mut studio = fresh(level, tab, editor_tab);
-                    let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
-                    let output = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
-                    for (label, at) in buttons(&output) {
-                        if NOT_CLICKED.iter().any(|skip| label.starts_with(skip))
-                            || !clicked.insert((label.clone(), level as u8, tab as u8, editor_tab))
-                        {
-                            continue;
-                        }
-                        let ctx = egui::Context::default();
-                        studio_theme(&ctx);
-                        let mut studio = fresh(level, tab, editor_tab);
-                        let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
-                        let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
-                        if std::env::var_os("KOETA_LIST_CLICKED").is_some() {
-                            eprintln!("clicked\t{label}");
-                        }
-                        let before = studio.source.clone();
-                        click_at(&ctx, &mut studio, at);
-                        if studio.source != before {
-                            assert!(
-                                studio.history.can_undo() || !studio.has_unsaved_changes(),
-                                "{label}: changed the screenplay without undo"
-                            );
-                        }
-                    }
+        for view in shell::test_views::all() {
+            let ctx = egui::Context::default();
+            studio_theme(&ctx);
+            ctx.enable_accesskit();
+            let mut studio = fresh(view);
+            let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
+            let output = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
+            for (label, at) in buttons(&output) {
+                if NOT_CLICKED.iter().any(|skip| label.starts_with(skip))
+                    || !clicked.insert((label.clone(), view))
+                {
+                    continue;
+                }
+                let ctx = egui::Context::default();
+                studio_theme(&ctx);
+                let mut studio = fresh(view);
+                let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
+                let _ = ctx.run(input(vec![]), |ctx| studio.workspace_ui(ctx));
+                if std::env::var_os("KOETA_LIST_CLICKED").is_some() {
+                    eprintln!("clicked\t{label}");
+                }
+                let before = studio.source.clone();
+                click_at(&ctx, &mut studio, at);
+                if studio.source != before {
+                    assert!(
+                        studio.history.can_undo() || !studio.has_unsaved_changes(),
+                        "{label}: changed the screenplay without undo"
+                    );
                 }
             }
         }
@@ -15000,7 +13956,7 @@ mod workspace_layout_tests {
                 for zoom in [100.0, 150.0, 200.0] {
                     let window = egui::vec2(w, h);
                     let (mut studio, ctx) = setup(window, text, zoom);
-                    studio.inspector_tab = InspectorTab::Export;
+                    studio.stage = shell::Stage::Export;
                     studio.dock_view = dock::View::Inspector;
                     studio.export_path = "/tmp/koeta-test-export".into();
                     let mut output = frame(&ctx, &mut studio, window, vec![], Default::default());
@@ -15359,10 +14315,10 @@ mod layout_tests {
         assert!(1080.0 * scale >= MIN_STAGE_HEIGHT - 0.01);
     }
 
-    fn offline_chip_rows(width: f32, height: f32, level: ui_levels::UiLevel) -> Vec<usize> {
+    fn offline_chip_rows(width: f32, height: f32, expert: bool) -> Vec<usize> {
         fn collect(shape: &egui::Shape, rows: &mut Vec<usize>) {
             match shape {
-                egui::Shape::Text(text) if text.galley.text() == OFFLINE_CHIP => {
+                egui::Shape::Text(text) if text.galley.text() == shell::OFFLINE_CHIP => {
                     rows.push(text.galley.rows.len());
                 }
                 egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, rows)),
@@ -15373,7 +14329,7 @@ mod layout_tests {
         studio_theme(&ctx);
         let mut studio = Studio::default();
         studio.validate();
-        studio.ui_level = level;
+        studio.expert = expert;
         let mut output = None;
         for _ in 0..3 {
             output = Some(ctx.run(
@@ -15396,14 +14352,10 @@ mod layout_tests {
 
     #[test]
     fn offline_status_chip_stays_on_one_line_at_720p() {
-        for level in [
-            ui_levels::UiLevel::Script,
-            ui_levels::UiLevel::Visual,
-            ui_levels::UiLevel::Deep,
-        ] {
+        for expert in [false, true] {
             for (width, height) in [(1280.0, 720.0), (1100.0, 700.0), (900.0, 700.0)] {
-                let rows = offline_chip_rows(width, height, level);
-                assert_eq!(rows, vec![1], "{width}x{height} {level:?}");
+                let rows = offline_chip_rows(width, height, expert);
+                assert_eq!(rows, vec![1], "{width}x{height} expert {expert}");
             }
         }
     }
@@ -15483,7 +14435,7 @@ mod layout_tests {
             let font = egui::FontId::proportional(14.0);
             // The status bar used this glyph; it rendered as a missing-glyph box.
             assert!(!fonts.has_glyph(&font, '●'));
-            for text in [OFFLINE_CHIP, "Käyttöohjeet · Koeta Studio", "…"] {
+            for text in [shell::OFFLINE_CHIP, "Käyttöohjeet · Koeta Studio", "…"] {
                 assert!(fonts.has_glyphs(&font, text), "{text}");
             }
         });

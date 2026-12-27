@@ -1,7 +1,5 @@
-//! Progressive disclosure (A09): three interface levels and canvas-drag recording.
-//!
-//! The level is desktop UI state only. It is never written to the screenplay or the
-//! `.kilsat` project document, and changing it never changes evaluation or export.
+//! Canvas-drag recording and the spring profile table (A09). The three interface
+//! levels that lived here became the stages of `shell` and the expert switch.
 //!
 //! [`DragRecorder`] turns canvas drags into EventLog v1 `drag` / `release` events
 //! on the 24 kHz dialogue clock. The log is plain data: evaluation does not read it
@@ -11,100 +9,6 @@ use eframe::egui;
 use motion_script::event_log::{
     EventLog, EventSource, ExternalEvent, LoggedEvent, MAX_DRAG_COORDINATE, MAX_LOGGED_EVENTS,
 };
-
-/// How much of the editor is shown. Higher levels include everything below them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-pub enum UiLevel {
-    /// Level 1: screenplay editor, canvas, play/pause/scrub, speech and export.
-    #[default]
-    Script,
-    /// Level 2: visual controls (viseme check, pose/expression keys, head, props, camera).
-    Visual,
-    /// Level 3: rules, rig joints and clips, technical checks.
-    Deep,
-}
-
-/// Tool groups gated by level. Each maps to existing inspector sections.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Tool {
-    /// Selected actor and event inspector.
-    EventInspector,
-    /// Mouth shape at the playhead from prepared scene audio.
-    VisemeCheck,
-    /// Pose/expression keys, head pose, hand props and camera framing.
-    PoseControls,
-    /// Read-only A06 spring profiles (choice waits for KS-003d).
-    PhysicsProfile,
-    /// Swap sets and trigger keys (recorded takes).
-    SwapTriggers,
-    /// Read-only rule list.
-    RuleList,
-    /// Custom rig, bones, joints, cue rules and clips.
-    RigTools,
-    /// Spring mass, stiffness and damping, read-only (A06).
-    SpringParameters,
-    /// Technical checks tab (alignment, GPU, metrics, runtime).
-    AdvancedTab,
-}
-
-impl UiLevel {
-    pub const ALL: [Self; 3] = [Self::Script, Self::Visual, Self::Deep];
-
-    pub fn number(self) -> u8 {
-        match self {
-            Self::Script => 1,
-            Self::Visual => 2,
-            Self::Deep => 3,
-        }
-    }
-    /// The level with this number (1 to 3); anything else is `None`.
-    pub fn from_number(number: u8) -> Option<Self> {
-        Self::ALL.into_iter().find(|level| level.number() == number)
-    }
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Script => "1 · Käsikirjoitus",
-            Self::Visual => "2 · Visuaalinen",
-            Self::Deep => "3 · Syvä",
-        }
-    }
-    pub fn summary(self) -> &'static str {
-        match self {
-            Self::Script => "Käsikirjoitus, esikatselu, toisto, puhe ja vienti.",
-            Self::Visual => {
-                "Lisäksi viseemitarkistus, asento- ja ilmeavaimet, pää, esineet, kamera sekä vaihtosarjat ja laukaisimet."
-            }
-            Self::Deep => "Lisäksi säännöt, rig-nivelet, klipit ja tekniset tarkistukset.",
-        }
-    }
-    fn minimum(tool: Tool) -> Self {
-        match tool {
-            Tool::EventInspector => Self::Script,
-            Tool::VisemeCheck | Tool::PoseControls | Tool::PhysicsProfile | Tool::SwapTriggers => {
-                Self::Visual
-            }
-            Tool::RuleList | Tool::RigTools | Tool::SpringParameters | Tool::AdvancedTab => {
-                Self::Deep
-            }
-        }
-    }
-    pub fn shows(self, tool: Tool) -> bool {
-        self >= Self::minimum(tool)
-    }
-}
-
-/// Toolbar picker. Returns true when the level changed.
-pub fn level_picker(ui: &mut egui::Ui, level: &mut UiLevel) -> bool {
-    let before = *level;
-    ui.label("Taso");
-    for choice in UiLevel::ALL {
-        let response = ui
-            .selectable_value(level, choice, choice.label())
-            .on_hover_text(choice.summary());
-        crate::a11y::radio(response, *level == choice);
-    }
-    before != *level
-}
 
 /// Most intermediate drag events recorded for one gesture; further motion only updates
 /// the canvas. The final position on release is always recorded as well.
@@ -321,7 +225,7 @@ pub fn spring_profile_row(profile: motion_animation::spring::SpringProfile) -> S
     )
 }
 
-/// List of A06 spring profiles (the starting points of the character springs). `coefficients` adds m, k and c (level 3).
+/// List of A06 spring profiles (the starting points of the character springs). `coefficients` adds m, k and c (expert tools).
 pub fn spring_profiles_ui(ui: &mut egui::Ui, coefficients: bool) {
     use motion_animation::spring::SpringProfile;
     for profile in SpringProfile::ALL {
@@ -359,41 +263,6 @@ mod tests {
             assert!(!spring_profile_row(profile).starts_with(profile.name()));
         }
         assert!(spring_profile_row(SpringProfile::Wobbly).contains("joustaa yli"));
-    }
-
-    #[test]
-    fn levels_are_cumulative_and_default_to_script() {
-        assert_eq!(UiLevel::default(), UiLevel::Script);
-        let tools = [
-            Tool::EventInspector,
-            Tool::VisemeCheck,
-            Tool::PoseControls,
-            Tool::PhysicsProfile,
-            Tool::SwapTriggers,
-            Tool::RuleList,
-            Tool::RigTools,
-            Tool::SpringParameters,
-            Tool::AdvancedTab,
-        ];
-        let count = |level: UiLevel| tools.iter().filter(|t| level.shows(**t)).count();
-        assert_eq!(count(UiLevel::Script), 1);
-        assert_eq!(count(UiLevel::Visual), 5);
-        assert!(UiLevel::Visual.shows(Tool::SwapTriggers));
-        assert!(!UiLevel::Script.shows(Tool::SwapTriggers));
-        assert_eq!(count(UiLevel::Deep), tools.len());
-        for tool in tools {
-            if UiLevel::Script.shows(tool) {
-                assert!(UiLevel::Visual.shows(tool));
-            }
-            if UiLevel::Visual.shows(tool) {
-                assert!(UiLevel::Deep.shows(tool));
-            }
-        }
-        assert_eq!(
-            UiLevel::ALL.map(UiLevel::number),
-            [1, 2, 3],
-            "levels are numbered 1-3"
-        );
     }
 
     #[test]

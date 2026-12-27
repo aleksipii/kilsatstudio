@@ -235,7 +235,7 @@ impl Studio {
             return;
         }
         let Some(picker) = self.file_picker else {
-            self.status = "Tallenna nimellä: kirjoita uusi polku MotionScript-välilehden polkukenttään ja paina Tallenna.".into();
+            self.status = "Tallenna nimellä: kirjoita uusi polku käsikirjoitustekstin polkukenttään (asiantuntijatyökalut) ja paina Tallenna.".into();
             return;
         };
         if let Some(path) = picker(Purpose::SaveAs, &self.script_path) {

@@ -631,11 +631,11 @@ impl SetDressing {
                     ui.label("Korkeus");
                     ui.add(egui::DragValue::new(&mut self.height).range(10.0..=2000.0).suffix(" px")).named("Korkeus");
                     for plane in [Plane::Background, Plane::Foreground] {
-                        ui.selectable_value(&mut self.plane, plane, plane_label(plane));
+                        ui.selectable_value(&mut self.plane, plane, plane_label(plane)).on_hover_text("Uuden esineen taso suhteessa hahmoihin");
                     }
                 });
                 ui.horizontal(|ui| {
-                    if ui.button("Lisää keskelle lattiaa").clicked() {
+                    if ui.button("Lisää keskelle lattiaa").on_hover_text("Lisää valitun esineen lattian keskelle").clicked() {
                         if let Some(prop) = props.get(self.prop) {
                             let foot = Point {
                                 x: f64::from(width) / 2.0,
@@ -653,6 +653,7 @@ impl SetDressing {
                     }
                     if ui
                         .selectable_label(self.placing, "Sijoita napsauttamalla")
+                        .on_hover_text("Napsauta näyttämöä sijoittaaksesi esineen")
                         .clicked()
                     {
                         self.placing = !self.placing;

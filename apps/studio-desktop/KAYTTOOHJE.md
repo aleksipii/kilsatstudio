@@ -20,7 +20,7 @@ vaihe vaiheelta ruudun yläreunassa ja näyttää, mitä painiketta painetaan:
 - 3. Paina Toista liike ja katso, mitä tapahtuu.
 - 4. Lisää repliikki: + Tapahtuma, Repliikki, kirjoita sanat ja paina Käytä.
 - 5. Paina Tallenna ja anna työlle nimi.
-- 6. Valitse oikealta Vie video.
+- 6. Valitse ylhäältä vaihe 4 Vienti.
 - 7. Paina Vie pelkkä liike (äänetön). Kansio ehdotetaan valmiiksi.
 
 Voit ohittaa vaiheen, keskeyttää opastuksen tai aloittaa alusta milloin tahansa.
@@ -39,34 +39,47 @@ Ohjeet-ikkunan painikkeista (kapealla ikkunalla myös Lisää-valikosta).
 - **Aikajana**: alhaalla oleva viiva, joka näyttää, mitä tapahtuu ja milloin.
   Napsauta viivainta siirtääksesi toistopäätä.
 - **Näyttämö**: keskellä oleva kuva kohtauksesta. Voit vetää hahmoa hiirellä.
-- **Vie**: tekee valmiista kohtauksesta videon tai kuvasarjan oikealla olevalla
-  Vie video -välilehdellä.
+- **Vie**: tekee valmiista kohtauksesta videon tai kuvasarjan vaiheessa
+  4 Vienti.
 
 **Näin tallennat.** Paina Tallenna ylhäältä (Cmd+S) ja valitse nimi ja kansio.
 Esimerkkiä ja uutta projektia ei ole tallennettu, ennen kuin teet tämän.
 Kumoa peruu viimeisen muutoksen.
 
-**Näin viet videon.** Valitse oikealta Vie video. Anna uusi tuloskansio tai
+**Näin viet videon.** Valitse ylhäältä vaihe 4 Vienti. Anna uusi tuloskansio tai
 paina Valitse kansio. Jos kohtauksessa on repliikkejä ja haluat niille äänen,
-valmistele ääni Puhe-välilehdellä ja paina Vie kohtaus. Ilman ääntä paina Vie
+valmistele ääni vaiheen 3 Esikatselu Puhe-välilehdellä ja paina Vie kohtaus. Ilman ääntä paina Vie
 pelkkä liike (äänetön).
 
 **Mistä saat apua.** Vie hiiri painikkeen päälle, niin näet mitä se tekee.
 Alapalkki kertoo, mitä juuri tapahtui. Pikanäppäimet löytyvät tämän oppaan
 viimeiseltä sivulta. Jos jokin ei toimi, katso sivu Jos jokin ei toimi.
 
-**Lisää työkaluja.** Ylhäällä oleva Taso määrää, kuinka monta työkalua näkyy.
-Sovellus aukeaa tasolla 1 · Käsikirjoitus. Pään asento, avainruudut, Esine
-käteen, Näyttö ja Kamera ja kuvakoko näkyvät Muokkaa-välilehdellä tasolla
-2 · Visuaalinen. Lisäasetukset-välilehti, säännöt ja nivelten työkalut
-näkyvät tasolla 3 · Syvä.
+**Neljä vaihetta.** Ylärivin vaiheet etenevät työn järjestyksessä. Voit
+siirtyä mihin tahansa vaiheeseen milloin vain (Cmd+1 … Cmd+4).
+
+- **1 Käsikirjoitus**: vuorosanat, käsikirjoituksesta luonti ja uudet kohtaukset.
+- **2 Hahmot ja paikat**: oikealla Hahmo ja ääni tai Tausta ja lavastus.
+- **3 Esikatselu**: näyttämö ja aikajana. Vasen **Kirjasto** ja oikea
+  **Ominaisuudet** (Muokkaa, Puhe) avataan ja suljetaan näyttämön otsikkorivin
+  painikkeista. Siellä on myös Haamuruudut ja IK-ohjaimet.
+- **4 Vienti**: valittu kohtaus, otokset ja koko projektin kooste.
+
+**Asiantuntijatyökalut** (ylärivin valinta) näyttää Lisäasetukset-välilehden,
+säännöt, rig- ja nivelten työkalut, jousien kertoimet, puheen polut ja
+asennuksen sekä Käsikirjoitus-vaiheen MotionScript-tekstin. Mitään ei poistu
+projektista, kun valinnan ottaa pois.
+
+**Projektin asetukset** (ylärivin painike) sisältää Ei tekoälyä -tilan, kuvan
+koon ja ruutunopeuden, resurssit sekä kohtausten ja hahmojen lisäämisen,
+kopioimisen ja poistamisen.
 
 **Uusi jakso** (vasemmalla) aloittaa uuden projektin mallipohjasta: Tyhjä,
 Yhden hahmon esittely tai Kahden hahmon keskustelu.
 
 ## 2. Avaa ja tallenna projekti
 
-Avaa vasemman paneelin Luo animaatio vuorosanoista -osio tai MotionScript-välilehti.
+Avaa vaiheen 1 Käsikirjoitus Luo animaatio vuorosanoista -osio tai, asiantuntijatyökalut päällä, MotionScript-näkymä.
 Macissa yläpalkin Avaa… (Cmd+O) avaa tiedostonvalintaikkunan, josta valitset
 .kilsat- tai YAML-tiedoston. Tallenna nimellä… (Cmd+Shift+S) kysyy uuden nimen
 ja kansion. Muilla alustoilla kirjoita projektitiedoston koko polku; Avaa lukee
@@ -125,7 +138,7 @@ sisällön ja kuvituksen; anna tallennuspolku uudelleen tarvittaessa.
 + Uusi kohtaus lisää nykyiseen projektiin tyhjän 10 sekunnin kohtauksen nykyisillä
 hahmoilla. Valitse haluttu kohtaus vasemmalta KOHTAUKSET-listasta.
 
-Projektin lisätyökalut -osiosta löydät kohtauksen keston ja kuvakoon asetukset,
+Projektin asetukset -ikkunasta löydät kohtauksen keston ja kuvakoon asetukset,
 hahmojen lisäämisen sekä kohtausten kopioinnin, järjestyksen ja poiston.
 
 Tikku-ukkostudio:
@@ -139,7 +152,7 @@ Valitse vasemmalta kohtaus ja hahmo. Pysäytä toisto, siirrä aikajanan toistop
 haluttuun aikaan ja vedä hahmoa näyttämöllä Hahmot-tilassa. Oikealla Muokkaa ›
 Pään asento säätää päätä; Lisää pään avainruutu tallentaa asennon.
 Hahmorakenteen nivelten avainruudut -osiossa voit muokata muita niveliä.
-Kuvitus-tilassa valitset ja muokkaat taustojen ja esineiden tasoja.
+Vaiheessa 2 valitset ja muokkaat taustojen ja esineiden tasoja.
 
 Valitse olemassa oleva projektikansio ja anna uusi koko .kilsat-tiedostopolku
 ennen tallentamista. Esimerkin avaaminen tyhjentää tallennuspolun.
@@ -232,8 +245,8 @@ Tavallinen esikatselu liikuttaa hahmoa vedettäessä. Kuvitusta käyttävässä
 koostetussa esikatselussa valintakehys liikkuu vedon aikana ja hahmon kuva päivittyy
 vapautuksen jälkeen.
 
-Vaihtosarjat ja laukaisimet: valitse yläpalkista taso 2 · Visuaalinen ja avaa
-oikealla Muokkaa › Vaihtosarjat ja laukaisimet. Sido näppäin suun, käden, esineen
+Vaihtosarjat ja laukaisimet: avaa vaiheen 3 Esikatselu oikealta
+Muokkaa › Vaihtosarjat ja laukaisimet. Sido näppäin suun, käden, esineen
 tai asennon vaihtoon. Tallenna laukaisimet (Cmd+Shift+R) kirjoittaa toiston aikana painetut
 näppäimet aikajanalle ruudun tarkkuudella; näyttämön kulmassa näkyy pieni
 näppäinselite, joka väistää hahmojen kasvoja.
@@ -262,7 +275,7 @@ Jos kamera ei avaudu, tarkista macOS:n Järjestelmäasetukset › Tietosuoja ja 
 
 ## 6. Käsikirjoituksesta animaatioksi
 
-Avaa vasemmalta Luo animaatio vuorosanoista. Kirjoita yksi vuorosana riville
+Avaa vaiheen 1 Käsikirjoitus Luo animaatio vuorosanoista -osio. Kirjoita yksi vuorosana riville
 muodossa HAHMON_TUNNUS: teksti. Käytä osiossa näkyviä projektin hahmotunnuksia.
 Esimerkiksi EMMA: Hei! ja seuraavalle riville ALEX: Terve!
 
@@ -278,16 +291,17 @@ tai englantia.
 
 ## 7. Puhe ja suomenkielinen ääni
 
-Avaa oikealta Puhe ja valitse hahmon puheääni. Suomen puhe käyttää Piperiä ja
+Valitse hahmon puheääni vaiheessa 2 Hahmot ja paikat (tai vaiheen 3 Puhe-välilehdellä). Suomen puhe käyttää Piperiä ja
 fi-fi-kieltä. Anna asennetun Piper-profiilin polku tai luo profiili asennetuista
 tiedostoista samassa näkymässä; tarkemmat vaiheet ovat luvussa 11.
 
-Englannin puhe käyttää Kokoroa. Kokoron asennus -osiossa voit yhdistää olemassa
+Englannin puhe käyttää Kokoroa. Kokoron asennus -osiossa (vaiheen 3
+Puhe-välilehti; kehittäjäversiossa asiantuntijatyökalut) voit yhdistää olemassa
 olevan paikallisen asennuksen tai asentaa mallin erillisellä lataussuostumuksella.
 Kokoron asennus tarvitsee Python 3.10–3.12:n.
 
 Valitse hahmon ääni ja paina Valmistele kohtauksen ääni. Odota valmistumista ja
-paina alhaalta Toista ääni. Kokoron testipuhe on erillinen asennustesti;
+paina vaiheessa 3 alhaalta Toista ääni. Kokoron testipuhe on erillinen asennustesti;
 se ei lisää vuorosanaa kohtaukseen.
 
 Voit myös tuoda oman paikallisen WAV-äänitteen valitun Repliikki-tapahtuman
@@ -303,11 +317,11 @@ Sen avulla voit kokeilla toistoa ja vientiä ilman mallin lataamista.
 
 ## 8. Kuvitus ja resurssit
 
-Tallenna projekti ensin .kilsat-muodossa. Vasemman Projektin lisätyökalut › Resurssit -osion kautta tuot
+Tallenna projekti ensin .kilsat-muodossa. Projektin asetukset › Resurssit -osion kautta tuot
 paikallisen PNG/JPEG-kuvan tai muun tiedoston projektin kansioon. Anna resurssin
 tunnus sekä tuotavan tiedoston koko polku.
 
-Valitse näyttämöltä Kuvitus-tila ja oikealta Muokkaa. Kuvituksen työkalut löytyvät
+Valitse vaiheessa 2 oikealta Tausta ja lavastus. Kuvituksen työkalut löytyvät
 sieltä. Resurssin tuominen luetteloon ei vielä sijoita kuvaa näyttämölle: lisää
 kuvataso ja valitse sille tuotu kuvatunnus.
 
@@ -316,11 +330,11 @@ kansio ja siihen suhteutetut resurssit on pidettävä yhdessä siirrettäessä.
 
 ## 9. Vie video tai kohtauskooste
 
-Valmistele ensin valitun kohtauksen ääni Puhe-välilehdellä. Myös äänetön liike
+Valmistele ensin valitun kohtauksen ääni vaiheen 3 Puhe-välilehdellä. Myös äänetön liike
 näkyy näyttämöllä ennen äänen valmistelua, mutta kohtauksen vienti tarvitsee
 valmistellun kohtauksen.
 
-Avaa oikealta Vie video. Valitse MP4 ja anna paikallisen FFmpeg-ohjelman koko
+Avaa vaihe 4 Vienti. Valitse MP4 ja anna paikallisen FFmpeg-ohjelman koko
 polku. Ohjelma ei lataa videokooderia automaattisesti. Anna uudelle tuloskansiolle
 koko polku; kansiota ei saa olla vielä olemassa. Paina Vie kohtaus.
 Ilman ääntä paina Vie pelkkä liike (äänetön): se ei vaadi äänen valmistelua.
@@ -343,7 +357,7 @@ Punainen virheilmoitus kertoo, mikä vaihe epäonnistui.
 Muokkaus estyy toiston tai taustatyön aikana: keskeytä toisto tai odota työn
 valmistumista. MotionScript-muokkauksen jälkeen paina Tarkista.
 
-MotionScript-välilehden **Muotoile** kirjoittaa YAMLin yhtenäiseen muotoon:
+MotionScript-näkymän (asiantuntijatyökalut) **Muotoile** kirjoittaa YAMLin yhtenäiseen muotoon:
 osiot omille riveilleen ja lyhyet avainkehykset, pisteet ja värit yhdelle
 riville. Data ei muutu, ja Kumoa palauttaa edellisen tekstin. Tiedoston alun ja
 osioiden yläpuolen kommentit säilyvät. Osion sisällä olevat kommentit poistuvat,
@@ -351,11 +365,11 @@ ja tilaviesti kertoo niiden määrän. Avaimet, arvot ja kommentit näkyvät
 editorissa eri väreillä. Jos Tarkista tai Muotoile löytää YAML-virheen,
 **Siirry virheeseen** vie kursorin virheen riville ja sarakkeeseen.
 
-Puuttuva ääni: avaa Puhe, tarkista Piper-profiili, Kokoron asennus tai WAV-polku ja valmistele
+Puuttuva ääni: avaa vaiheen 3 Puhe (polut näkyvät asiantuntijatyökaluilla), tarkista Piper-profiili, Kokoron asennus tai WAV-polku ja valmistele
 kohtauksen ääni. Puuttuva MP4: tarkista FFmpeg-polku ja käytä uutta tuloskansiota.
 
-Tekniset raportit, Metal-tarkistus ja puheen kohdistus löytyvät oikean paneelin
-Lisäasetukset-välilehdeltä. Ne eivät ole tarpeen ensimmäisen hahmoliikkeen luontiin.
+Tekniset raportit, Metal-tarkistus ja puheen kohdistus löytyvät asiantuntijatyökaluista:
+vaiheen 3 oikean paneelin Lisäasetukset-välilehdeltä. Ne eivät ole tarpeen ensimmäisen hahmoliikkeen luontiin.
 
 Mac-lataus: pura ladattu ZIP ja mahdollinen sen sisällä oleva ZIP. Avaa Koeta
 Studio.app Finderissä. Lataaminen ei käynnistä sovellusta. Jos macOS
@@ -371,7 +385,7 @@ PCM16 -WAVin. Tyhjä polku käyttää hahmon paikallista puheääntä. Anna ensi
 olemassa oleva projektikansio; mitatut äänet tallentuvat sen assets-kansioon.
 Kumoa palauttaa lähteen mutta ei poista tuotettuja WAV-tiedostoja.
 
-Suomen puhetta varten valitse oikealta Puhe › hahmon puheääni › Piper, kieli
+Suomen puhetta varten valitse vaiheessa 2 hahmon puheääni › Piper, kieli
 fi-fi ja asennetun profiilin tunnus, esimerkiksi piper_harri. Anna Piperin
 asetustiedoston koko polku samalle välilehdelle. Uuden profiilin voit luoda siellä
 valitsemalla asennetun Piper-ohjelman, ONNX-mallin, mallin JSON-asetukset ja
@@ -386,7 +400,7 @@ julkaisuääneksi. Tarkista valitun mallin ja tuotannon käyttöoikeudet eriksee
 Automaattinen suun liike on myös suomeksi nimetty arvio; se ei ole mitattu
 äänikohdistus.
 
-Kun ohjaus on valmis, avaa Vie video › Koko projekti / kohtauskooste ja
+Kun ohjaus on valmis, avaa vaihe 4 Vienti › Koko projekti / kohtauskooste ja
 valmistele kooste. MP4 Full HD · suoratoisto käyttää enintään 1920×1080 /
 24 fps / {{STREAM_SECONDS}} sekuntia ja kirjoittaa videota ilman PNG-välitiedostoja.
 Kuvakokoa tai ruutunopeutta ei pienennetä automaattisesti. Viennin
@@ -415,7 +429,7 @@ hiukset, ylä- ja alaosa sekä värit. Kokeile esikatselussa ilmettä, suuta ja
 räpäytystä. Anna hahmon tunnus ja paina Lisää projektiin; hahmo lisätään
 valittuun kohtaukseen. Kumoa poistaa sen.
 
-Taustarakentaja: valitse näyttämöltä Kuvitus-tila ja oikealta Muokkaa. Valitse
+Taustarakentaja: valitse vaiheessa 2 oikealta Tausta ja lavastus. Valitse
 paikka, vuorokaudenaika, kerrokset, värit ja esineet ja paina Rakenna tausta.
 Kauko- ja keskikerros liikkuvat kameraa hitaammin ja etukerros nopeammin.
 Poista tausta poistaa sen. Rakentamisen ja poiston voi kumota.
