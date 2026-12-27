@@ -15,6 +15,12 @@ pub(crate) enum Purpose {
     SaveAs,
     /// Choose a program (FFmpeg); no file-type filter.
     Program,
+    /// Any file to copy into the project.
+    Any,
+    Video,
+    Audio,
+    /// An existing folder.
+    Folder,
 }
 
 /// Asks the user for a path; `None` when cancelled. The second argument is
@@ -45,6 +51,18 @@ fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
         }
         return dialog.pick_file();
     }
+    let choose = match purpose {
+        Purpose::Any => return rfd::FileDialog::new().pick_file(),
+        Purpose::Folder => return rfd::FileDialog::new().pick_folder(),
+        Purpose::Video => Some(("Video", &["mp4", "mov", "m4v"][..])),
+        Purpose::Audio => Some(("WAV-äänite", &["wav"][..])),
+        _ => None,
+    };
+    if let Some((name, extensions)) = choose {
+        return rfd::FileDialog::new()
+            .add_filter(name, extensions)
+            .pick_file();
+    }
     let mut dialog = rfd::FileDialog::new()
         .add_filter("Koeta Studio -projekti (.kilsat)", &["kilsat"])
         .add_filter("MotionScript-käsikirjoitus (YAML)", &["yaml", "yml"]);
@@ -52,7 +70,7 @@ fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
         dialog = dialog.set_directory(folder);
     }
     match purpose {
-        Purpose::Program => None,
+        Purpose::Program | Purpose::Any | Purpose::Video | Purpose::Audio | Purpose::Folder => None,
         Purpose::Open => dialog.set_title("Avaa projekti").pick_file(),
         Purpose::SaveAs => {
             let name = current
@@ -221,9 +239,13 @@ impl Studio {
         }
     }
 
-    /// Tallenna / Cmd+S. Without a path, asks for one like Tallenna nimellä.
+    /// Tallenna / Cmd+S. Without a path the project gets its own new folder.
     pub(crate) fn save_now(&mut self) {
-        if self.script_path.trim().is_empty() && self.file_picker.is_some() {
+        if self.script_path.trim().is_empty() && self.projects_dir.is_some() {
+            if self.document_idle() {
+                self.save_automatically();
+            }
+        } else if self.script_path.trim().is_empty() && self.file_picker.is_some() {
             self.save_as_dialog();
         } else {
             self.save_script();

@@ -253,6 +253,7 @@ pub enum Action {
     Apply(Box<Draft>),
     Remove(usize),
     ImportVideo(String),
+    ChooseVideo,
     CancelImport,
     RetryDecode,
 }
@@ -295,6 +296,8 @@ pub struct View<'a> {
     pub images: &'a [String],
     pub enabled: bool,
     pub importing: bool,
+    /// Basic use: pick the video in a file panel instead of typing its path.
+    pub choose_file: bool,
     pub decode_status: &'a [String],
     pub has_failures: bool,
 }
@@ -517,11 +520,17 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
         ui.separator();
         ui.label("Tuo video (.mp4, .mov, .m4v) projektin kansioon assets/screens");
         ui.horizontal(|ui| {
-            ui.add(crate::a11y::line(&mut panel.import_path)).named("Tuotavan videon polku");
+            if !view.choose_file {
+                ui.add(crate::a11y::line(&mut panel.import_path)).named("Tuotavan videon polku");
+            }
             if view.importing {
                 ui.spinner();
                 if ui.button("Peru tuonti").clicked() {
                     action = Some(Action::CancelImport);
+                }
+            } else if view.choose_file {
+                if ui.button("Valitse video…").clicked() {
+                    action = Some(Action::ChooseVideo);
                 }
             } else if ui.button("Tuo video").clicked() {
                 action = Some(Action::ImportVideo(panel.import_path.trim().to_owned()));

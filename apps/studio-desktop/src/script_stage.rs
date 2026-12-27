@@ -109,8 +109,25 @@ impl Studio {
                     ui.weak("Puheohjaus käyttää oikeita WAV-kestoja, lisää reaktio-otoksia ja säilyttää muokattavan lähteen. Valitse hahmojen äänet vaiheessa 2 Hahmot ja paikat.");
                     if self.direction_imports_for!=self.quick_start.dialogue {self.direction_imports.clear();self.direction_imports_for=self.quick_start.dialogue.clone();}
                     egui::CollapsingHeader::new("Omat WAV-äänet repliikeille (valinnainen)").show(ui,|ui|{
+                        let picker=self.file_picker.filter(|_|self.automatic_paths());
                         if let Some(script)=&self.script {match motion_script::auto_direction::parse_dialogue(&self.quick_start.dialogue,script){
-                            Ok(lines)=>{for line in lines{ui.label(format!("Rivi {} · {}: {}",line.source_line,line.actor,line.text));ui.add(crate::a11y::line(self.direction_imports.entry(line.source_line).or_default()).hint_text("WAV-polku tai tyhjä: käytä hahmon puheääntä")).named(format!("Rivin {} WAV-polku", line.source_line));}},
+                            Ok(lines)=>{for line in lines{
+                                ui.label(format!("Rivi {} · {}: {}",line.source_line,line.actor,line.text));
+                                let path=self.direction_imports.entry(line.source_line).or_default();
+                                if let Some(picker)=picker {
+                                    ui.horizontal_wrapped(|ui|{
+                                        if ui.button("Valitse äänite…").named(format!("Valitse äänite riville {}",line.source_line)).clicked(){
+                                            if let Some(chosen)=picker(file_dialog::Purpose::Audio,path){*path=chosen.to_string_lossy().into_owned();}
+                                        }
+                                        if !path.is_empty(){
+                                            ui.label(projects::file_name(Path::new(path.as_str())));
+                                            if ui.button("Poista äänite").clicked(){path.clear();}
+                                        }
+                                    });
+                                } else {
+                                    ui.add(crate::a11y::line(path).hint_text("WAV-polku tai tyhjä: käytä hahmon puheääntä")).named(format!("Rivin {} WAV-polku", line.source_line));
+                                }
+                            }},
                             Err(error)=>{ui.weak(error);}
                         }}
                         ui.weak("Tuodun WAVin on oltava 24 kHz mono PCM16. Vuorosanojen muuttaminen tyhjentää nämä sidonnat.");
@@ -119,7 +136,7 @@ impl Studio {
                 });
                 ui.separator();
                 ui.label("2. Valmistele puhe");
-            ui.weak("Valitse vaiheessa 2 Hahmot ja paikat hahmon ääni: Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite. Piper tarvitsee erikseen asennetun mallin ja profiilin.");
+            ui.weak("Valitse vaiheessa 2 Hahmot ja paikat hahmon ääni: Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite.");
                 ui.add_enabled_ui(idle && self.script.is_some(), |ui| {
                     if ui.button("Valmistele kohtauksen ääni").on_hover_text("Tekee kohtauksen kaikkien repliikkien puheen tällä koneella").clicked() {
                         self.prepare_scene_audio();
@@ -129,10 +146,16 @@ impl Studio {
                     ui.label("Ääni valmis. Kuuntele Esikatselussa Toista ääni -painikkeella.");
                 }
                 ui.label("3. Tallenna projekti");
-                field(ui, "Projektikansio (koko polku)", &mut self.project_root);
-                field(ui, "Projektitiedosto (.kilsat, projektikansion sisällä). Tallennus korvaa tiedoston.", &mut self.script_path);
+                if !self.automatic_paths() {
+                    field(ui, "Projektikansio (koko polku)", &mut self.project_root);
+                    field(ui, "Projektitiedosto (.kilsat, projektikansion sisällä). Tallennus korvaa tiedoston.", &mut self.script_path);
+                } else if self.script_path.trim().is_empty() {
+                    ui.weak("Projekti saa oman kansion Dokumentit-kansion Koeta Studio -kansioon. Mitään ei korvata.");
+                } else {
+                    ui.weak(format!("Tiedosto: {}", projects::file_name(Path::new(&self.script_path))));
+                }
                 ui.add_enabled_ui(idle, |ui| {
-                    if ui.button("Tallenna projekti").on_hover_text("Tallentaa projektin yllä olevaan tiedostoon").clicked() {
+                    if ui.button("Tallenna projekti").on_hover_text("Tallentaa projektin · Cmd+S").clicked() {
                         self.save_now();
                     }
                 });

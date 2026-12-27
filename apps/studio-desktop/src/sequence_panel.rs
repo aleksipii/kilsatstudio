@@ -91,6 +91,9 @@ pub struct Panel {
     status: String,
     destination: String,
     ffmpeg: String,
+    /// Basic use: no path fields; exports go to new folders under `auto_parent`.
+    automatic: bool,
+    auto_parent: Option<std::path::PathBuf>,
     export_choice: ExportChoice,
     captions: motion_script::CaptionMode,
     /// Shot statuses for the storyboard sheet; owned by the studio.
@@ -122,6 +125,8 @@ impl Default for Panel {
             status: "Valmistele projektin ääni ennen toistoa tai vientiä.".into(),
             destination: String::new(),
             ffmpeg: String::new(),
+            automatic: false,
+            auto_parent: None,
             export_choice: ExportChoice::Png,
             captions: motion_script::CaptionMode::default(),
             production: Default::default(),
@@ -134,6 +139,31 @@ impl Panel {
         if self.ffmpeg.trim().is_empty() {
             self.ffmpeg = ffmpeg.to_string_lossy().into_owned();
         }
+    }
+
+    pub fn set_automatic_paths(&mut self, automatic: bool, parent: Option<std::path::PathBuf>) {
+        self.automatic = automatic;
+        self.auto_parent = parent;
+    }
+
+    /// The typed folder, or in basic use a new one.
+    fn export_folder(&self) -> Result<String, String> {
+        if !self.automatic {
+            return Ok(self.destination.clone());
+        }
+        let parent = self
+            .auto_parent
+            .as_ref()
+            .ok_or("Vientikansiota ei ole käytettävissä.")?;
+        std::fs::create_dir_all(parent).map_err(|e| {
+            format!(
+                "Viennit-kansiota ei voitu luoda: {}",
+                crate::file_dialog::io_error(&e)
+            )
+        })?;
+        Ok(crate::projects::unused_path(parent, "Koko jakso")?
+            .to_string_lossy()
+            .into_owned())
     }
 
     pub fn stop_transport(&mut self) {
@@ -339,7 +369,11 @@ impl Panel {
                         Ok(report) => format!(
                             "Viety {} kuvaruutua kansioon {}",
                             report.frame_count,
-                            report.output_directory.display()
+                            if self.automatic {
+                                crate::projects::file_name(&report.output_directory)
+                            } else {
+                                report.output_directory.display().to_string()
+                            }
                         ),
                         Err(error) => format!("Kohtauskoosteen vienti: {error}"),
                     };
@@ -482,8 +516,12 @@ impl Panel {
                         crate::fmt_ui::Num(self.desired as f64 / 24000.0),
                         crate::fmt_ui::Num(end as f64 / 24000.0)
                     ));
-                    ui.label("Uuden tuloskansion koko polku");
-                    ui.add(crate::a11y::line(&mut self.destination)).named("Uuden tuloskansion koko polku");
+                    if self.automatic {
+                        ui.weak("Vienti tallentuu uuteen kansioon projektin Viennit-kansiossa.");
+                    } else {
+                        ui.label("Uuden tuloskansion koko polku");
+                        ui.add(crate::a11y::line(&mut self.destination)).named("Uuden tuloskansion koko polku");
+                    }
                     ui.horizontal(|ui| {
                         ui.label("Tiedostomuoto");
                         ui.selectable_value(
@@ -528,8 +566,12 @@ impl Panel {
                     }
                     if self.export_choice==ExportChoice::StreamingMp4 {ui.weak(format!("{}; tämä ei mittaa puheen valmistelua.", crate::studio_help::streaming_summary()));}
                     if matches!(self.export_choice,ExportChoice::Mp4|ExportChoice::StreamingMp4|ExportChoice::Animatic|ExportChoice::Gif|ExportChoice::WebM) {
-                        ui.label("Paikallisen FFmpeg-ohjelman koko polku");
-                        ui.add(crate::a11y::line(&mut self.ffmpeg)).named("Paikallisen FFmpeg-ohjelman koko polku");
+                        if !self.automatic {
+                            ui.label("Paikallisen FFmpeg-ohjelman koko polku");
+                            ui.add(crate::a11y::line(&mut self.ffmpeg)).named("Paikallisen FFmpeg-ohjelman koko polku");
+                        } else if self.ffmpeg.trim().is_empty() {
+                            ui.weak("Videokooderia (FFmpeg) ei löytynyt. Valitse se yllä Vie video -kohdassa tai valitse PNG tai SVG.");
+                        }
                     }
                     if ui
                         .add_enabled(
@@ -538,13 +580,15 @@ impl Panel {
                         )
                         .clicked()
                     {
-                        match export_request(
-                            self.export_choice,
-                            &self.destination,
-                            &self.ffmpeg,
-                            &prepared.script.project.title,
-                            &self.production,
-                        ) {
+                        match self.export_folder().and_then(|folder| {
+                            export_request(
+                                self.export_choice,
+                                &folder,
+                                &self.ffmpeg,
+                                &prepared.script.project.title,
+                                &self.production,
+                            )
+                        }) {
                             Err(error) => self.status = error,
                             Ok((destination, format)) => {
                                 if let Some(player) = &self.player {

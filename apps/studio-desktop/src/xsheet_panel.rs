@@ -248,17 +248,24 @@ impl crate::Studio {
             ui.radio_value(&mut self.xsheet.format, Format::Csv, "CSV");
             ui.radio_value(&mut self.xsheet.format, Format::Text, "Teksti");
         });
+        let automatic = self.automatic_paths();
         ui.horizontal(|ui| {
-            ui.add(
-                crate::a11y::line(&mut self.xsheet.path)
-                    .hint_text("polku, esim. xsheet.csv")
-                    .desired_width(180.0),
-            )
-            .named("X-sheetin tallennuspolku");
+            if !automatic {
+                ui.add(
+                    crate::a11y::line(&mut self.xsheet.path)
+                        .hint_text("polku, esim. xsheet.csv")
+                        .desired_width(180.0),
+                )
+                .named("X-sheetin tallennuspolku");
+            }
             if ui
                 .add_enabled(
-                    !self.xsheet.path.trim().is_empty(),
-                    egui::Button::new("Vie"),
+                    automatic || !self.xsheet.path.trim().is_empty(),
+                    egui::Button::new(if automatic {
+                        "Vie Viennit-kansioon"
+                    } else {
+                        "Vie"
+                    }),
                 )
                 .clicked()
             {
@@ -266,11 +273,35 @@ impl crate::Studio {
                     Format::Csv => sheet.to_csv(),
                     Format::Text => sheet.to_text(),
                 };
-                let path = PathBuf::from(self.xsheet.path.trim());
-                let path = if path.is_relative() {
-                    PathBuf::from(&self.project_root).join(path)
+                let path = if automatic {
+                    let extension = match self.xsheet.format {
+                        Format::Csv => "csv",
+                        Format::Text => "txt",
+                    };
+                    let Some(parent) = self.exports_dir() else {
+                        return;
+                    };
+                    if let Err(error) = std::fs::create_dir_all(&parent) {
+                        self.xsheet.status = format!(
+                            "Viennit-kansiota ei voitu luoda: {}",
+                            crate::file_dialog::io_error(&error)
+                        );
+                        return;
+                    }
+                    match crate::projects::unused_file(&parent, "xsheet", extension) {
+                        Ok(path) => path,
+                        Err(error) => {
+                            self.xsheet.status = error;
+                            return;
+                        }
+                    }
                 } else {
-                    path
+                    let path = PathBuf::from(self.xsheet.path.trim());
+                    if path.is_relative() {
+                        PathBuf::from(&self.project_root).join(path)
+                    } else {
+                        path
+                    }
                 };
                 self.xsheet.status = match self.xsheet.tx.try_send(Task::Export { path, contents })
                 {

@@ -292,7 +292,7 @@ impl Studio {
                     egui::CollapsingHeader::new("Kokoron asennus · englanninkielinen puhe")
                         .show(ui, |ui| self.kokoro_setup_ui(ui));
                 } else {
-                    ui.weak("Puhemoottorien asennus ja polut ovat asiantuntijatyökaluissa.");
+                    ui.weak("Ääni valitaan kohdasta Hahmon puheääni. Puhemoottorien asennus on asiantuntijatyökaluissa.");
                     if ui
                         .add(components::ActionButton::secondary("Näytä puheen asennus"))
                         .on_hover_text("Ottaa asiantuntijatyökalut käyttöön")
@@ -339,7 +339,7 @@ impl Studio {
 
     fn export_stage_ui(&mut self, ui: &mut egui::Ui) {
         ui.heading("Vie video");
-        ui.weak("Valittu kohtaus: valitse muoto ja uusi tuloskansio. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
+        ui.weak("Valittu kohtaus: valitse muoto. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
         self.export_ui(ui);
         ui.separator();
         let enabled = !self.busy && !self.export_busy && !self.diagnostics_busy;

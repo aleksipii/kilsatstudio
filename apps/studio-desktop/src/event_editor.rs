@@ -41,6 +41,7 @@ impl Draft {
         ui: &mut egui::Ui,
         actors: &[String],
         scene_duration: Option<f64>,
+        audio_choices: Option<&[String]>,
     ) -> bool {
         let (at, actor) = match &mut self.event {
             Event::Move { at, actor, .. }
@@ -210,9 +211,31 @@ impl Draft {
                     *audio = imported.then(String::new);
                 }
                 if let Some(path) = audio {
-                    ui.label("Äänitiedoston polku");
-                    ui.add(crate::a11y::line(path).char_limit(4096))
-                        .named("Äänitiedoston polku");
+                    if let Some(choices) = audio_choices {
+                        egui::ComboBox::from_label("Projektin äänite")
+                            .selected_text(if path.is_empty() {
+                                "Valitse äänite".to_owned()
+                            } else {
+                                crate::projects::file_name(std::path::Path::new(path))
+                            })
+                            .show_ui(ui, |ui| {
+                                for choice in choices {
+                                    let name =
+                                        crate::projects::file_name(std::path::Path::new(choice));
+                                    ui.selectable_value(path, choice.clone(), name);
+                                }
+                            })
+                            .named("Projektin äänite");
+                        if choices.is_empty() {
+                            ui.weak(
+                                "Tuo ensin äänite: Projektin asetukset, Resurssit · kuvat ja äänet.",
+                            );
+                        }
+                    } else {
+                        ui.label("Äänitiedoston polku");
+                        ui.add(crate::a11y::line(path).char_limit(4096))
+                            .named("Äänitiedoston polku");
+                    }
                 }
             }
         }
@@ -412,13 +435,13 @@ mod tests {
         let mut applied = true;
         let _ = ctx.run(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                applied = draft.ui(ui, &["EMMA".to_owned()], Some(12.0));
+                applied = draft.ui(ui, &["EMMA".to_owned()], Some(12.0), None);
             });
         });
         assert!(!applied);
         let output = ctx.run(Default::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                draft.ui(ui, &["EMMA".to_owned()], Some(12.0));
+                draft.ui(ui, &["EMMA".to_owned()], Some(12.0), None);
             });
         });
         let shown: String = output

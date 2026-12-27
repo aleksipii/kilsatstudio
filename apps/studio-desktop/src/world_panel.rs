@@ -13,6 +13,7 @@
 //! document-level test is not possible without a new artwork type.
 use crate::a11y::Named;
 use crate::art_editor::Editor as ArtEditor;
+use crate::file_dialog::{Picker, Purpose};
 use eframe::egui;
 use motion_art::{Document, Light};
 use motion_library::library::{Library, Policy};
@@ -123,6 +124,8 @@ type LoadResult = Result<Vec<Location>, String>;
 
 #[derive(Default)]
 pub(crate) struct WorldPanel {
+    /// Basic use: choose the library folder instead of typing it.
+    pub(crate) picker: Option<Picker>,
     path: String,
     locations: Vec<Location>,
     selected: usize,
@@ -193,8 +196,21 @@ impl WorldPanel {
             .default_open(false)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.add(egui::TextEdit::singleline(&mut self.path).hint_text("Kirjastokansio"))
+                    if let Some(picker) = self.picker {
+                        if ui.button("Valitse kirjastokansio…").clicked() {
+                            if let Some(folder) = picker(Purpose::Folder, &self.path) {
+                                self.path = folder.to_string_lossy().into_owned();
+                            }
+                        }
+                        if !self.path.is_empty() {
+                            ui.label(crate::projects::file_name(Path::new(&self.path)));
+                        }
+                    } else {
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.path).hint_text("Kirjastokansio"),
+                        )
                         .named("Kirjastokansio");
+                    }
                     let load = egui::Button::new("Lataa paikat");
                     if ui
                         .add_enabled(!busy && !self.path.trim().is_empty(), load)

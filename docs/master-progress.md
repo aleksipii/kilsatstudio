@@ -38,7 +38,14 @@ acceptance, and Kokoro listening and offline tests.
   UI for provenance, priority or enabled; the desktop app was not run for it; float equality across CPU architectures is
   unchecked; the export work-budget estimate ignores rule clips.
 
-Roadmap PR 3 (app shell with four stages, [inventory](design/app-shell-inventory.md)) is in review and not merged.
+- #312 (`36e337e`): roadmap PR 3, the four-stage application shell ([inventory](design/app-shell-inventory.md)). All 10
+  checks green. **Still open:** a hands-on walk through the stages, keyboard and VoiceOver, and the light and high-contrast
+  themes on the shell.
+
+Roadmap PR 2 ("no paths", branch `feat/no-paths`) is in review and not merged: automatic project and export folders, path
+fields moved under the expert tools. **Still open:** a packaged build with the speech bundle has not been built or run, so
+"prepares speech and exports without a typed path" is not accepted; the native file panels and "Näytä Finderissa" have not
+been clicked. Whether releases ship with the speech bundle (size, the open licence items) is the owner's decision.
 
 ## Merge wave — PRs #295, #297, #298, #300, #301, #304, #307 (2026-12-26)
 

@@ -187,6 +187,16 @@ impl Studio {
     /// is an error here: the destructive action must not run without a file.
     fn save_for_guard(&mut self) -> Result<(), String> {
         if self.script_path.trim().is_empty() {
+            if self.projects_dir.is_some() {
+                return if self.save_automatically() {
+                    Ok(())
+                } else {
+                    Err(format!(
+                        "Tallennus epäonnistui, joten muutoksia ei hylätty. {}",
+                        self.status
+                    ))
+                };
+            }
             return Err(
                 "Projektilla ei ole vielä tallennuspolkua. Käytä ensin Tallenna nimellä (Cmd+Shift+S) tai kirjoita polku käsikirjoitustekstin polkukenttään (asiantuntijatyökalut)."
                     .into(),
