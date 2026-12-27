@@ -77,10 +77,10 @@ impl Step {
             Step::AddLine => {
                 "Paina Esikatselussa oikealla Muokkaa-välilehdellä + Tapahtuma ja valitse Repliikki. Kirjoita hahmon sanat ja paina Käytä. Ääntä ei tarvita."
             }
-            Step::Save => "Paina Tallenna ylhäältä ja valitse työlle nimi ja kansio.",
+            Step::Save => "Paina Tallenna ylhäältä. Sovellus luo työlle oman kansion.",
             Step::OpenExport => "Valitse ylhäältä vaihe 4 Vienti.",
             Step::Export => {
-                "Paina Vie pelkkä liike (äänetön). Kansio on jo valmiiksi ehdotettu. Jos koneelta löytyi FFmpeg, tuloksena on MP4-video; muuten tulos on PNG-kuvasarja, ja MP4:n saat asentamalla tai valitsemalla FFmpegin Vienti-vaiheessa."
+                "Paina Vie pelkkä liike (äänetön). Sovellus valitsee kansion puolestasi. Jos koneelta löytyi FFmpeg, tuloksena on MP4-video; muuten tulos on PNG-kuvasarja, ja MP4:n saat asentamalla tai valitsemalla FFmpegin Vienti-vaiheessa."
             }
         }
     }
@@ -444,7 +444,7 @@ impl Studio {
                 self.inspector_tab = crate::InspectorTab::Edit;
             }
             Step::Export => {
-                if self.export_path.trim().is_empty() {
+                if self.export_path.trim().is_empty() && self.projects_dir.is_none() {
                     if let Some(home) = std::env::var_os("HOME") {
                         let title = self
                             .script

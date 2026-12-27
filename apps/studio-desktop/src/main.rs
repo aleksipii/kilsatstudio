@@ -52,6 +52,7 @@ mod onion_skin;
 mod playback;
 mod principle_hints;
 mod project_history;
+mod projects;
 mod quick_start;
 mod quit_menu;
 mod recovery;
@@ -88,6 +89,7 @@ mod ui_levels;
 mod ui_metrics;
 mod unsaved_guard;
 mod viseme_lane;
+mod voice_availability;
 mod voice_editor;
 mod webcam_pose;
 mod welcome;
@@ -145,6 +147,7 @@ fn main() -> eframe::Result {
             studio.file_picker = file_dialog::native();
             studio.folder_picker = file_dialog::native_folder();
             studio.svg_picker = svg_import_panel::native();
+            studio.projects_dir = projects::default_dir();
             studio.use_bundled_speech();
             studio.detect_ffmpeg();
             if let Some(path) = std::env::args().nth(1) {
@@ -462,6 +465,12 @@ struct Studio {
     setup_profile: Option<kokoro_setup::Profile>,
     /// Engines shipped inside the app; None for unpackaged developer builds.
     bundled_speech: Option<bundled_speech::BundledSpeech>,
+    /// Why the speech shipped with the app could not be used.
+    bundled_error: Option<String>,
+    /// Folder for automatically created projects; `None` keeps path fields.
+    projects_dir: Option<std::path::PathBuf>,
+    /// Destination of the latest export.
+    last_export: Option<std::path::PathBuf>,
     test_audio: Option<Arc<motion_audio::AudioBuffer>>,
     test_player: Option<playback::Playback>,
     diagnostics: runtime_check::Worker,
@@ -683,6 +692,9 @@ impl Default for Studio {
             setup_status: String::new(),
             setup_profile: None,
             bundled_speech: None,
+            bundled_error: None,
+            projects_dir: None,
+            last_export: None,
             test_audio: None,
             test_player: None,
             diagnostics: runtime_check::Worker::new(),
@@ -1116,9 +1128,17 @@ impl Studio {
         }
         let mut apply = false;
         let mut reset = false;
+        let expert = self.expert;
+        let voice_problem = self
+            .voice_draft
+            .as_ref()
+            .and_then(|draft| self.voice_problem(draft.voice.as_ref()?));
         egui::CollapsingHeader::new("Hahmon puheääni").default_open(true).show(ui, |ui| {
             ui.add_enabled_ui(!self.busy && !self.diagnostics_busy && !self.export_busy, |ui| {
-                if let Some(draft) = &mut self.voice_draft { apply = draft.ui(ui); }
+                if let Some(draft) = &mut self.voice_draft { apply = draft.ui(ui, expert); }
+                if let Some(problem) = &voice_problem {
+                    ui.colored_label(settings::warning_color(ui.visuals()), problem);
+                }
                 reset = ui.button("Palauta puheäänen luonnos").on_hover_text("Hylkää keskeneräiset muutokset ja palaa tallennettuun puheääneen").clicked();
             });
             ui.weak("Käytä tyhjentää keskeneräiset tapahtumamuokkaukset ja valmistellun kohtausäänen. Valmistele ääni uudelleen kuullaksesi valinnan.");
@@ -2322,7 +2342,14 @@ impl Studio {
         match file_dialog::write_atomic(Path::new(&self.script_path), self.source.as_bytes()) {
             Ok(()) => {
                 self.mark_saved();
-                self.status = format!("Käsikirjoitus tallennettu: {}", self.script_path);
+                self.status = format!(
+                    "Käsikirjoitus tallennettu: {}",
+                    if self.automatic_paths() {
+                        projects::file_name(Path::new(&self.script_path))
+                    } else {
+                        self.script_path.clone()
+                    }
+                );
                 true
             }
             Err(e) => {
@@ -3005,9 +3032,10 @@ impl Studio {
         }
         self.flush_text_edit();
         self.stop_playback();
-        let root = std::path::PathBuf::from(self.project_root.trim());
-        if !root.is_absolute() || !root.is_dir() {
-            self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
+        if !self.ensure_project_folder() {
+            if !self.automatic_paths() {
+                self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
+            }
             return;
         }
         let job = story_worker::Job::Story {
@@ -3025,11 +3053,13 @@ impl Studio {
         if !self.editing_idle() || self.setup_busy {
             return;
         }
-        let root = std::path::PathBuf::from(self.project_root.trim());
-        if !root.is_absolute() || !root.is_dir() {
-            self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
+        if !self.ensure_project_folder() {
+            if !self.automatic_paths() {
+                self.status = "Anna projektikansion koko polku (Projektin lisätyökalut › Projektikansio) ennen puheen valmistelua. Äänitiedostot tallennetaan sinne.".into();
+            }
             return;
         }
+        let root = std::path::PathBuf::from(self.project_root.trim());
         self.direction_generation = self.direction_generation.wrapping_add(1);
         let generation = self.direction_generation;
         let cancel = CancellationToken::new();
@@ -3667,14 +3697,19 @@ impl Studio {
                 images: &images,
                 enabled: self.editing_idle() && !self.setup_busy && !self.scene_playing(),
                 importing: self.screen_videos.import.is_some(),
+                choose_file: self.automatic_paths() && self.file_picker.is_some(),
                 decode_status: &status,
                 has_failures,
             };
             if let Some(action) = screen_cues::ui(ui, &mut self.screen_cues, view) {
                 self.screen_cue_action(action);
             }
-            ui.small("Videon tuonti ja esikatselun purku käyttävät samaa FFmpeg-polkua kuin videon vienti (ffprobe samasta kansiosta).");
-            field(ui, "Paikallinen FFmpeg-ohjelma (koko polku)", &mut self.ffmpeg_path);
+            if self.expert || self.projects_dir.is_none() {
+                ui.small("Videon tuonti ja esikatselun purku käyttävät samaa FFmpeg-polkua kuin videon vienti (ffprobe samasta kansiosta).");
+                field(ui, "Paikallinen FFmpeg-ohjelma (koko polku)", &mut self.ffmpeg_path);
+            } else if !self.export_tool_ready_for_mp4() {
+                self.ffmpeg_help_ui(ui);
+            }
         });
     }
     fn screen_cue_action(&mut self, action: screen_cues::Action) {
@@ -3695,7 +3730,22 @@ impl Studio {
                     self.screen_cues.draft = None;
                 }
             }
+            Action::ChooseVideo => {
+                let Some(picker) = self.file_picker else {
+                    return;
+                };
+                let Some(path) = picker(file_dialog::Purpose::Video, "") else {
+                    return;
+                };
+                self.screen_cue_action(Action::ImportVideo(path.to_string_lossy().into_owned()));
+            }
             Action::ImportVideo(path) => {
+                if self.automatic_paths()
+                    && self.script_path.trim().is_empty()
+                    && !self.save_automatically()
+                {
+                    return;
+                }
                 let target = self.screen_cues.draft.clone().or_else(|| {
                     let slots = screen_cues::slots(self.script.as_ref()?);
                     let (actor, slot) = slots.get(self.screen_cues.slot_index)?;
@@ -4409,12 +4459,14 @@ impl Studio {
         }
         self.flush_text_edit();
         self.stop_playback();
-        let root = std::path::PathBuf::from(self.project_root.trim());
-        if !root.is_absolute() || !root.is_dir() {
-            self.status =
-                "Anna olemassa olevan projektikansion koko polku ennen puheohjausta.".into();
+        if !self.ensure_project_folder() {
+            if !self.automatic_paths() {
+                self.status =
+                    "Anna olemassa olevan projektikansion koko polku ennen puheohjausta.".into();
+            }
             return;
         }
+        let root = std::path::PathBuf::from(self.project_root.trim());
         self.direction_generation = self.direction_generation.wrapping_add(1);
         let generation = self.direction_generation;
         let cancel = CancellationToken::new();
@@ -4777,7 +4829,14 @@ impl Studio {
                     if result.is_ok() {
                         self.tour.notify(tour::Event::Exported);
                     }
+                    let basic = self.automatic_paths();
                     self.status = match result {
+                        Ok(report) if basic => format!(
+                            "Valmis: {}{} on kansiossa {}. Näytä Finderissa -painike avaa sen.",
+                            format.label(),
+                            if silent { " (pelkkä liike, äänetön)" } else { "" },
+                            projects::file_name(&report.output_directory)
+                        ),
                         Ok(report) if silent => format!(
                             "Viety pelkkä liike {} ({} kuvaruutua, scene.wav on hiljaisuutta) kansioon {}",
                             format.label(),
@@ -4791,7 +4850,12 @@ impl Studio {
                             report.output_directory.display()
                         ),
                         Err(error) => {
-                            export_failure_text(&error, user_cancelled, &self.export_path)
+                            let destination = self
+                                .last_export
+                                .as_ref()
+                                .map(|path| path.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            export_failure_text(&error, user_cancelled, &destination)
                         }
                     };
                 }
@@ -4852,7 +4916,10 @@ impl Studio {
                             });
                             self.playhead = 0.0;
                         }
-                        Err(error) => self.set_error(format!("Kohtauksen ääni: {error}")),
+                        Err(error) => {
+                            let error = self.speech_failure(&error.to_string());
+                            self.set_error(format!("Kohtauksen ääni: {error}"));
+                        }
                     }
                 }
             }
@@ -4932,6 +4999,7 @@ impl Studio {
                         }
                     }
                     Err(e) => {
+                        let e = self.speech_failure(&e.to_string());
                         self.status = format!("Äänen valmistelu epäonnistui: {e}");
                         self.pending_job = None;
                         self.busy = false;
@@ -5142,7 +5210,8 @@ impl Studio {
             Ok(speech) => self.apply_bundled_speech(speech),
             Err(error) => {
                 self.setup_status =
-                    format!("Sovelluksen mukana tulevaa puhetta ei voitu ottaa käyttöön: {error}")
+                    format!("Sovelluksen mukana tulevaa puhetta ei voitu ottaa käyttöön: {error}");
+                self.bundled_error = Some(self.setup_status.clone());
             }
         }
     }
@@ -5165,7 +5234,11 @@ impl Studio {
     }
     /// Hint and picker shown in the export tab while MP4 cannot run.
     fn ffmpeg_help_ui(&mut self, ui: &mut egui::Ui) {
-        ui.weak("MP4-video tarvitsee FFmpeg-ohjelman. Asenna se esimerkiksi Homebrew'lla komennolla brew install ffmpeg tai valitse jo asennettu ohjelma. PNG- ja SVG-kuvasarjat toimivat ilman sitä.");
+        ui.weak(if self.automatic_paths() {
+            "MP4-video ei onnistu tässä asennuksessa, koska videokooderia (FFmpeg) ei löytynyt. Käytä Koeta Studion versiota, jossa se on mukana, tai valitse jo asennettu ohjelma. PNG- ja SVG-kuvasarjat toimivat ilman sitä."
+        } else {
+            "MP4-video tarvitsee FFmpeg-ohjelman. Asenna se esimerkiksi Homebrew'lla komennolla brew install ffmpeg tai valitse jo asennettu ohjelma. PNG- ja SVG-kuvasarjat toimivat ilman sitä."
+        });
         if let Some(picker) = self.file_picker {
             if ui
                 .button("Valitse FFmpeg…")
@@ -5373,11 +5446,16 @@ impl Studio {
         });
     }
     fn line_preview_ui(&mut self, ui: &mut egui::Ui) {
+        let basic = self.automatic_paths();
         if let Some(preview) = &self.preview {
             ui.separator();
             ui.label(format!(
                 "Äänitiedosto: {}",
-                preview.result.audio_path.display()
+                if basic {
+                    projects::file_name(&preview.result.audio_path)
+                } else {
+                    preview.result.audio_path.display().to_string()
+                }
             ));
             ui.label(format!(
                 "Kesto {:.3} s · {} Hz · {} ääninäytettä",
@@ -5557,6 +5635,12 @@ impl Studio {
         if self.busy || self.export_busy || self.diagnostics_busy {
             return;
         }
+        if self.automatic_paths()
+            && self.script_path.trim().is_empty()
+            && !self.save_automatically()
+        {
+            return;
+        }
         if Path::new(&self.script_path)
             .extension()
             .is_none_or(|e| e != "kilsat")
@@ -5601,21 +5685,44 @@ impl Studio {
         }
     }
     fn assets_ui(&mut self, ui: &mut egui::Ui) {
+        let picker = self.file_picker;
+        let paths = !self.automatic_paths() || picker.is_none();
         egui::CollapsingHeader::new("Resurssit · kuvat ja äänet").show(ui, |ui| {
             if let Some(document) = &self.project_document {
-                for asset in &document.assets { ui.label(format!("{} · {} · {}", asset.id, asset_kind_label(&asset.kind), asset.path)); }
+                for asset in &document.assets {
+                    let kind = asset_kind_label(&asset.kind);
+                    if paths {
+                        ui.label(format!("{} · {kind} · {}", asset.id, asset.path));
+                    } else {
+                        ui.label(format!("{} · {kind}", asset.id));
+                    }
+                }
             }
             if self.asset_dirty { ui.label("Tallentamattomia resurssimuutoksia"); }
             ui.weak("Tuo kopioi paikallisen tiedoston projektiin. Vaihda viite käyttää projektikansioon suhteutettua polkua. Poista viite säilyttää tiedoston. Lisää tuodut PNG/JPEG-kuvat näyttämölle Kuvitus-tilan tasotyökaluilla.");
             ui.add_enabled_ui(!self.busy && !self.export_busy && !self.diagnostics_busy, |ui| {
                 field(ui, "Resurssin tunniste", &mut self.asset_id);
-                field(ui, "Tuotavan tiedoston koko polku / vaihdettavan viitteen suhteellinen polku", &mut self.asset_path);
+                if paths {
+                    field(ui, "Tuotavan tiedoston koko polku / vaihdettavan viitteen suhteellinen polku", &mut self.asset_path);
+                } else if let Some(picker) = picker {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Valitse tiedosto…").clicked() {
+                            if let Some(path) = picker(file_dialog::Purpose::Any, &self.asset_path) {
+                                if self.asset_id.trim().is_empty() {
+                                    self.asset_id = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                                }
+                                self.asset_path = path.to_string_lossy().into_owned();
+                            }
+                        }
+                        ui.label(projects::file_name(Path::new(&self.asset_path)));
+                    });
+                }
                 ui.horizontal(|ui| { ui.selectable_value(&mut self.asset_kind, 0, "Kuva"); ui.selectable_value(&mut self.asset_kind, 1, "Ääni"); ui.selectable_value(&mut self.asset_kind, 2, "Muu"); });
                 if ui.button("Tuo paikallinen tiedosto").clicked() {
                     let kind = match self.asset_kind { 0 => motion_project::AssetKind::Image, 1 => motion_project::AssetKind::Audio, _ => motion_project::AssetKind::Other };
                     self.start_asset(asset_worker::Operation::Import { source: self.asset_path.clone().into(), id: self.asset_id.clone(), kind });
                 }
-                if ui.button("Vaihda resurssiviite").clicked() { self.start_asset(asset_worker::Operation::Relink { id: self.asset_id.clone(), path: self.asset_path.clone() }); }
+                if paths && ui.button("Vaihda resurssiviite").clicked() { self.start_asset(asset_worker::Operation::Relink { id: self.asset_id.clone(), path: self.asset_path.clone() }); }
                 if ui.button("Poista viite (säilytä tiedosto)").clicked() { self.start_asset(asset_worker::Operation::Remove { id: self.asset_id.clone() }); }
                 ui.weak("Yläpalkin Kumoa ja Tee uudelleen palauttavat myös resurssiviitteet. Tuodut tiedostot säilyvät levyllä.");
             });
@@ -5677,6 +5784,7 @@ impl Studio {
     }
 
     fn art_inspector_ui(&mut self, ui: &mut egui::Ui) {
+        let picker = self.file_picker.filter(|_| self.automatic_paths());
         let Some(script) = &self.script else {
             return;
         };
@@ -5717,6 +5825,7 @@ impl Studio {
                         (script.project.width, script.project.height),
                         &mut self.art_editor,
                     );
+                    self.world_panel.picker = picker;
                     self.world_panel
                         .ui(ui, &mut document.art, &scene.id, &mut self.art_editor);
                     self.set_dressing.ui(
@@ -6431,6 +6540,12 @@ impl Studio {
 
     fn sequence_ui(&mut self, ui: &mut egui::Ui) {
         self.sync_sequence_resources();
+        if Path::new(self.ffmpeg_path.trim()).is_absolute() {
+            self.sequence_panel
+                .use_default_ffmpeg(Path::new(self.ffmpeg_path.trim()));
+        }
+        self.sequence_panel
+            .set_automatic_paths(self.automatic_paths(), self.exports_dir());
         let own_busy = self.sequence_panel.busy();
         let locked = (self.busy && !own_busy) || self.diagnostics_busy || self.export_busy;
         if self.sequence_panel.ui(ui, locked, self.script.is_some()) {
@@ -6511,7 +6626,7 @@ impl Studio {
     /// reason when they are not.
     fn export_actions_ui(&mut self, ui: &mut egui::Ui) {
         let prepared = self.prepared_for_export();
-        let path_ok = !self.export_path.trim().is_empty();
+        let path_ok = !self.export_path.trim().is_empty() || self.projects_dir.is_some();
         let tool_ok = self.export_tool_ready();
         let mut start = None;
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
@@ -6549,6 +6664,8 @@ impl Studio {
     fn export_blocked_reason(&self, prepared: bool, path_ok: bool, tool_ok: bool) -> String {
         if !path_ok {
             "Anna ensin uuden tuloskansion koko polku tai valitse kansio.".into()
+        } else if !tool_ok && self.automatic_paths() {
+            "MP4 ei onnistu tässä asennuksessa. Valitse PNG tai SVG.".into()
         } else if !tool_ok {
             format!(
                 "{} tarvitsee FFmpeg-ohjelman koko polun. Anna se yllä tai valitse PNG tai SVG.",
@@ -6611,7 +6728,11 @@ impl Studio {
                     self.export_path = target.to_string_lossy().into_owned();
                     self.status = format!(
                         "Tuloskansioksi asetettu {}. Kansio luodaan viennin alussa.",
-                        self.export_path
+                        if self.automatic_paths() {
+                            projects::file_name(&target)
+                        } else {
+                            self.export_path.clone()
+                        }
                     );
                 }
             }
@@ -6650,25 +6771,45 @@ impl Studio {
                     .on_hover_text("Vektorikuvat ruuduittain ja WAV-ääni");
             });
             if matches!(self.export_format,export_worker::Format::Mp4|export_worker::Format::StreamingMp4) {
-                field(ui, "Paikallinen FFmpeg-ohjelma (koko polku)", &mut self.ffmpeg_path);
+                if !self.automatic_paths() {
+                    field(ui, "Paikallinen FFmpeg-ohjelma (koko polku)", &mut self.ffmpeg_path);
+                }
                 if self.export_tool_ready() {
-                    ui.weak("Käyttää tätä paikallista ohjelmaa; ei lataa kooderia. MP4:n kuvamittojen on oltava parilliset.");
+                    if !self.automatic_paths() {
+                        ui.weak("Käyttää tätä paikallista ohjelmaa; ei lataa kooderia. MP4:n kuvamittojen on oltava parilliset.");
+                    }
                 } else {
-                    ui.colored_label(
-                        ui.visuals().warn_fg_color,
-                        "FFmpeg ei ole käytettävissä. Anna FFmpeg-ohjelman koko polku tai valitse PNG- tai SVG-kuvasarja.",
-                    );
+                    if !self.automatic_paths() {
+                        ui.colored_label(
+                            ui.visuals().warn_fg_color,
+                            "FFmpeg ei ole käytettävissä. Anna FFmpeg-ohjelman koko polku tai valitse PNG- tai SVG-kuvasarja.",
+                        );
+                    }
                     self.ffmpeg_help_ui(ui);
                 }
             } else if !self.export_tool_ready_for_mp4() {
                 self.ffmpeg_help_ui(ui);
             }
             if self.export_format==export_worker::Format::StreamingMp4 {ui.weak(format!("Suoratoisto: {}; koko tuotantoputken nopeutta ei luvata tällä asetuksella.", studio_help::streaming_summary()));}
-            field(
-                ui,
-                "Uusi tuloskansio (koko polku)",
-                &mut self.export_path,
-            );
+            if !self.automatic_paths() {
+                field(
+                    ui,
+                    "Uusi tuloskansio (koko polku)",
+                    &mut self.export_path,
+                );
+            } else if self.export_path.trim().is_empty() {
+                ui.weak("Video tallentuu uuteen kansioon projektin Viennit-kansiossa. Mitään ei korvata.");
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    ui.weak(format!(
+                        "Valittu kansio: {}",
+                        projects::file_name(Path::new(&self.export_path))
+                    ));
+                    if ui.button("Käytä projektin kansiota").clicked() {
+                        self.export_path.clear();
+                    }
+                });
+            }
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
@@ -6725,7 +6866,22 @@ impl Studio {
                 progress.completed_frames, progress.total_frames
             ));
         }
-        ui.weak("Anna uusi tuloskansio. Vienti käyttää valmisteltua suun ajoitusta; tekstistä tehty liike on arvio. Jos ajoitusta ei synny, suu pysyy lepoasennossa.");
+        if let Some(folder) = self
+            .last_export
+            .clone()
+            .filter(|p| !self.export_busy && p.is_dir())
+        {
+            if ui
+                .button("Näytä Finderissa")
+                .on_hover_text("Avaa viimeisimmän viennin kansio")
+                .clicked()
+            {
+                if let Err(error) = projects::reveal(&folder) {
+                    self.set_error(error);
+                }
+            }
+        }
+        ui.weak("Vienti käyttää valmisteltua suun ajoitusta; tekstistä tehty liike on arvio. Jos ajoitusta ei synny, suu pysyy lepoasennossa.");
     }
 
     /// The prepared scene audio belongs to the selected scene.
@@ -6775,7 +6931,9 @@ impl Studio {
                         .add_enabled(existing, egui::Button::new("Kopioi"))
                         .clicked();
                     delete = ui
-                        .add_enabled(existing, egui::Button::new("Poista tapahtuma"))
+                        .add_enabled(existing, egui::Button::new("Poista"))
+                        .named("Poista tapahtuma")
+                        .on_hover_text("Poista tapahtuma")
                         .clicked();
                 });
             },
@@ -6849,6 +7007,14 @@ impl Studio {
             .scenes
             .get(self.scene_index)
             .map(|scene| scene.duration);
+        let audio_choices: Option<Vec<String>> = self.automatic_paths().then(|| {
+            self.project_document
+                .iter()
+                .flat_map(|document| &document.assets)
+                .filter(|asset| asset.kind == motion_project::AssetKind::Audio)
+                .map(|asset| asset.path.clone())
+                .collect()
+        });
         let mut apply = false;
         let mut cancel = false;
         ui.add_space(10.0);
@@ -6867,7 +7033,7 @@ impl Studio {
                     cancel = ui.button("Peru luonnos").clicked();
                 }
                 if let Some(draft) = &mut self.event_draft {
-                    apply = draft.ui(ui, &actors, scene_duration);
+                    apply = draft.ui(ui, &actors, scene_duration, audio_choices.as_deref());
                 }
             },
         );
@@ -6894,7 +7060,13 @@ impl Studio {
         if self.busy || self.diagnostics_busy {
             return;
         }
-        let destination = std::path::PathBuf::from(self.export_path.trim());
+        let destination = match self.export_destination() {
+            Ok(destination) => destination,
+            Err(error) => {
+                self.set_error(format!("Vienti ei alkanut: {error}"));
+                return;
+            }
+        };
         if !destination.is_absolute() {
             self.set_error(
                 "Vienti ei alkanut: anna uuden tuloskansion koko polku (alkaa merkillä /) tai valitse kansio.",
@@ -6954,7 +7126,7 @@ impl Studio {
             script: script.clone(),
             scene_index: self.scene_index,
             sound,
-            destination,
+            destination: destination.clone(),
             captions: self.caption_mode,
             cancel: cancel.clone(),
         };
@@ -6964,6 +7136,7 @@ impl Studio {
         }
         match self.exporter.submit(request) {
             Ok(()) => {
+                self.last_export = Some(destination);
                 self.export_busy = true;
                 self.export_job = Some((self.export_format, silent));
                 self.busy = true;

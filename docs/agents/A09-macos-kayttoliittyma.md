@@ -167,6 +167,12 @@ koskevat yllä olevat kohdat kuvaavat aiempaa toteutusta. Ikkuna kuvattiin näky
 (`docs/design/screens/shell-after-*.png`); näppäimistö- ja VoiceOver-käsikokeilua ei ole tehty.
 Tarkistukset ovat PR:n kuvauksessa.
 
+Ilman polkuja (haara `feat/no-paths`, roadmap-PR 2): uudet `projects.rs` (automaattiset projekti- ja vientikansiot,
+ei korvausta) ja `voice_availability.rs` (selkeä viesti puuttuvasta äänestä). Perustilassa polkukentät ovat piilossa ja
+tiedostot valitaan ikkunasta; asiantuntijatyökaluissa kentät näkyvät ennallaan. Puhepaketilla koottua sovellusta ei
+rakennettu eikä ajettu, eikä tiedostonvalintaikkunoita tai "Näytä Finderissa" -painiketta napsautettu. Tarkistukset
+ovat PR:n kuvauksessa.
+
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
 hyväksyntä (A07/orkestroija).

@@ -91,7 +91,14 @@ Stage 3, right panel (collapsible **Ominaisuudet**), tab Muokkaa. The event edit
 
 Not done from proposal section 5: Cmd+K command search, Cmd+Return "Tee jakso" (PR 5) and Cmd+E export.
 
-Known and unchanged from main: at the default panel width the "Poista tapahtuma" button is clipped at the right edge
-of the Muokkaa panel; widening the panel with the splitter shows it.
+The delete button of the event editor now reads "Poista" (accessible name "Poista tapahtuma"), so it fits the Muokkaa
+panel at the default width.
+
+## Paths (roadmap PR 2)
+
+With the expert tools off the app picks the folders: Tallenna on a new project creates
+`Documents/Koeta Studio/<title>/`, exports go to new folders under the project's `Viennit`, and files to import are
+chosen in a file panel. The path fields listed above (project folder and file, FFmpeg, output folder, WAV, video and
+resource paths, X-sheet, world library) are shown with the expert tools on. Nothing is overwritten.
 
 Screenshots: before [theme-after-dark.png](screens/theme-after-dark.png); after `screens/shell-after-*.png`.

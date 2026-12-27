@@ -40,7 +40,7 @@ pub fn tool_problem(ffmpeg: &str) -> Option<String> {
     let ffmpeg = Path::new(ffmpeg.trim());
     if ffmpeg.as_os_str().is_empty() {
         return Some(
-            "FFmpeg puuttuu: anna paikallisen ffmpeg-ohjelman koko polku (esim. /opt/homebrew/bin/ffmpeg). Video näkyy esikatselussa vasta purun jälkeen.".into(),
+            "FFmpeg puuttuu: videokooderia ei löytynyt, joten video näkyy esikatselussa vasta, kun se on valittu Vienti-vaiheessa. Asiantuntijatyökaluissa sen koko polku voidaan antaa käsin.".into(),
         );
     }
     if !ffmpeg.is_absolute() || !ffmpeg.is_file() {

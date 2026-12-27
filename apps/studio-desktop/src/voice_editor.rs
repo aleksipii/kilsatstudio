@@ -17,7 +17,7 @@ impl Draft {
     }
 
     /// Request application; the caller validates and commits the document.
-    pub fn ui(&mut self, ui: &mut egui::Ui) -> bool {
+    pub fn ui(&mut self, ui: &mut egui::Ui, expert: bool) -> bool {
         ui.label(format!("Hahmon ääni: {}", self.actor));
         let mut enabled = self.voice.is_some();
         if ui
@@ -60,9 +60,11 @@ impl Draft {
                     }
                 }
             }
-            ui.label("Äänen tunnus (asennettava erikseen)");
-            ui.add(crate::a11y::line(&mut voice.preset).char_limit(128))
-                .named("Äänen tunnus");
+            if expert {
+                ui.label("Äänen tunnus (asennettava erikseen)");
+                ui.add(crate::a11y::line(&mut voice.preset).char_limit(128))
+                    .named("Äänen tunnus");
+            }
             if voice.provider == "piper" {
                 egui::ComboBox::from_label("Suomenkielinen ääni")
                     .selected_text(
@@ -114,7 +116,7 @@ impl Draft {
                 ui.label("Kieli: suomi (fi-fi)");
                 if voice.provider == "system" {
                     ui.colored_label(crate::settings::warning_color(ui.visuals()),"Vain yksityinen esikatselu. Valitse asennettu ääni Puhe-välilehden hakutoiminnolla.");
-                } else {
+                } else if expert {
                     ui.weak("Anna Piper-asetustiedoston polku Puhe-välilehdellä (asiantuntijatyökalut). Sovellus ei lataa mallia eikä myönnä julkaisuoikeuksia.");
                 }
             }

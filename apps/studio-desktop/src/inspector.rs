@@ -292,7 +292,7 @@ impl Studio {
                     egui::CollapsingHeader::new("Kokoron asennus · englanninkielinen puhe")
                         .show(ui, |ui| self.kokoro_setup_ui(ui));
                 } else {
-                    ui.weak("Puhemoottorien asennus ja polut ovat asiantuntijatyökaluissa.");
+                    ui.weak("Ääni valitaan kohdasta Hahmon puheääni. Puhemoottorien asennus on asiantuntijatyökaluissa.");
                     if ui
                         .add(components::ActionButton::secondary("Näytä puheen asennus"))
                         .on_hover_text("Ottaa asiantuntijatyökalut käyttöön")

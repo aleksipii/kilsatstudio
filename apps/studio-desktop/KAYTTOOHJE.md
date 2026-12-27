@@ -42,14 +42,16 @@ Ohjeet-ikkunan painikkeista (kapealla ikkunalla myös Lisää-valikosta).
 - **Vie**: tekee valmiista kohtauksesta videon tai kuvasarjan vaiheessa
   4 Vienti.
 
-**Näin tallennat.** Paina Tallenna ylhäältä (Cmd+S) ja valitse nimi ja kansio.
-Esimerkkiä ja uutta projektia ei ole tallennettu, ennen kuin teet tämän.
-Kumoa peruu viimeisen muutoksen.
+**Näin tallennat.** Paina Tallenna ylhäältä (Cmd+S). Uusi projekti saa oman
+kansion Dokumentit-kansion Koeta Studio -kansioon; mitään ei korvata. Tallenna
+nimellä… antaa valita nimen ja paikan. Esimerkkiä ja uutta projektia ei ole
+tallennettu, ennen kuin teet tämän. Kumoa peruu viimeisen muutoksen.
 
-**Näin viet videon.** Valitse ylhäältä vaihe 4 Vienti. Anna uusi tuloskansio tai
-paina Valitse kansio. Jos kohtauksessa on repliikkejä ja haluat niille äänen,
-valmistele ääni vaiheen 3 Esikatselu Puhe-välilehdellä ja paina Vie kohtaus. Ilman ääntä paina Vie
-pelkkä liike (äänetön).
+**Näin viet videon.** Valitse ylhäältä vaihe 4 Vienti. Jos kohtauksessa on
+repliikkejä ja haluat niille äänen, valmistele ääni vaiheen 3 Esikatselu
+Puhe-välilehdellä ja paina Vie kohtaus. Ilman ääntä paina Vie pelkkä liike
+(äänetön). Video tallentuu uuteen kansioon projektin Viennit-kansiossa, ja
+Näytä Finderissa avaa sen.
 
 **Mistä saat apua.** Vie hiiri painikkeen päälle, niin näet mitä se tekee.
 Alapalkki kertoo, mitä juuri tapahtui. Pikanäppäimet löytyvät tämän oppaan
@@ -85,15 +87,16 @@ Macissa yläpalkin Avaa… (Cmd+O) avaa tiedostonvalintaikkunan, josta valitset
 ja kansion. Muilla alustoilla kirjoita projektitiedoston koko polku; Avaa lukee
 juuri tämän polun. Tallentamattomat muutokset vahvistetaan ennen avaamista.
 
-Uuden projektin tallennus: anna Luo animaatio vuorosanoista -osiossa olemassa
-olevan projektikansion koko polku sekä sen sisälle tulevan .kilsat-tiedoston
-koko polku. Paina Tallenna projekti tai yläpalkin Tallenna (Cmd+S). Kun projekti
-tallennetaan ensimmäistä kertaa Tallenna nimellä -ikkunasta, valittu kansio
-otetaan projektikansioksi.
-Tämä koskee projektia, jolla ei vielä ole kansiota eikä resurssiviitteitä (esimerkiksi
-Tikku-ukkostudio tai uusi jakso). Jos projektilla on jo resurssiviitteitä tai
-projektikansio, tallennus muualle estetään, jotta suhteelliset polut eivät katkea:
-aseta silloin Projektikansio tallennuskansioksi tai kopioi resurssit ensin.
+Uuden projektin tallennus: paina Tallenna projekti tai yläpalkin Tallenna
+(Cmd+S). Sovellus luo projektille oman kansion Dokumentit-kansion Koeta Studio
+-kansioon ja antaa samannimisille numeron. Puheohjaus ja videon tai resurssin
+tuonti tallentavat projektin samalla tavalla, jos sillä ei vielä ole
+tiedostoa.
+
+Asiantuntijatyökaluissa näkyvät myös Projektikansio- ja Projektitiedosto-kentät.
+Jos projektilla on jo resurssiviitteitä tai projektikansio, tallennus muualle
+estetään, jotta suhteelliset polut eivät katkea: aseta silloin Projektikansio
+tallennuskansioksi tai kopioi resurssit ensin.
 
 Tallenna korvaa polussa olevan tiedoston. Käytä uutta tiedostonimeä, jos haluat
 säilyttää vanhan version. .kilsat säilyttää myös projektin kuvituksen ja
@@ -196,14 +199,14 @@ napsauta olemassa olevaa muutosta muokataksesi sitä.
 Muutos alkaa annetusta ajasta ja kestää saman näytön seuraavaan muutokseen asti.
 Ennen ensimmäistä muutosta näytössä näkyy puhelimen oma piirros.
 
-**Tuo video**: kirjoita .mp4-, .mov- tai .m4v-tiedoston koko polku ja paina
-**Tuo video**. Tallenna projekti ensin projektikansioon. Video kopioidaan
+**Valitse video…**: valitse .mp4-, .mov- tai .m4v-tiedosto (asiantuntijatyökaluissa
+polun voi myös kirjoittaa). Video kopioidaan
 kansioon `assets/screens/` (olemassa olevaa tiedostoa ei koskaan korvata), sen
 kuvanopeus ja kesto luetaan ffprobella taustalla, ja valittuun näyttöpaikkaan
 lisätään videomuutos toistopään kohdalle. Tuonnin voi perua.
 
-Video tarvitsee paikallisen FFmpegin: anna `ffmpeg`-ohjelman koko polku (sama
-kenttä kuin videon viennissä); `ffprobe` haetaan samasta kansiosta. Esikatselua
+Video tarvitsee FFmpegin. Sovellus etsii sen itse (mukana tuleva tai koneelle
+asennettu); `ffprobe` haetaan samasta kansiosta. Esikatselua
 varten video puretaan taustalla 540 px leveiksi kuviksi kansioon
 `screen-video-cache/preview/`. Näyttämön alla näkyy purun eteneminen
 (ruutuja valmiina), puuttuva FFmpeg tai purkuvirhe; **Yritä videon purkua
@@ -292,8 +295,9 @@ tai englantia.
 ## 7. Puhe ja suomenkielinen ääni
 
 Valitse hahmon puheääni vaiheessa 2 Hahmot ja paikat (tai vaiheen 3 Puhe-välilehdellä). Suomen puhe käyttää Piperiä ja
-fi-fi-kieltä. Anna asennetun Piper-profiilin polku tai luo profiili asennetuista
-tiedostoista samassa näkymässä; tarkemmat vaiheet ovat luvussa 11.
+fi-fi-kieltä. Kun puhe tulee sovelluksen mukana, riittää äänen valitseminen. Muuten
+sovellus kertoo, että ääni puuttuu; profiilin määritys on asiantuntijatyökaluissa
+(luku 11).
 
 Englannin puhe käyttää Kokoroa. Kokoron asennus -osiossa (vaiheen 3
 Puhe-välilehti; kehittäjäversiossa asiantuntijatyökalut) voit yhdistää olemassa
@@ -305,8 +309,8 @@ paina vaiheessa 3 alhaalta Toista ääni. Kokoron testipuhe on erillinen asennus
 se ei lisää vuorosanaa kohtaukseen.
 
 Voit myös tuoda oman paikallisen WAV-äänitteen valitun Repliikki-tapahtuman
-asetuksissa: valitse repliikki aikajanalta ja
-avaa Muokkaa. Aseta äänitteen polku sekä tarvittava ajoitus. Valmistele ääni sen
+asetuksissa: tuo äänite ensin Projektin asetukset › Resurssit -osiossa, valitse
+repliikki aikajanalta, avaa Muokkaa ja valitse Projektin äänite sekä tarvittava ajoitus. Valmistele ääni sen
 jälkeen uudelleen. Tarkista suun ajoitus kuuntelemalla; tekstistä arvioitu ajoitus
 ei ole mitattu kohdistus. Valitun repliikin esikatselu kertoo ajoituksen todellisen
 lähteen: esimerkiksi Tekstistä arvioitu suun liike. Ei suun ajoitusta tarkoittaa,
@@ -318,8 +322,8 @@ Sen avulla voit kokeilla toistoa ja vientiä ilman mallin lataamista.
 ## 8. Kuvitus ja resurssit
 
 Tallenna projekti ensin .kilsat-muodossa. Projektin asetukset › Resurssit -osion kautta tuot
-paikallisen PNG/JPEG-kuvan tai muun tiedoston projektin kansioon. Anna resurssin
-tunnus sekä tuotavan tiedoston koko polku.
+paikallisen PNG/JPEG-kuvan tai muun tiedoston projektin kansioon. Paina Valitse
+tiedosto…, anna halutessasi oma tunnus ja paina Tuo paikallinen tiedosto.
 
 Valitse vaiheessa 2 oikealta Tausta ja lavastus. Kuvituksen työkalut löytyvät
 sieltä. Resurssin tuominen luetteloon ei vielä sijoita kuvaa näyttämölle: lisää
@@ -334,9 +338,10 @@ Valmistele ensin valitun kohtauksen ääni vaiheen 3 Puhe-välilehdellä. Myös 
 näkyy näyttämöllä ennen äänen valmistelua, mutta kohtauksen vienti tarvitsee
 valmistellun kohtauksen.
 
-Avaa vaihe 4 Vienti. Valitse MP4 ja anna paikallisen FFmpeg-ohjelman koko
-polku. Ohjelma ei lataa videokooderia automaattisesti. Anna uudelle tuloskansiolle
-koko polku; kansiota ei saa olla vielä olemassa. Paina Vie kohtaus.
+Avaa vaihe 4 Vienti, valitse MP4 ja paina Vie kohtaus. Sovellus etsii FFmpegin
+itse; jos sitä ei löydy, se sanoo niin, ja voit valita ohjelman tai käyttää
+PNG- tai SVG-kuvasarjaa. Ohjelma ei lataa videokooderia. Vienti menee uuteen
+kansioon projektin Viennit-kansiossa; Valitse kansio… vaihtaa paikkaa.
 Ilman ääntä paina Vie pelkkä liike (äänetön): se ei vaadi äänen valmistelua.
 
 MP4 tarvitsee parillisen kuvaleveyden ja -korkeuden. Viennin mukana jäävät myös
@@ -366,7 +371,7 @@ editorissa eri väreillä. Jos Tarkista tai Muotoile löytää YAML-virheen,
 **Siirry virheeseen** vie kursorin virheen riville ja sarakkeeseen.
 
 Puuttuva ääni: avaa vaiheen 3 Puhe (polut näkyvät asiantuntijatyökaluilla), tarkista Piper-profiili, Kokoron asennus tai WAV-polku ja valmistele
-kohtauksen ääni. Puuttuva MP4: tarkista FFmpeg-polku ja käytä uutta tuloskansiota.
+kohtauksen ääni. Puuttuva MP4: FFmpegiä ei löytynyt; valitse se Vienti-vaiheessa.
 
 Tekniset raportit, Metal-tarkistus ja puheen kohdistus löytyvät asiantuntijatyökaluista:
 vaiheen 3 oikean paneelin Lisäasetukset-välilehdeltä. Ne eivät ole tarpeen ensimmäisen hahmoliikkeen luontiin.
@@ -381,11 +386,11 @@ estää avaamisen, tarkista Tietosuoja ja suojaus -asetusten Avaa silti -toimint
 Luo animaatio vuorosanoista -osiossa Ohjaa oikean puheen mukaan valmistaa
 repliikkien oikeat WAV-äänet taustalla, mittaa näytemäärät ja lisää muokattavat
 otokset, reaktiot ja kamerat. Voit antaa kullekin repliikille oman 24 kHz mono
-PCM16 -WAVin. Tyhjä polku käyttää hahmon paikallista puheääntä. Anna ensin
-olemassa oleva projektikansio; mitatut äänet tallentuvat sen assets-kansioon.
+PCM16 -WAVin (Valitse äänite…). Ilman sitä käytetään hahmon puheääntä. Mitatut
+äänet tallentuvat projektikansion assets-kansioon.
 Kumoa palauttaa lähteen mutta ei poista tuotettuja WAV-tiedostoja.
 
-Suomen puhetta varten valitse vaiheessa 2 hahmon puheääni › Piper, kieli
+Ilman mukana tulevaa puhetta (asiantuntijatyökalut): valitse suomen puhetta varten vaiheessa 2 hahmon puheääni › Piper, kieli
 fi-fi ja asennetun profiilin tunnus, esimerkiksi piper_harri. Anna Piperin
 asetustiedoston koko polku samalle välilehdelle. Uuden profiilin voit luoda siellä
 valitsemalla asennetun Piper-ohjelman, ONNX-mallin, mallin JSON-asetukset ja
