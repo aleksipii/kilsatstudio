@@ -339,7 +339,7 @@ impl Studio {
 
     fn export_stage_ui(&mut self, ui: &mut egui::Ui) {
         ui.heading("Vie video");
-        ui.weak("Valittu kohtaus: valitse muoto ja uusi tuloskansio. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
+        ui.weak("Valittu kohtaus: valitse muoto. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
         self.export_ui(ui);
         ui.separator();
         let enabled = !self.busy && !self.export_busy && !self.diagnostics_busy;

@@ -47,6 +47,17 @@ pub(crate) fn unused_path(parent: &Path, name: &str) -> Result<PathBuf, String> 
         .ok_or_else(|| "Samannimisiä kansioita on liikaa.".to_owned())
 }
 
+/// Like [`unused_path`], with the number before the extension.
+pub(crate) fn unused_file(parent: &Path, stem: &str, extension: &str) -> Result<PathBuf, String> {
+    (1..MAX_SUFFIX)
+        .map(|n| match n {
+            1 => parent.join(format!("{stem}.{extension}")),
+            n => parent.join(format!("{stem} {n}.{extension}")),
+        })
+        .find(|path| std::fs::symlink_metadata(path).is_err())
+        .ok_or_else(|| "Samannimisiä tiedostoja on liikaa.".to_owned())
+}
+
 /// Creates a folder that did not exist before.
 fn create_new_folder(parent: &Path, name: &str) -> Result<PathBuf, String> {
     let fail = |e: std::io::Error| {
@@ -125,8 +136,7 @@ impl Studio {
             && self.project_root != "."
             && Path::new(&self.project_root).is_dir();
         let target = if bound {
-            unused_path(Path::new(&self.project_root), &format!("{name}.kilsat"))
-                .map(|path| (path, None))
+            unused_file(Path::new(&self.project_root), &name, "kilsat").map(|path| (path, None))
         } else {
             create_new_folder(&base, &name)
                 .map(|folder| (folder.join(format!("{name}.kilsat")), Some(folder)))
@@ -138,18 +148,6 @@ impl Studio {
                 return false;
             }
         };
-        // `unused_path` numbers after the extension; keep `.kilsat` last.
-        let path = if path.extension().is_some_and(|e| e == "kilsat") {
-            path
-        } else {
-            let mut name = file_name(&path).replace(".kilsat", "");
-            name.push_str(".kilsat");
-            path.with_file_name(name)
-        };
-        if std::fs::symlink_metadata(&path).is_ok() {
-            self.set_error("Projektin tallentaminen: tiedosto on jo olemassa.");
-            return false;
-        }
         let previous_path =
             std::mem::replace(&mut self.script_path, path.to_string_lossy().into_owned());
         let previous_root = self.project_root.clone();
@@ -273,6 +271,17 @@ mod tests {
         assert_eq!(safe_name("  ..  "), "Jakso");
         assert_eq!(safe_name("../x"), "-x");
         assert_eq!(safe_name(&"ä".repeat(200)).chars().count(), 60);
+    }
+
+    #[test]
+    fn a_taken_file_name_gets_a_number_before_the_extension() {
+        let folder = Folder::new("file");
+        std::fs::write(folder.0.join("a.kilsat"), b"1").unwrap();
+        std::fs::write(folder.0.join("a 2.kilsat"), b"2").unwrap();
+        assert_eq!(
+            unused_file(&folder.0, "a", "kilsat").unwrap(),
+            folder.0.join("a 3.kilsat")
+        );
     }
 
     #[test]

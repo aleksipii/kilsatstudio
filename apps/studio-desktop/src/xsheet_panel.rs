@@ -274,9 +274,9 @@ impl crate::Studio {
                     Format::Text => sheet.to_text(),
                 };
                 let path = if automatic {
-                    let name = match self.xsheet.format {
-                        Format::Csv => "xsheet.csv",
-                        Format::Text => "xsheet.txt",
+                    let extension = match self.xsheet.format {
+                        Format::Csv => "csv",
+                        Format::Text => "txt",
                     };
                     let Some(parent) = self.exports_dir() else {
                         return;
@@ -288,7 +288,7 @@ impl crate::Studio {
                         );
                         return;
                     }
-                    match crate::projects::unused_path(&parent, name) {
+                    match crate::projects::unused_file(&parent, "xsheet", extension) {
                         Ok(path) => path,
                         Err(error) => {
                             self.xsheet.status = error;
