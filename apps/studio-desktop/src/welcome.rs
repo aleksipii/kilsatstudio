@@ -236,7 +236,7 @@ pub(crate) fn help_buttons(ui: &mut egui::Ui) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{tour, InspectorTab};
+    use crate::tour;
     use std::time::{Duration, Instant};
 
     const WINDOW: egui::Vec2 = egui::vec2(1440.0, 960.0);
@@ -592,8 +592,8 @@ mod tests {
         assert_eq!(step(&harness), Some(tour::Step::OpenExport));
 
         // 6. Open the export tab.
-        harness.click("Vie video");
-        assert!(harness.studio.inspector_tab == InspectorTab::Export);
+        harness.click("4 Vienti, tulossa");
+        assert!(harness.studio.stage == crate::shell::Stage::Export);
         assert_eq!(step(&harness), Some(tour::Step::Export));
         // The folder is suggested and, without FFmpeg, PNG frames are chosen.
         harness.frames(2);

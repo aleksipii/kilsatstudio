@@ -75,12 +75,12 @@ impl Step {
             }
             Step::Play => "Paina Toista liike aikajanan yläreunasta. Hahmo tekee juuri lisäämäsi liikkeen.",
             Step::AddLine => {
-                "Paina oikealla Muokkaa-välilehdellä + Tapahtuma ja valitse Repliikki. Kirjoita hahmon sanat ja paina Käytä. Ääntä ei tarvita."
+                "Paina Esikatselussa oikealla Muokkaa-välilehdellä + Tapahtuma ja valitse Repliikki. Kirjoita hahmon sanat ja paina Käytä. Ääntä ei tarvita."
             }
             Step::Save => "Paina Tallenna ylhäältä ja valitse työlle nimi ja kansio.",
-            Step::OpenExport => "Valitse oikealta välilehti Vie video.",
+            Step::OpenExport => "Valitse ylhäältä vaihe 4 Vienti.",
             Step::Export => {
-                "Paina Vie pelkkä liike (äänetön). Kansio on jo valmiiksi ehdotettu. Jos koneelta löytyi FFmpeg, tuloksena on MP4-video; muuten tulos on PNG-kuvasarja, ja MP4:n saat asentamalla tai valitsemalla FFmpegin Vie video -välilehdeltä."
+                "Paina Vie pelkkä liike (äänetön). Kansio on jo valmiiksi ehdotettu. Jos koneelta löytyi FFmpeg, tuloksena on MP4-video; muuten tulos on PNG-kuvasarja, ja MP4:n saat asentamalla tai valitsemalla FFmpegin Vienti-vaiheessa."
             }
         }
     }
@@ -406,7 +406,7 @@ impl Studio {
         if !self.script_path.trim().is_empty() && !self.has_unsaved_changes() {
             self.tour.notify(Event::Saved);
         }
-        if self.inspector_tab == crate::InspectorTab::Export {
+        if self.stage == crate::shell::Stage::Export {
             self.tour.notify(Event::ExportTabOpened);
         }
     }
@@ -421,17 +421,29 @@ impl Studio {
         }
         self.tour.entered = Some(index);
         self.tour.note = None;
+        // Show the stage and the panel the step works in.
+        use crate::shell::Stage;
+        match STEPS[index] {
+            Step::PickCharacter | Step::AddBlock | Step::Play | Step::AddLine => {
+                self.set_stage(Stage::Preview);
+            }
+            Step::Export => self.set_stage(Stage::Export),
+            Step::Save | Step::OpenExport => {}
+        }
         // Small windows show one region at a time.
         self.dock_view = match STEPS[index] {
             Step::PickCharacter => crate::dock::View::Project,
             Step::AddBlock | Step::Play => crate::dock::View::Timeline,
-            Step::AddLine | Step::OpenExport | Step::Export => crate::dock::View::Inspector,
-            Step::Save => self.dock_view,
+            Step::AddLine | Step::Export => crate::dock::View::Inspector,
+            Step::Save | Step::OpenExport => self.dock_view,
         };
         match STEPS[index] {
-            Step::AddLine => self.inspector_tab = crate::InspectorTab::Edit,
+            Step::PickCharacter => self.show_library = true,
+            Step::AddLine => {
+                self.show_properties = true;
+                self.inspector_tab = crate::InspectorTab::Edit;
+            }
             Step::Export => {
-                self.inspector_tab = crate::InspectorTab::Export;
                 if self.export_path.trim().is_empty() {
                     if let Some(home) = std::env::var_os("HOME") {
                         let title = self

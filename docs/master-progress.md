@@ -28,6 +28,18 @@ for this list.
 Owner gates, unchanged: Developer ID signing and notarisation, the `v1.0.0` tag, the 7 open licence items, Apple Silicon window
 acceptance, and Kokoro listening and offline tests.
 
+## Studio redesign — PRs #309, #310, #311 (2026-12-26)
+
+- #309 (`35938b6`): studio redesign proposal, audit, research, rules design and concept art. Documentation only; the owner
+  approved layout A, the additive versioned format change and the moves in section 3.
+- #310 (`9f0151a`): theme tokens, reusable components and the focus ring. CI all green. **Still open:** keyboard and
+  VoiceOver tried by hand; the light high-contrast theme viewed in a window.
+- #311 (`5eb3357`): rule output provenance, priority and enabled; manual work wins. All 10 checks green. **Still open:** no
+  UI for provenance, priority or enabled; the desktop app was not run for it; float equality across CPU architectures is
+  unchecked; the export work-budget estimate ignores rule clips.
+
+Roadmap PR 3 (app shell with four stages, [inventory](design/app-shell-inventory.md)) is in review and not merged.
+
 ## Merge wave — PRs #295, #297, #298, #300, #301, #304, #307 (2026-12-26)
 
 Merged as merge commits with the user's permission. Every check reported on a PR head had passed before its merge; #304 and

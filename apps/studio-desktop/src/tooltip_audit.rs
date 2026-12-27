@@ -1,7 +1,7 @@
 //! Every enabled button of the main window explains itself: hovering it shows
 //! a tooltip. The test hovers each button AccessKit reports and fails with the
 //! list of buttons that stay silent.
-use crate::{dock, ui_levels, InspectorTab, Studio};
+use crate::{dock, shell::test_views, Studio};
 use eframe::egui;
 
 /// Tall enough that no scroll area hides a control from the pointer.
@@ -49,7 +49,15 @@ fn buttons(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
 /// inside a section is audited.
 const SECTION_HEADERS: &[&str] = &[
     "Animaatioperiaatteiden vihjeet",
-    "Haamuruudut ja IK-ohjaimet",
+    "Kuvitus ja tasot",
+    "Lavastus ja vuorokaudenaika",
+    "Lisää, kopioi tai poista",
+    "Maailmapaikka",
+    "Omat WAV-äänet repliikeille (valinnainen)",
+    "Projektin ja kohtauksen asetukset",
+    "Resurssit · kuvat ja äänet",
+    "Taustarakentaja",
+    "Äänivihjeet",
     "Hahmon puheääni",
     "Hahmon sijainnin ja koon avainruudut",
     "Koko projekti / kohtauskooste",
@@ -114,45 +122,31 @@ fn silent_buttons(mut studio: Studio) -> Vec<String> {
 #[test]
 fn every_enabled_button_has_a_tooltip() {
     let mut silent = std::collections::BTreeSet::new();
-    let mut seen = std::collections::BTreeSet::new();
-    for level in [
-        ui_levels::UiLevel::Script,
-        ui_levels::UiLevel::Visual,
-        ui_levels::UiLevel::Deep,
-    ] {
-        for tab in [
-            InspectorTab::Edit,
-            InspectorTab::Speech,
-            InspectorTab::Export,
-            InspectorTab::Advanced,
-        ] {
-            let mut studio = Studio::default();
-            studio.validate();
-            studio.mark_saved();
-            studio.ui_level = level;
-            studio.inspector_tab = tab;
-            studio.dock_view = dock::View::Stage;
-            studio.selected_actor = studio
-                .script
-                .as_ref()
-                .and_then(|script| script.characters.keys().next().cloned());
-            for label in silent_buttons(studio) {
-                silent.insert(label);
-            }
-            seen.insert((level as u8, tab as u8));
-        }
-    }
-    // The welcome window, the guided tour and the script tab.
-    for editor_tab in [false, true] {
+    // The project settings window covers the buttons behind it, so the pointer
+    // cannot reach them there; its own controls are section headers and the
+    // close button.
+    for view in test_views::all().into_iter().filter(|view| !view.settings) {
         let mut studio = Studio::default();
         studio.validate();
         studio.mark_saved();
-        studio.editor_tab = editor_tab;
-        studio.welcome.show_window();
-        studio.tour.start();
+        view.apply(&mut studio);
+        studio.dock_view = dock::View::Stage;
+        studio.selected_actor = studio
+            .script
+            .as_ref()
+            .and_then(|script| script.characters.keys().next().cloned());
         for label in silent_buttons(studio) {
             silent.insert(label);
         }
+    }
+    // The welcome window and the guided tour.
+    let mut studio = Studio::default();
+    studio.validate();
+    studio.mark_saved();
+    studio.welcome.show_window();
+    studio.tour.start();
+    for label in silent_buttons(studio) {
+        silent.insert(label);
     }
     assert!(
         silent.is_empty(),

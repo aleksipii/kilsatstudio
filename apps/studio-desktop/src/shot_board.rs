@@ -12,6 +12,9 @@ pub(crate) struct ShotBoard {
     drafts: BTreeMap<String, String>,
     /// Show only shots at this status.
     filter: Option<ShotStatus>,
+    /// The shot list of one screenplay text. Listing expands the rules, so it
+    /// is not repeated for every frame.
+    listed: Option<(String, Result<Vec<motion_script::ShotInfo>, String>)>,
 }
 
 /// One shot as a short line: duration, framing and the first words spoken.
@@ -38,6 +41,7 @@ impl ShotBoard {
     pub(crate) fn ui(
         &mut self,
         ui: &mut egui::Ui,
+        source: &str,
         script: Option<&motion_script::Script>,
         production: &mut ProductionDocument,
         enabled: bool,
@@ -48,9 +52,14 @@ impl ShotBoard {
                 ui.weak("Avaa tai luo käsikirjoitus nähdäksesi sen otokset.");
                 return;
             };
-            let shots = match motion_script::shot_list(script) {
-                Ok(shots) => shots,
-                Err(error) => {
+            if self.listed.as_ref().is_none_or(|(text, _)| text != source) {
+                let listed = motion_script::shot_list(script).map_err(|error| error.to_string());
+                self.listed = Some((source.to_owned(), listed));
+            }
+            let shots = match self.listed.as_ref().map(|(_, listed)| listed.clone()) {
+                Some(Ok(shots)) => shots,
+                None => return,
+                Some(Err(error)) => {
                     ui.label(format!("Otoslistaa ei voi muodostaa: {error}"));
                     return;
                 }
@@ -205,8 +214,10 @@ mod tests {
         let ctx = egui::Context::default();
         let _ = ctx.run(egui::RawInput::default(), |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                assert!(board.ui(ui, Some(&script), &mut production, true).is_none());
-                assert!(board.ui(ui, None, &mut production, true).is_none());
+                assert!(board
+                    .ui(ui, "source", Some(&script), &mut production, true)
+                    .is_none());
+                assert!(board.ui(ui, "", None, &mut production, true).is_none());
             });
         });
         let shots = motion_script::shot_list(&script).unwrap();

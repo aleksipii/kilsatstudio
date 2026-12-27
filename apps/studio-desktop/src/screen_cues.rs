@@ -412,7 +412,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                             }
                         }).named("Kuvaresurssi");
                     if view.images.is_empty() {
-                        ui.weak("Projektissa ei ole kuvaresursseja. Tuo kuva Lisäasetukset-välilehden resursseista.");
+                        ui.weak("Projektissa ei ole kuvaresursseja. Tuo kuva: Projektin asetukset, Resurssit.");
                     }
                 }
                 Kind::Video => {

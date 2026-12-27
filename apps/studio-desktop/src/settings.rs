@@ -60,8 +60,12 @@ pub(crate) struct Settings {
     /// Also apply macOS "Increase contrast" and "Reduce motion" (read when
     /// the settings are applied, not continuously).
     pub follow_system_accessibility: bool,
-    /// Interface level 1, 2 or 3.
-    pub ui_level: u8,
+    /// The "Asiantuntijatyökalut" switch.
+    pub expert_tools: bool,
+    /// Interface level 1-3 of older settings files; level 3 turns the expert
+    /// tools on once.
+    #[serde(rename = "ui_level", skip_serializing)]
+    pub legacy_level: u8,
     pub window: Option<WindowGeometry>,
     /// The user chose "Älä näytä enää" in the welcome window.
     pub welcome_dismissed: bool,
@@ -77,7 +81,8 @@ impl Default for Settings {
             high_contrast: false,
             reduce_motion: false,
             follow_system_accessibility: true,
-            ui_level: 1,
+            expert_tools: false,
+            legacy_level: 0,
             window: None,
             welcome_dismissed: false,
         }
@@ -100,7 +105,8 @@ impl Settings {
         self.version = VERSION;
         self.text_percent = clamp_percent(self.text_percent, &TEXT_PERCENT, 100.0);
         self.zoom_percent = clamp_percent(self.zoom_percent, &ZOOM_PERCENT, 100.0);
-        self.ui_level = self.ui_level.clamp(1, 3);
+        self.expert_tools |= self.legacy_level >= 3;
+        self.legacy_level = 0;
         self.window = self.window.and_then(|window| {
             let size_ok = window
                 .size
@@ -559,11 +565,10 @@ impl crate::Studio {
         }
     }
 
-    /// Remembers a level change made in the toolbar.
-    pub(crate) fn remember_level(&mut self) {
-        let number = self.ui_level.number();
-        if self.settings.settings.ui_level != number {
-            self.settings.settings.ui_level = number;
+    /// Remembers the expert switch of the stage bar.
+    pub(crate) fn remember_expert(&mut self) {
+        if self.settings.settings.expert_tools != self.expert {
+            self.settings.settings.expert_tools = self.expert;
             self.settings.mark_dirty();
         }
     }
@@ -670,17 +675,17 @@ fn settings_body(ui: &mut egui::Ui, settings: &mut Settings) -> bool {
     if ui
         .button("Palauta oletukset")
         .on_hover_text(
-            "Teema, koko, kontrasti ja liike oletusarvoihin. Taso ja ikkunan koko säilyvät.",
+            "Teema, koko, kontrasti ja liike oletusarvoihin. Asiantuntijatyökalut ja ikkunan koko säilyvät.",
         )
         .clicked()
     {
         let keep = (
-            settings.ui_level,
+            settings.expert_tools,
             settings.window,
             settings.welcome_dismissed,
         );
         *settings = Settings {
-            ui_level: keep.0,
+            expert_tools: keep.0,
             window: keep.1,
             welcome_dismissed: keep.2,
             ..Settings::default()
@@ -710,7 +715,7 @@ mod tests {
             zoom_percent: 150.0,
             high_contrast: true,
             reduce_motion: true,
-            ui_level: 3,
+            expert_tools: true,
             window: Some(WindowGeometry {
                 size: [1280.0, 800.0],
                 position: Some([40.0, 60.0]),
@@ -827,7 +832,8 @@ mod tests {
         let loaded = load(&path);
         assert_eq!(loaded.settings.text_percent, 150.0);
         assert_eq!(loaded.settings.zoom_percent, 100.0);
-        assert_eq!(loaded.settings.ui_level, 3);
+        // A level 3 file from an older version turns the expert tools on.
+        assert!(loaded.settings.expert_tools);
         assert!(loaded.settings.window.is_none());
         assert!(loaded.notice.is_some());
         let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
@@ -1239,15 +1245,9 @@ mod tests {
             "{texts}"
         );
 
-        assert_eq!(studio.ui_level, crate::ui_levels::UiLevel::Script);
-        studio.ui_level = crate::ui_levels::UiLevel::Deep;
-        studio.remember_level();
-        assert_eq!(studio.settings.settings.ui_level, 3);
+        assert!(!studio.expert);
+        studio.set_expert(true);
+        assert!(studio.settings.settings.expert_tools);
         assert!(studio.settings.is_dirty());
-        assert_eq!(
-            crate::ui_levels::UiLevel::from_number(studio.settings.settings.ui_level),
-            Some(crate::ui_levels::UiLevel::Deep)
-        );
-        assert_eq!(crate::ui_levels::UiLevel::from_number(0), None);
     }
 }

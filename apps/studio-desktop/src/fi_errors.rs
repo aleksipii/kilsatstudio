@@ -55,7 +55,7 @@ const TEMPLATES: &[(&str, &str)] = &[
     ("Project JSON: {}", "Projektin JSON: {0}"),
     ("Project screenplay: {}", "Projektin käsikirjoitus: {0}"),
     ("Project validation: {}", "Projektin tarkistus: {0}"),
-    ("Unsupported project format version {}; supported versions are 1, 2 and 3", "projektin tiedostomuotoa {0} ei tueta; tuetut versiot ovat 1, 2 ja 3"),
+    ("Unsupported project format version {}; supported versions are 1, 2, 3 and 4", "projektin tiedostomuotoa {0} ei tueta; tuetut versiot ovat 1, 2, 3 ja 4"),
     ("unsupported: {}", "ei tuettu: {0}"),
     ("unsupported editable timeline version {}", "muokattavan aikajanan versiota {0} ei tueta"),
     ("unknown scene reference: {}", "tuntematon kohtausviittaus: {0}"),

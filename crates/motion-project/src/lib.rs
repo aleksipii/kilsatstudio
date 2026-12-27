@@ -135,7 +135,7 @@ pub enum Error {
     Script(#[from] motion_script::Error),
     #[error("Project validation: {0}")]
     Validation(String),
-    #[error("Unsupported project format version {0}; supported versions are 1, 2 and 3")]
+    #[error("Unsupported project format version {0}; supported versions are 1, 2, 3 and 4")]
     UnsupportedVersion(u32),
 }
 
@@ -453,7 +453,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         return Err(match u32::try_from(version) {
             Ok(v) => Error::UnsupportedVersion(v),
             Err(_) => Error::Validation(format!(
-                "unsupported project format version {version}; supported versions are 1, 2 and 3"
+                "unsupported project format version {version}; supported versions are 1, 2, 3 and 4"
             )),
         });
     };

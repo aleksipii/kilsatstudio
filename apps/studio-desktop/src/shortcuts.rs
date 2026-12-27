@@ -13,6 +13,7 @@ pub(crate) enum Reader {
     VisemeLane,
     IkLane,
     Settings,
+    Stage,
 }
 
 pub(crate) struct Shortcut {
@@ -82,6 +83,13 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
         "Tee uudelleen",
         Reader::None,
         None,
+    ),
+    entry(
+        "Vaiheet",
+        "Cmd+1 … Cmd+4",
+        "Käsikirjoitus, Hahmot ja paikat, Esikatselu, Vienti",
+        Reader::Stage,
+        Some((CMD, Key::Num1)),
     ),
     entry(
         "Yleiset",
@@ -301,6 +309,7 @@ mod tests {
                     crate::settings::read_shortcut(input).then_some(())
                 })
                 .is_some(),
+                Reader::Stage => read(modifiers, key, crate::shell::read_stage_shortcut).is_some(),
                 Reader::None => unreachable!("a probe needs a reader"),
             };
             assert!(

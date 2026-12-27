@@ -188,7 +188,7 @@ impl Studio {
     fn save_for_guard(&mut self) -> Result<(), String> {
         if self.script_path.trim().is_empty() {
             return Err(
-                "Projektilla ei ole vielä tallennuspolkua. Käytä ensin Tallenna nimellä (Cmd+Shift+S) tai kirjoita polku MotionScript-välilehdelle."
+                "Projektilla ei ole vielä tallennuspolkua. Käytä ensin Tallenna nimellä (Cmd+Shift+S) tai kirjoita polku käsikirjoitustekstin polkukenttään (asiantuntijatyökalut)."
                     .into(),
             );
         }
