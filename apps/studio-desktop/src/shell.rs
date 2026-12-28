@@ -636,8 +636,8 @@ impl Studio {
     }
 
     /// Cmd+Q and Cmd+W. macOS handles Cmd+Q in its menu before the window sees
-    /// the key, so the menu item is also pointed at the window (see `quit_menu`);
-    /// both routes end in the same unsaved-changes window as the close button.
+    /// the key; that and every other system quit goes through `quit_hook`. All
+    /// routes end in the same unsaved-changes window as the close button.
     pub(crate) fn window_shortcuts(&mut self, ctx: &egui::Context) {
         let (quit, close) = ctx.input_mut(|input| {
             (
@@ -674,11 +674,9 @@ impl Studio {
         false
     }
 
-    /// Quit the app, asking first when there are unsaved changes.
+    /// Quit the app, asking first when there are unsaved changes. A question
+    /// already open (for example before opening another file) becomes this one.
     pub(crate) fn request_quit(&mut self, ctx: &egui::Context) {
-        if self.unsaved.has_pending() {
-            return;
-        }
         self.request_discard(unsaved_guard::Action::Close);
         if self.unsaved.is_closing() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);

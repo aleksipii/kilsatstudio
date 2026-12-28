@@ -54,7 +54,7 @@ mod principle_hints;
 mod project_history;
 mod projects;
 mod quick_start;
-mod quit_menu;
+mod quit_hook;
 mod recovery;
 mod rig_clip_editor;
 mod runtime_check;
@@ -159,6 +159,7 @@ fn main() -> eframe::Result {
                 studio.welcome.open = !welcome_dismissed;
             }
             studio.recovery.enable();
+            quit_hook::install(&cc.egui_ctx);
             if let Some(notice) = settings_notice {
                 studio.status = notice;
             }
@@ -282,7 +283,6 @@ struct Studio {
     previous_focus: Option<(egui::Id, egui::Rect)>,
     project_region: egui::Rect,
     /// The macOS Quit menu item has been pointed at the window close.
-    quit_menu_ready: bool,
     /// Roving focus of the motion block palette.
     palette_cursor: usize,
     palette_focus: Option<usize>,
@@ -615,7 +615,6 @@ impl Default for Studio {
             export_pinned: false,
             previous_focus: None,
             project_region: egui::Rect::NOTHING,
-            quit_menu_ready: false,
             palette_cursor: 0,
             palette_focus: None,
             folder_picker: None,
@@ -8894,20 +8893,19 @@ impl eframe::App for Studio {
         {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
-        // The menu exists only after the app has started; try on each frame
-        // until the Quit item is found. Tests have no native menu.
-        if !self.quit_menu_ready && self.file_picker.is_some() {
-            self.quit_menu_ready = quit_menu::redirect_quit_to_close();
-        }
         self.workspace_ui(ctx);
         self.character_builder_ui(ctx);
         self.svg_import_ui(ctx);
+        if quit_hook::take_quit_request() {
+            self.request_quit(ctx);
+        }
         self.unsaved_ui(ctx);
         self.recovery_ui(ctx);
         if self.character_drag.is_none() {
             self.drag_recorder.cancel();
         }
         self.sync_sequence_resources();
+        quit_hook::set_unsaved(!self.unsaved.is_closing() && self.has_unsaved_changes());
         self.ui_metrics.latency.end_frame(Instant::now());
         if let Some(start) = measurement_start {
             self.ui_metrics.record(start.elapsed(), background_work);
