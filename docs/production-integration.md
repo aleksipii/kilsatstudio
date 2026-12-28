@@ -31,7 +31,7 @@ CI passed; artistic review remains open.
   reviews and applies head-tilt keys through Undo. Live preview leaves the source
   untouched; Stop alone does not apply motion. Actual camera access requires a
   physical Mac and user permission.
-- The streaming MP4 profile supports up to 1920x1080/24fps/60seconds with bounded
+- The streaming MP4 profile supports up to 1920x1080 (or 1080x1920) at 24fps/300seconds with bounded
   working memory, output bytes, cancellation and deadlines, without PNG sequences.
   The separate benchmark includes actual speech, preparation and media validation.
 - GPU commands cover rig outlines, native caption glyph contours, animated image

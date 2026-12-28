@@ -17,6 +17,14 @@ pub const MAX_STREAMING_SECONDS: u64 = 300;
 /// Longest export deadline, also the default of [`StreamingProfile::full_hd_24`].
 pub const MAX_STREAMING_DEADLINE_SECONDS: u64 = 3600;
 const MAX_STREAMING_FRAMES: u64 = MAX_STREAMING_SECONDS * 24;
+/// Largest frame sides in either orientation, so the pixel budget is that of
+/// 1920x1080: 16:9, 9:16 (1080x1920) and 1:1 (1080x1080) all fit.
+const MAX_LONG_SIDE: u32 = 1920;
+const MAX_SHORT_SIDE: u32 = 1080;
+
+fn fits_frame(width: u32, height: u32) -> bool {
+    width.max(height) <= MAX_LONG_SIDE && width.min(height) <= MAX_SHORT_SIDE
+}
 
 /// Explicit streaming profile, never a silent resolution or frame-rate reduction.
 #[derive(Clone, Debug)]
@@ -27,7 +35,7 @@ pub struct StreamingProfile {
     review_size: Option<(u32, u32)>,
 }
 impl StreamingProfile {
-    /// Up to five minutes of 1920x1080 at 24 fps. The default deadline is the
+    /// Up to five minutes at 24 fps, at most 1920x1080 or 1080x1920. The default deadline is the
     /// profile maximum: a measured two-character episode streamed at 7.7 frames
     /// per second on an Apple M1, about 16 minutes for five minutes of video.
     pub fn full_hd_24() -> Self {
@@ -41,13 +49,12 @@ impl StreamingProfile {
     pub fn with_review_size(mut self, width: u32, height: u32) -> Result<Self, Error> {
         if width == 0
             || height == 0
-            || width > 1920
-            || height > 1080
+            || !fits_frame(width, height)
             || !width.is_multiple_of(2)
             || !height.is_multiple_of(2)
         {
             return Err(invalid(
-                "review size must be positive even dimensions within 1920x1080",
+                "review size must be positive even dimensions with long side up to 1920 and short side up to 1080",
             ));
         }
         self.review_size = Some((width, height));
@@ -68,12 +75,11 @@ impl StreamingProfile {
         }
         if script.project.width == 0
             || script.project.height == 0
-            || script.project.width > 1920
-            || script.project.height > 1080
+            || !fits_frame(script.project.width, script.project.height)
             || script.project.fps == 0
             || script.project.fps > 24
         {
-            return Err(invalid("streaming profile supports at most 1920x1080 at 24fps; dimensions/fps are never changed automatically"));
+            return Err(invalid("streaming profile supports a long side up to 1920 and a short side up to 1080 at 24fps; dimensions/fps are never changed automatically"));
         }
         if let Some((width, height)) = self.review_size {
             if width > script.project.width
@@ -861,6 +867,81 @@ mod tests {
         assert!(StreamingProfile::full_hd_24()
             .with_review_size(961, 540)
             .is_err());
+    }
+    #[test]
+    fn all_three_ratios_fit_in_either_orientation_within_the_same_pixel_budget() {
+        let profile = StreamingProfile::full_hd_24();
+        for (width, height) in [(1920, 1080), (1080, 1920), (1080, 1080)] {
+            let (script, rendered) = fixture(300.0, width, height, 24);
+            let (_, frames, working) =
+                preflight(&script, &rendered, None, &profile, CaptionMode::Follow).unwrap();
+            assert_eq!(frames, 7200);
+            assert!(working < MAX_BYTES);
+            assert_eq!(profile.dimensions(&script), (width, height));
+            let review = StreamingProfile::full_hd_24()
+                .with_review_size(width / 2, height / 2)
+                .unwrap();
+            assert!(review.validate(&script).is_ok());
+            assert_eq!(
+                StreamingProfile::animatic(&script).dimensions(&script),
+                (width / 2, height / 2)
+            );
+        }
+        for (width, height) in [
+            (1922, 1080),
+            (1080, 1922),
+            (1082, 1920),
+            (1920, 1082),
+            (1440, 1440),
+        ] {
+            let (script, rendered) = fixture(1.0, width, height, 24);
+            assert!(
+                preflight(&script, &rendered, None, &profile, CaptionMode::Follow).is_err(),
+                "{width}x{height}"
+            );
+            assert!(StreamingProfile::full_hd_24()
+                .with_review_size(width, height)
+                .is_err());
+        }
+    }
+    #[test]
+    #[ignore = "requires an explicitly installed FFmpeg and its ffprobe"]
+    fn real_ffmpeg_exports_one_captioned_scene_in_all_three_ratios() {
+        let ffmpeg = PathBuf::from(
+            std::env::var_os("KILSAT_TEST_FFMPEG").unwrap_or_else(|| "/usr/bin/ffmpeg".into()),
+        );
+        for (width, height) in [(1920, 1080), (1080, 1920), (1080, 1080)] {
+            let source = format!("project: {{width: {width}, height: {height}, fps: 8, captions: {{}}}}\ncharacters:\n  EMMA: {{asset: characters/emma}}\nscenes: [{{id: s, duration: 0.5, events: [{{type: speak, actor: EMMA, at: 0, text: 'The same scene, framed three ways, keeps every caption inside the picture', audio: a.wav}}]}}]\n");
+            let script = motion_script::parse(&source).unwrap();
+            let rendered = motion_voice::export::render_scene("s", 0.5, &[]).unwrap();
+            let out = destination();
+            let report = export_mp4_sequence_streaming(
+                &script,
+                &[rendered],
+                None,
+                &out,
+                &ffmpeg,
+                &StreamingProfile::full_hd_24(),
+                &CancellationToken::new(),
+                |_| {},
+                CaptionMode::Follow,
+            )
+            .unwrap();
+            assert_eq!((report.width, report.height), (width, height));
+            let probe = Command::new(ffmpeg.with_file_name("ffprobe"))
+                .args(["-v", "error", "-select_streams", "v:0", "-count_frames"])
+                .args(["-show_entries", "stream=width,height,nb_read_frames"])
+                .args(["-of", "csv=p=0"])
+                .arg(out.join("sequence.mp4"))
+                .output()
+                .unwrap();
+            assert!(probe.status.success());
+            assert_eq!(
+                String::from_utf8_lossy(&probe.stdout).trim(),
+                format!("{width},{height},4")
+            );
+            fs::remove_dir_all(out).unwrap();
+        }
     }
     #[test]
     fn direct_rasterization_matches_retained_png_pixels() {

@@ -30,7 +30,7 @@ not complete their redistribution review; see the
 - Create a local Piper profile from installed files; prepare Finnish speech and
   explicitly labelled estimated mouth timing. See [Finnish speech](docs/finnish-speech.md).
 - Review continuous local camera head-tilt recordings before applying keys.
-- Stream up to 1920x1080/24fps/60s to MP4 and measure the whole speech-to-video
+- Stream up to 1920x1080 (or 1080x1920, 1080x1080) at 24fps/300s to MP4 and measure the whole speech-to-video
   pipeline. See [Full HD](docs/fullhd-performance.md) and [integration evidence](docs/production-integration.md).
 - Open the [31 original Finnish episode projects](examples/kilsat-season/KAUSI.md)
   or use the [checked season/compilation runner](docs/kilsat-season.md).

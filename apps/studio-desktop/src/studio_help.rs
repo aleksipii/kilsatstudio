@@ -32,7 +32,7 @@ fn limits() -> [(&'static str, String); 4] {
 /// One-line streaming limits for the export panels, from the same constants.
 pub fn streaming_summary() -> String {
     format!(
-        "enintään {} min / 1920×1080 / 24 fps. Ei PNG-välitiedostoja. Viennin määräaika {} min",
+        "enintään {} min / 1920×1080 tai 1080×1920 / 24 fps. Ei PNG-välitiedostoja. Viennin määräaika {} min",
         motion_export::MAX_STREAMING_SECONDS / 60,
         motion_export::StreamingProfile::full_hd_24()
             .deadline

@@ -415,3 +415,44 @@ fn caption_mode_is_identical_across_scene_preview_sequence_preview_and_all_expor
     // The override never touches the screenplay data it was applied to.
     assert_eq!(serde_json::to_string(&script).unwrap(), source_before);
 }
+
+#[test]
+fn captions_lay_out_inside_16_9_9_16_and_1_1_frames() {
+    let text = "The same scene framed three ways keeps every caption inside the picture";
+    let mut line_counts = Vec::new();
+    for (width, height) in [(1920u32, 1080u32), (1080, 1920), (1080, 1080)] {
+        let (mut script, rendered) = script_with(PLAIN, text, "Hi");
+        script.project.width = width;
+        script.project.height = height;
+        let style = script.project.captions.clone().unwrap();
+        motion_render::validate_caption(&style, text, width, height).unwrap();
+        line_counts.push(
+            motion_render::captions::wrap_caption(&style, text, style.max_width * f64::from(width))
+                .unwrap()
+                .len(),
+        );
+        let frame = png_frame(&script, &rendered, 0);
+        assert_eq!((frame.width(), frame.height()), (width, height));
+        let (x0, y0, x1, y1) = lit_bounds(&frame, 128).expect("caption ink");
+        // One pixel of anti-aliasing slack on each limit.
+        let side = f64::from(width) * (1.0 - style.max_width) / 2.0;
+        assert!(f64::from(x0) >= side - 1.0, "{width}x{height}: {x0}");
+        assert!(
+            f64::from(x1) <= f64::from(width) - side + 1.0,
+            "{width}x{height}: {x1}"
+        );
+        assert!(y0 > height / 2, "{width}x{height}: {y0}");
+        assert!(
+            f64::from(y1) <= f64::from(height) * (1.0 - style.bottom_margin) + 1.0,
+            "{width}x{height}: {y1}"
+        );
+        // Centred on the frame.
+        assert!(
+            x0.abs_diff(width - 1 - x1) <= width / 20,
+            "{width}x{height}"
+        );
+    }
+    // The narrower frames wrap onto more lines instead of shrinking or clipping.
+    assert!(line_counts[1] > line_counts[0], "{line_counts:?}");
+    assert!(line_counts[2] > line_counts[0], "{line_counts:?}");
+}

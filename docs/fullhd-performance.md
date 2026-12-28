@@ -1,6 +1,7 @@
 # Explicit streaming Full HD export
 
-`StreamingProfile::full_hd_24()` explicitly permits up to 1920×1080, 24 fps,
+`StreamingProfile::full_hd_24()` explicitly permits a long side up to 1920 and a
+short side up to 1080 (1920×1080, 1080×1920 or 1080×1080), 24 fps,
 five minutes (300 seconds, 7200 frames) and 600 seconds of retained source audio.
 Before 2026-11-03 the limit was 60 seconds, so a five-minute production could not
 be streamed in one export. The legacy PNG/SVG
@@ -19,6 +20,12 @@ not an end-to-end five-minute result. Whole-pipeline timing must also include
 project loading, voice/model work, cache verification, audio preparation and
 final media validation. Physical Mac performance and artistic quality are not
 established by accepting a profile or a synthetic fixture.
+
+The frame size is `project.width`×`project.height`; there is no per-export ratio
+choice and nothing is reframed automatically. Changing the ratio keeps authored
+positions, so check the framing of each ratio. Captions are laid out against the
+frame width and wrap onto more lines in narrower frames. The measurements below
+are for 1920×1080 only.
 
 Explicit review size is raster scaling that preserves authored world coordinates,
 art/cameras, aspect ratio and frame rate. It is marked review=true; a960×540
