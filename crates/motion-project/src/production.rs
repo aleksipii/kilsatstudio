@@ -5,6 +5,9 @@
 //! was last updated, so a record whose shot has moved (a cut added or removed
 //! earlier in the scene renumbers the shots) can be shown as needing a check
 //! instead of silently attaching to another shot.
+//!
+//! Approving a shot (status `Done`) also stores the digest of its content, so
+//! that a later change to its text, actions or camera is flagged for review.
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -71,8 +74,13 @@ pub struct ShotRecord {
     pub status: ShotStatus,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
-    /// The shot's scene-local start (s) when the record was last updated.
+    /// The shot's scene-local start (s) when the record was last updated; for
+    /// an approved shot, when it was approved.
     pub start: f64,
+    /// `motion_script::ShotInfo::digest` when the shot was approved. Absent for
+    /// other statuses and for approvals made before digests existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approved_digest: Option<String>,
 }
 
 /// Shot records keyed by shot id. Empty documents are never written.
@@ -90,6 +98,8 @@ pub struct TrackedShot<'a> {
     pub record: Option<&'a ShotRecord>,
     /// The record was written for a shot that started elsewhere.
     pub moved: bool,
+    /// The shot is approved and its content differs from what was approved.
+    pub changed: bool,
 }
 
 fn valid_id(id: &str) -> bool {
@@ -123,31 +133,63 @@ impl ProductionDocument {
                     "shot {id}: the note is longer than {MAX_SHOT_NOTE_CHARS} characters"
                 ));
             }
+            if record
+                .approved_digest
+                .as_ref()
+                .is_some_and(|d| d.is_empty() || d.len() > 128)
+            {
+                return fail(format!("shot {id}: the approval digest is not valid"));
+            }
             if !record.start.is_finite() || record.start < 0.0 {
                 return fail(format!("shot {id}: start must be a finite time ≥ 0"));
             }
         }
         Ok(())
     }
-    /// Set a shot's status and note; the record remembers where the shot starts.
+    /// Set a shot's status and note. The record remembers where the shot
+    /// starts and, when it becomes `Done`, what was approved. Editing the note
+    /// of an approved shot keeps the old approval; see [`Self::approve`].
     pub fn set(
         &mut self,
         shot: &motion_script::ShotInfo,
         status: ShotStatus,
         note: &str,
     ) -> Result<(), crate::Error> {
-        let mut next = self.clone();
-        next.shots.insert(
-            shot.id.clone(),
-            ShotRecord {
-                status,
-                note: note.to_string(),
-                start: shot.start,
+        let done = status == ShotStatus::Done;
+        let kept = self
+            .shots
+            .get(&shot.id)
+            .filter(|r| done && r.status == ShotStatus::Done);
+        let record = ShotRecord {
+            status,
+            note: note.to_string(),
+            start: kept.map_or(shot.start, |r| r.start),
+            approved_digest: match kept {
+                Some(r) => r.approved_digest.clone(),
+                None => done.then(|| shot.digest.clone()),
             },
-        );
+        };
+        let mut next = self.clone();
+        next.shots.insert(shot.id.clone(), record);
         next.validate()?;
         *self = next;
         Ok(())
+    }
+    /// Approve a shot as it is now, replacing any earlier approval.
+    pub fn approve(
+        &mut self,
+        shot: &motion_script::ShotInfo,
+        note: &str,
+    ) -> Result<(), crate::Error> {
+        let mut next = self.clone();
+        next.shots.remove(&shot.id);
+        next.set(shot, ShotStatus::Done, note)?;
+        *self = next;
+        Ok(())
+    }
+    /// Whether any record stores an approval digest.
+    pub(crate) fn has_approval_digests(&self) -> bool {
+        self.shots.values().any(|r| r.approved_digest.is_some())
     }
     /// Every shot with its record, in shot order.
     pub fn track<'a>(&'a self, shots: &'a [motion_script::ShotInfo]) -> Vec<TrackedShot<'a>> {
@@ -160,6 +202,13 @@ impl ProductionDocument {
                     record,
                     moved: record
                         .is_some_and(|r| (r.start - shot.start).abs() > SHOT_START_TOLERANCE),
+                    changed: record
+                        .filter(|r| r.status == ShotStatus::Done)
+                        .and_then(|r| r.approved_digest.as_ref())
+                        // A digest of another version says nothing about a change.
+                        .is_some_and(|d| {
+                            d.starts_with(motion_script::SHOT_DIGEST_PREFIX) && *d != shot.digest
+                        }),
                 }
             })
             .collect()
@@ -228,12 +277,47 @@ mod tests {
                 status: ShotStatus::Layout,
                 note: String::new(),
                 start: 9.0,
+                approved_digest: None,
             },
         );
         let tracked = doc.track(&shots);
         assert!(!tracked[0].moved && tracked[0].record.is_none());
         assert!(tracked[1].moved);
         assert_eq!(doc.orphans(&shots), ["kahvila/090"]);
+    }
+
+    #[test]
+    fn a_changed_approved_shot_is_flagged_until_approved_again() {
+        let mut shots = shots();
+        let mut doc = ProductionDocument::default();
+        doc.set(&shots[0], ShotStatus::Blocking, "").unwrap();
+        doc.set(&shots[1], ShotStatus::Done, "").unwrap();
+        assert!(doc.track(&shots).iter().all(|t| !t.changed));
+        shots[0].digest.push('0');
+        shots[1].digest.push('0');
+        let tracked = doc.track(&shots);
+        assert!(!tracked[0].changed && tracked[1].changed);
+        // Editing the note does not approve the new content.
+        doc.set(&shots[1], ShotStatus::Done, "Tarkista").unwrap();
+        assert!(doc.track(&shots)[1].changed);
+        doc.approve(&shots[1], "Tarkista").unwrap();
+        assert!(!doc.track(&shots)[1].changed);
+        // Leaving `Done` drops the approval.
+        doc.set(&shots[1], ShotStatus::Retake, "").unwrap();
+        assert_eq!(doc.shots["kahvila/020"].approved_digest, None);
+    }
+
+    #[test]
+    fn approvals_without_a_comparable_digest_are_not_flagged() {
+        let shots = shots();
+        let mut doc: ProductionDocument =
+            serde_json::from_str(r#"{"shots":{"kahvila/020":{"status":"done","start":3.0}}}"#)
+                .unwrap();
+        assert!(!doc.track(&shots)[1].changed);
+        doc.set(&shots[1], ShotStatus::Done, "ok").unwrap();
+        assert_eq!(doc.shots["kahvila/020"].approved_digest, None);
+        doc.shots.get_mut("kahvila/020").unwrap().approved_digest = Some("999:abc".into());
+        assert!(!doc.track(&shots)[1].changed);
     }
 
     #[test]
@@ -251,6 +335,7 @@ mod tests {
                     status: ShotStatus::Layout,
                     note: String::new(),
                     start: 0.0,
+                    approved_digest: None,
                 },
             );
             assert!(bad.validate().is_err(), "{id}");

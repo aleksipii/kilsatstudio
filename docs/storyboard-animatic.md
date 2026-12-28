@@ -62,6 +62,16 @@ leikkaus, numerot siirtyvät, ja merkintä, jonka otos alkaa nyt eri kohdasta
 (yli 0,05 s), näytetään varoituksella "Otos on siirtynyt". Merkinnät, joiden
 otosta ei enää ole, listataan, ja ne voi poistaa. Muistiinpano on enintään 2000 merkkiä.
 
+Kun otos hyväksytään (`done`), merkintään tallentuu myös otoksen sisällön
+tiiviste (`approved_digest`): kesto, kamera-avaimet ja otoksessa alkavat tai
+sen alkaessa yhä käynnissä olevat tapahtumat, ajat otoksen alusta laskettuina.
+Jos tiiviste ei enää täsmää, näytetään "Hyväksytty otos on muuttunut –
+tarkista" ja painike **Hyväksy uudelleen**. Muistiinpanon muokkaus ei hyväksy
+otosta uudelleen. Ennen tiivisteitä tehtyjä hyväksyntöjä ei merkitä
+muuttuneiksi. Tiiviste ei huomaa muutoksia lavasteisiin, kuvitukseen,
+valoihin tai hahmojen määrittelyihin, eikä aiemmasta otoksesta periytyvää
+tilaa (esimerkiksi tunnetta tai sijaintia).
+
 Työpöydällä **Vie → Otokset ja tilat** näyttää kaikki otokset, tilojen
 yhteismäärät ja suodattimen. Jokaisella otoksella on tilan valinta ja
 muistiinpano, joka tallentuu, kun kenttä menettää kohdistuksen. Tallenna
