@@ -88,7 +88,8 @@ Paketti- ja mallilisenssit on tarkistamatta jakelua varten ([release-checklist.m
   sulkemisen yhteydessä, joten hylättyjä muutoksia ei tarjota uudelleen (koodi:
   `unsaved_guard.rs`; testi `discard_and_close_leaves_no_recovery_copy_but_a_crash_does`).
   Sovelluksen kaatuminen jättää kopion edelleen. Käyttöliittymää ei tässä päivityksessä
-  kokeiltu käsin; Dock > Quit -polku on erikseen testaamatta.
+  kokeiltu käsin. Myös Dock > Quit ja järjestelmän lopetuspyyntö kysyvät tallentamattomista
+  muutoksista; Dockin valikkoa, Cmd+Q:ta, uloskirjautumista ja sammutusta ei ole kokeiltu käsin.
 - **Kumoa / Tee uudelleen** toimii muokkauksissa; Esc peruu vahvistusikkunat.
 
 ## 6. Vienti
