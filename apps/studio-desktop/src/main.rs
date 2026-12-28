@@ -60,6 +60,7 @@ mod quit_hook;
 mod recovery;
 mod rig_clip_editor;
 mod runtime_check;
+mod save_history;
 mod scene_settings;
 mod scene_worker;
 mod screen_cues;
@@ -161,6 +162,7 @@ fn main() -> eframe::Result {
                 studio.welcome.open = !welcome_dismissed;
             }
             studio.recovery.enable();
+            studio.save_history.enable();
             quit_hook::install(&cc.egui_ctx);
             if let Some(notice) = settings_notice {
                 studio.status = notice;
@@ -414,6 +416,7 @@ struct Studio {
     drag_recorder: ui_levels::DragRecorder,
     unsaved: unsaved_guard::Guard,
     recovery: recovery::Recovery,
+    save_history: save_history::History,
     settings: settings::Store,
     /// Native file panel; `None` in tests and where the platform has none.
     file_picker: Option<file_dialog::Picker>,
@@ -722,6 +725,7 @@ impl Default for Studio {
             drag_recorder: Default::default(),
             unsaved: Default::default(),
             recovery: Default::default(),
+            save_history: Default::default(),
             settings: Default::default(),
             file_picker: None,
             svg_picker: None,
@@ -2305,6 +2309,7 @@ impl Studio {
                     self.flush_text_edit();
                     self.asset_dirty = false;
                     self.mark_saved();
+                    self.remember_save();
                     self.status = "Projekti ja resurssiluettelo tallennettu.".into();
                     true
                 }
@@ -2347,6 +2352,7 @@ impl Studio {
         match file_dialog::write_atomic(Path::new(&self.script_path), self.source.as_bytes()) {
             Ok(()) => {
                 self.mark_saved();
+                self.remember_save();
                 self.status = format!(
                     "Käsikirjoitus tallennettu: {}",
                     if self.automatic_paths() {

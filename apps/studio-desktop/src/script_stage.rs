@@ -19,6 +19,7 @@ impl Studio {
             }
             ui.separator();
         }
+        self.save_history_ui(ui);
         if self.shows_screenplay_text() {
             self.screenplay_text_ui(ui);
             return;
