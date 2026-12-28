@@ -18,6 +18,7 @@ mod clip_library;
 mod components;
 mod composition_editor;
 mod confirmations;
+mod controlled_actions;
 mod cue_rule_editor;
 mod curve_editor;
 mod custom_rig_editor;
@@ -297,6 +298,7 @@ struct Studio {
     confirm_new_episode: bool,
     episode_title: String,
     quick_start: quick_start::Draft,
+    controlled: controlled_actions::State,
     story_text: String,
     story_issues: Vec<motion_script::story::StoryIssue>,
     story_review: Option<Vec<String>>,
@@ -628,6 +630,7 @@ impl Default for Studio {
             confirm_new_episode: false,
             episode_title: "Uusi jakso".into(),
             quick_start: quick_start::Draft::default(),
+            controlled: Default::default(),
             story_text: String::new(),
             story_issues: Vec::new(),
             story_review: None,
