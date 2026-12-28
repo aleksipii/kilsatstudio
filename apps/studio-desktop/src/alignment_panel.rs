@@ -24,6 +24,8 @@ pub struct Panel {
     ready: Option<Ready>,
     status: String,
     timing_draft: Option<TimingDraft>,
+    /// The bundled Rhubarb, when this Mac cannot run it (no Rosetta 2).
+    needs_rosetta: Option<PathBuf>,
 }
 impl Panel {
     pub fn new() -> Self {
@@ -39,7 +41,13 @@ impl Panel {
             ready: None,
             status: String::new(),
             timing_draft: None,
+            needs_rosetta: None,
         }
+    }
+    /// Whether running the selected program would fail for lack of Rosetta 2.
+    /// A program the user chose instead of the bundled one is not blocked.
+    fn blocked_by_rosetta(&self) -> bool {
+        self.needs_rosetta.as_deref() == Some(std::path::Path::new(self.executable.trim()))
     }
     /// Use the Rhubarb shipped inside the app unless the user already chose one.
     pub fn use_executable(&mut self, executable: &std::path::Path) {
@@ -55,6 +63,8 @@ impl Panel {
         let mut settings_changed = false;
         ui.collapsing("Paikallinen suun ajoitusarvio (Rhubarb)", |ui| {
             ui.label("Arviointi lukee valmistellun repliikin WAV-äänen. Tallennettu ajoitus sidotaan täsmälliseen ääneen ja tekstiin. Suumuodot ovat arvioita, eivät mitattuja äännekohdistuksia. Tiedostoja ei ladata eikä puhetta tuoteta.");
+            let blocked = self.blocked_by_rosetta();
+            if blocked { ui.colored_label(crate::settings::warning_color(ui.visuals()), crate::bundled_speech::ROSETTA_MISSING); }
             ui.add_enabled_ui(!self.busy(), |ui| {
                 ui.horizontal(|ui| { ui.label("Ohjelmatiedosto"); settings_changed |= ui.add(crate::a11y::line(&mut self.executable).char_limit(4096).hint_text("/absolute/path/to/rhubarb")).named("Ohjelmatiedosto").changed(); });
                 egui::ComboBox::from_id_salt("native-rhubarb-recognizer").selected_text(match self.recognizer { Recognizer::PocketSphinx=>"PocketSphinx (englanti)", Recognizer::Phonetic=>"Phonetic (äännepohjainen)" }).show_ui(ui, |ui| {
@@ -71,16 +81,16 @@ impl Panel {
             ui.add_enabled_ui(!self.busy(), |ui| {
                 ui.label("Valinnainen paketin rekisteröinti sitoo jokaisen tiedoston tiivisteen. Käytä vain luotettua, itsenäistä Phonetic-pakettia. Rekisteröinti ei tarkista lisenssejä tai laatua eikä eristä tiedostojärjestelmää.");
                 settings_changed |= ui.add(crate::a11y::line(&mut self.package_version).char_limit(1024).hint_text("Paketin odotettu --version-tuloste täsmälleen")).named("Paketin odotettu versiotuloste").changed();
-                if ui.add_enabled(can_run && self.recognizer == Recognizer::Phonetic && !self.package_version.trim().is_empty(), egui::Button::new("Luota, rekisteröi ja arvioi paketti")).clicked() {
+                if ui.add_enabled(can_run && !blocked && self.recognizer == Recognizer::Phonetic && !self.package_version.trim().is_empty(), egui::Button::new("Luota, rekisteröi ja arvioi paketti")).clicked() {
                     self.pending_action = Some(Action::EnrollAndEstimate { expected_version: self.package_version.clone() });
                     run = true;
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(can_run && !self.busy(), egui::Button::new("Tee uusi arvio")).on_hover_text("Käynnistä tunnistin uudelleen käyttämättä aiempaa ajoitusarviota.").clicked() {
+                if ui.add_enabled(can_run && !blocked && !self.busy(), egui::Button::new("Tee uusi arvio")).on_hover_text("Käynnistä tunnistin uudelleen käyttämättä aiempaa ajoitusarviota.").clicked() {
                     self.pending_action = Some(Action::EstimateFresh); run = true;
                 }
-                if ui.add_enabled(can_run && !self.busy(),egui::Button::new("Arvioi valmis repliikki")).clicked() {
+                if ui.add_enabled(can_run && !blocked && !self.busy(),egui::Button::new("Arvioi valmis repliikki")).clicked() {
                     self.pending_action = Some(Action::Estimate); run = true;
                 }
                 if ui.add_enabled(can_run && !self.busy() && self.cache_key.len() == 64, egui::Button::new("Lataa tallennettu ajoitus")).clicked() {
@@ -336,6 +346,23 @@ impl Panel {
                 .into();
     }
 }
+impl crate::Studio {
+    /// After the bundled engines are applied: report a missing Rosetta 2 and
+    /// disable only the estimate that needs it. Speech preparation is unaffected.
+    pub(crate) fn check_rosetta(&mut self, arch: &str, runs_x86_64: impl FnOnce() -> bool) {
+        let Some(speech) = &self.bundled_speech else {
+            return;
+        };
+        if !crate::bundled_speech::rosetta_missing(arch, runs_x86_64) {
+            return;
+        }
+        self.native_alignment.needs_rosetta = Some(speech.rhubarb.clone());
+        self.setup_status.push(' ');
+        self.setup_status
+            .push_str(crate::bundled_speech::ROSETTA_MISSING);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,5 +450,49 @@ mod tests {
         assert!(p.pending_action.is_none());
         assert!(!p.busy());
         assert_eq!(p.generation(), None);
+    }
+}
+#[cfg(test)]
+mod rosetta_tests {
+    fn studio() -> crate::Studio {
+        let mut studio = crate::Studio::default();
+        studio.apply_bundled_speech(crate::bundled_speech::BundledSpeech {
+            bundle_id: "test".into(),
+            python: "/b/python".into(),
+            kokoro_config: "/b/config.json".into(),
+            kokoro_model: "/b/model.pth".into(),
+            kokoro_voices: "/b/voices".into(),
+            kokoro_revision: "rev".into(),
+            kokoro_cache: "/b/cache".into(),
+            piper_profile: "/b/piper.json".into(),
+            rhubarb: "/b/rhubarb".into(),
+            rhubarb_version: "1.14.0".into(),
+            ffmpeg: None,
+        });
+        studio
+    }
+
+    #[test]
+    fn missing_rosetta_blocks_only_the_bundled_estimate_and_says_so() {
+        let mut studio = studio();
+        studio.check_rosetta("aarch64", || false);
+        assert!(studio.native_alignment.blocked_by_rosetta());
+        assert!(studio
+            .setup_status
+            .contains(crate::bundled_speech::ROSETTA_MISSING));
+        // Speech itself stays configured.
+        assert_eq!(studio.python, "/b/python");
+        assert!(studio.bundled_error.is_none());
+        studio.native_alignment.executable = "/own/rhubarb".into();
+        assert!(!studio.native_alignment.blocked_by_rosetta());
+    }
+
+    #[test]
+    fn with_rosetta_nothing_changes() {
+        let mut studio = studio();
+        let before = studio.setup_status.clone();
+        studio.check_rosetta("aarch64", || true);
+        assert!(!studio.native_alignment.blocked_by_rosetta());
+        assert_eq!(studio.setup_status, before);
     }
 }

@@ -5206,7 +5206,10 @@ impl Studio {
             return;
         };
         match bundled_speech::load(&root, &bundled_speech::data_dir()) {
-            Ok(speech) => self.apply_bundled_speech(speech),
+            Ok(speech) => {
+                self.apply_bundled_speech(speech);
+                self.check_rosetta(std::env::consts::ARCH, bundled_speech::runs_x86_64);
+            }
             Err(error) => {
                 self.setup_status =
                     format!("Sovelluksen mukana tulevaa puhetta ei voitu ottaa käyttöön: {error}");

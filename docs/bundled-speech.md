@@ -71,7 +71,10 @@ vaikka ne olisivat paketissa.
 ## Rajoitukset ja avoimet asiat
 
 - Rhubarbin macOS 1.14.0 -ohjelma on vain x86_64: Apple Siliconilla se tarvitsee
-  Rosetta 2:n. Ilman Rosettaa suuajoitus antaa virheen; puhe toimii silti.
+  Rosetta 2:n. Sovellus
+  tarkistaa tämän käynnistyessään: ilman Rosettaa mukana tulevan Rhubarbin
+  arviopainikkeet ovat poissa käytöstä, syy näytetään ja puhe toimii silti.
+  Mitään ei asenneta.
 - Sovelluksen koko kasvaa noin 1–1,5 Gt:lla.
 - Allekirjoitus on ad hoc. Developer ID -allekirjoitus ja notarisointi vaativat
   paketin Mach-O-tiedostojen uudelleenallekirjoituksen (hardened runtime) ja on
