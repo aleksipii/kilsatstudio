@@ -82,6 +82,27 @@ that honour `display` also hide them. The experimental GPU path accepts captions
 labels; the CPU path remains the production renderer, and CPU/GPU caption parity was not
 measured here.
 
+## SRT and WebVTT sidecar files
+
+`motion-export` `scene_subtitles` and `sequence_subtitles` return SRT or WebVTT
+text from the same cue plan as burned-in captions; `write_subtitles` writes it to
+a new file and never overwrites. There is no desktop or CLI control yet.
+
+- Times are snapped to the export frame grid (first frame that draws the cue to
+  first frame that does not) and rounded down to milliseconds. Sequence times
+  include crossfade overlap, so cues from both scenes may overlap.
+- Speakers are character ids: `NAME: text` in SRT, `<v NAME>` voice tags in
+  WebVTT.
+- Text is the screenplay text on one line, not upper-cased or wrapped like the
+  drawn captions, so the bundled font's glyph limit does not apply.
+- Sidecar files do not depend on `project.captions` or the caption choice.
+- WebVTT escapes `&`, `<` and `>`. SRT has no escaping, so an invisible word
+  joiner (U+2060) is inserted where a player would read a tag or override code.
+- `estimated_count` reports cues without matching prepared audio.
+
+There is no break editor or sound cue captioning. Opening the files in a media
+player has not been verified.
+
 ## Desktop caption choice (user-level override)
 
 The desktop inspector has a labelled **Captions** control: *Follow screenplay*
