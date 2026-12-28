@@ -51,7 +51,10 @@ establish macOS encoder or device compatibility.
 ## Professional delivery: OTIO, ProRes and colour tags (P07)
 
 **OpenTimelineIO.** `sequence_otio` / `write_sequence_otio` write `timeline.otio`
-next to a sequence export, with plain serde and no Python dependency. `parse_otio`
+next to a sequence export, with plain serde and no Python dependency. The desktop
+sequence export writes it after PNG, MP4, streaming MP4, GIF and WebM exports
+(GIF and WebM timelines link the PNG frames), not after SVG, storyboard or
+animatic exports. `parse_otio`
 reads it back and rejects unknown schema versions. Structure: `Timeline` →
 `Stack` → one video track (one clip per scene), a `Mix` audio track over the
 whole sequence WAV, and disabled per-actor `Dialogue:` tracks (a second lane
