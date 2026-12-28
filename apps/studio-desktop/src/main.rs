@@ -72,6 +72,7 @@ mod shell;
 mod shortcuts;
 mod shot_board;
 mod status;
+mod stem_export;
 mod stick_studio;
 mod story_import;
 mod story_worker;
@@ -312,6 +313,7 @@ struct Studio {
     character_builder: character_builder_panel::Panel,
     svg_import: svg_import_panel::Panel,
     sequence_panel: sequence_panel::Panel,
+    stems: stem_export::State,
     shot_board: shot_board::ShotBoard,
     /// Onion-skin settings; UI state only.
     onion_skin: onion_skin::OnionSkin,
@@ -538,6 +540,7 @@ impl Default for Studio {
             character_builder: Default::default(),
             svg_import: Default::default(),
             sequence_panel: Default::default(),
+            stems: Default::default(),
             shot_board: Default::default(),
             onion_skin: Default::default(),
             set_dressing: Default::default(),
@@ -8873,6 +8876,7 @@ impl eframe::App for Studio {
         }
         self.poll();
         self.poll_folder_choice();
+        self.poll_stems(ctx);
         if self.folder_pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }

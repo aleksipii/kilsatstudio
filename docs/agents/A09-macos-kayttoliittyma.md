@@ -91,6 +91,9 @@ raskas työ pois tapahtumasilmukasta.
       kysyy tallentamattomista muutoksista, palautuskopio kirjoitetaan myös viimeisen syötteen
       jälkeen ja tallennettu tai hylätty työ ei palaa. Oikeassa ikkunassa todennettu lopetuspyyntö,
       kysymysikkuna ja palautustarjous; painikkeiden napsauttaminen käsin on tekemättä.
+- [x] K32 (käyttöliittymä), haara `feat/k32-ui`: Vienti-vaiheesta viedään kohtauksen ja koko
+      jakson dialogi-, tehoste- ja musiikkiraidat WAV-tiedostoina uuteen kansioon taustalla.
+      Todennettu vain yksikkö- ja otsakkeettomilla testeillä.
 
 ## Hyväksymisehdot
 
@@ -195,6 +198,14 @@ jättää koukun asentamatta); lopetuspyyntö lähetettiin `NSRunningApplication
 - `kill -9` ja uusi käynnistys: palautustarjous näkyi, ja lopetus vastaamatta säilytti kopion.
 
 Dockin valikkoa, Cmd+Q:ta, uloskirjautumista ja ikkunan painikkeita ei napsautettu käsin.
+
+Ääniraitojen vienti (haara `feat/k32-ui`, riippuu PR #320:sta): uusi
+`apps/studio-desktop/src/stem_export.rs`; liitokset `main.rs`:ään ja `inspector.rs`:ään. Kansio
+valitaan olemassa olevalla kansionvalitsimella, ja kohtaukset valmistellaan omassa säikeessä
+samalla puhe- ja No AI -säännöllä kuin esikatselussa. Ajettu (arm64, macOS 27.2.1 / 26B131):
+`cargo fmt --all --check`, `cargo check --workspace`, `cargo clippy --workspace --all-targets`
+(ei varoituksia) ja `cargo test --workspace` (2012 läpi, 0 virhettä, 17 ohitettu). Oikeaa ikkunaa
+tai kansionvalitsinta ei avattu, eikä tiedostoja avattu ulkoisessa äänieditorissa.
 
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen

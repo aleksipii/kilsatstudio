@@ -359,6 +359,16 @@ kooste ennen vientiä.
 Tekstitys-valinta vaikuttaa esikatseluun ja vientiin muuttamatta käsikirjoitusta.
 Valitse Käsikirjoituksen mukaan, Näytä tai Piilota.
 
+### Ääniraidat erillisinä WAV-tiedostoina
+
+Vaiheen 4 Vienti kohdassa Ääniraidat (WAV) paina Vie kohtauksen ääniraidat… tai
+Vie koko jakson ääniraidat… ja valitse kansio. Sovellus tekee sen sisään uuden
+kansion, jossa ovat `dialogue.wav`, `effects.wav` ja, jos käsikirjoituksessa on
+musiikkivihje, `music.wav`. Aiempia tiedostoja ei korvata. Ääni valmistellaan
+taustalla viennin yhteydessä samoin säännöin kuin esikatselussa, joten erillistä
+valmistelua ei tarvita. Raidat alkavat samasta hetkestä ja ovat yhtä pitkiä;
+miksauksen vahvistukset, mykistykset ja vaimennus ovat mukana.
+
 ## 10. Jos jokin ei toimi
 
 Tarkista alapalkin tilaviesti. Näet pitkän viestin viemällä hiiren sen päälle.

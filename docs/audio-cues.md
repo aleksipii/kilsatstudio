@@ -64,7 +64,8 @@ composition:
 ## Stems
 
 `motion_voice::stems` renders the mix as separate `dialogue.wav`, `effects.wav` and
-`music.wav` (library API only; see the follow-up below).
+`music.wav`. The desktop's Vienti stage exports them for the selected scene or the whole
+sequence into a new folder inside a chosen one.
 
 - `render_scene_stems` takes the same inputs as `render_scene_mixed` and places sources
   with the same code. `mix_sequence_stems` joins scenes with the same placement and
@@ -82,8 +83,9 @@ composition:
   where any of them exceeds full scale.
 - `Stems::write_wavs` creates a new directory and refuses an existing one.
 
-Not done: no editor, command-line or export-pipeline entry point calls this yet, and the
-files have not been opened in an external audio editor.
+Not done: no command-line or video-export-pipeline entry point calls this, the desktop
+buttons have not been clicked by hand in a real window, and the files have not been opened
+in an external audio editor.
 
 ## Diagnostics
 

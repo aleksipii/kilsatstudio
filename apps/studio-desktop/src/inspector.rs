@@ -342,6 +342,8 @@ impl Studio {
         ui.weak("Valittu kohtaus: valitse muoto. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
         self.export_ui(ui);
         ui.separator();
+        self.stem_export_ui(ui);
+        ui.separator();
         let enabled = !self.busy && !self.export_busy && !self.diagnostics_busy;
         if let Some(message) = self.shot_board.ui(
             ui,
