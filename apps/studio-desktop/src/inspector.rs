@@ -278,6 +278,7 @@ impl Studio {
                         self.prepare_scene_audio();
                     }
                 });
+                self.missing_speech_ui(ui);
                 if let Some(preview) = &self.scene_preview {
                     ui.colored_label(
                         settings::accent_color(ui.visuals()),
