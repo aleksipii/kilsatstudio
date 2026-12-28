@@ -101,12 +101,14 @@ impl Settings {
     /// Brings every value into its valid range. Returns true when something
     /// had to be corrected.
     pub(crate) fn sanitize(&mut self) -> bool {
+        // Migrating the old interface level is not a correction, so it must not
+        // show the "invalid values" notice to everyone who upgrades.
+        self.expert_tools |= self.legacy_level >= 3;
+        self.legacy_level = 0;
         let before = self.clone();
         self.version = VERSION;
         self.text_percent = clamp_percent(self.text_percent, &TEXT_PERCENT, 100.0);
         self.zoom_percent = clamp_percent(self.zoom_percent, &ZOOM_PERCENT, 100.0);
-        self.expert_tools |= self.legacy_level >= 3;
-        self.legacy_level = 0;
         self.window = self.window.and_then(|window| {
             let size_ok = window
                 .size
@@ -816,6 +818,16 @@ mod tests {
             assert!(!path.exists());
             assert!(path.with_extension("json.virheellinen").exists());
             let _ = std::fs::remove_dir_all(path.parent().unwrap().parent().unwrap());
+        }
+    }
+
+    #[test]
+    fn older_interface_level_migrates_without_a_notice() {
+        for (level, expert) in [(1, false), (3, true)] {
+            let mut settings: Settings =
+                serde_json::from_str(&format!(r#"{{"version":1,"ui_level":{level}}}"#)).unwrap();
+            assert!(!settings.sanitize());
+            assert_eq!(settings.expert_tools, expert);
         }
     }
 
