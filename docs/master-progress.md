@@ -42,10 +42,13 @@ acceptance, and Kokoro listening and offline tests.
   checks green. **Still open:** a hands-on walk through the stages, keyboard and VoiceOver, and the light and high-contrast
   themes on the shell.
 
-Roadmap PR 2 ("no paths", branch `feat/no-paths`) is in review and not merged: automatic project and export folders, path
-fields moved under the expert tools. **Still open:** a packaged build with the speech bundle has not been built or run, so
-"prepares speech and exports without a typed path" is not accepted; the native file panels and "Näytä Finderissa" have not
-been clicked. Whether releases ship with the speech bundle (size, the open licence items) is the owner's decision.
+- #313 (`dec11a4`): roadmap PR 2, no typed paths in basic use. All 6 checks green. On 2026-12-28 a speech bundle was
+  built on the owner's Mac for personal use and an unpackaged local app found it; one Finnish Piper sentence was
+  synthesized from the command line (not listened to). **Still open:** speech and export tried in the app without a typed
+  path; mouth timing needs Rosetta 2, which is not installed; the native file panels and "Näytä Finderissa"; whether
+  releases ship the bundle (size, open licence items) is the owner's decision. `scripts/build_speech_bundle.py` fails on
+  the system Python 3.9.6 (`tarfile` filter argument).
+- Fix: an older settings file with `ui_level` no longer shows the "invalid values" notice after upgrading (from #312).
 
 ## Merge wave — PRs #295, #297, #298, #300, #301, #304, #307 (2026-12-26)
 
