@@ -212,12 +212,10 @@ fn escape_srt(text: &str) -> String {
     let mut chars = text.chars().peekable();
     while let Some(c) = chars.next() {
         out.push(c);
-        let markup = match (c, chars.peek()) {
-            ('<', Some(_)) => true,
-            ('{', Some('\\')) => true,
-            ('\\', Some('N' | 'n' | 'h')) => true,
-            _ => false,
-        };
+        let markup = matches!(
+            (c, chars.peek()),
+            ('<', Some(_)) | ('{', Some('\\')) | ('\\', Some('N' | 'n' | 'h'))
+        );
         if markup {
             out.push(WORD_JOINER);
         }
