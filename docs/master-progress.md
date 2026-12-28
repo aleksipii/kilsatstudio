@@ -30,7 +30,7 @@ acceptance, and Kokoro listening and offline tests.
 
 ## Product-review backlog — PRs #315–#328 (2026-12-28)
 
-Merged as merge commits with the user's permission, each after all checks reported on its head had passed. Source of the
+Merged as merge commits with the user's permission, each after all checks reported on its head had passed. CI on the last merge commit (`7e31579`) passed in all 7 workflows run for it, after reruns of jobs that GitHub could not assign to a runner. Source of the
 items: [product review](research/product-review.en.md). Check counts in the PR descriptions are local runs on a macOS
 development machine. **No feature below was clicked in a real window**, except the quit cases named for #315.
 
