@@ -185,6 +185,9 @@ pub mod export;
 
 pub mod scene_audio;
 
+/// Dialogue, effects and music as separate, sample-aligned buffers and WAVs.
+pub mod stems;
+
 /// Shared sequence-clock audio composition.
 pub mod sequence;
 
