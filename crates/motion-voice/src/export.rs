@@ -218,7 +218,7 @@ pub fn render_scene_mixed(
             )));
         }
     }
-    let mixed = crate::mix::mix_scene(clips, cues, mix, total_frames as usize)?;
+    let mixed = crate::mix::mix_scene(clips, cues, mix, total_frames as usize, None)?;
     let channels = mixed.channels;
     Ok(RenderedScene {
         audio: mixed,
