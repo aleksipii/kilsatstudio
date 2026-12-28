@@ -52,3 +52,9 @@ A project whose screenplay rules use `priority` or `enabled`
 ([animation rules](animation-rules.md)) is saved with `format_version: 4`, so a
 build that does not know the keys rejects it by version. Every other project is
 saved as before (version 2, or 3 for bone layers and character recipes).
+
+A project with an approved shot that stores a content digest
+(`production.shots.<id>.approved_digest`, written when a shot is set to `done`)
+is saved with `format_version: 5`, so a build without approval digests rejects
+it by version. Approvals made before digests existed have none, keep their old
+version and are never flagged as changed.

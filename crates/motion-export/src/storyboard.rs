@@ -198,6 +198,9 @@ h1 {{ font-size: 20px; margin: 0 0 4px; }} .meta {{ color: #555; margin-bottom: 
                 "<div class=\"moved\">Otos on siirtynyt merkinnän jälkeen – tarkista tila.</div>\n",
             );
         }
+        if tracked.changed {
+            html.push_str("<div class=\"moved\">Hyväksytty otos on muuttunut – tarkista.</div>\n");
+        }
         if let Some(record) = tracked.record.filter(|r| !r.note.is_empty()) {
             html.push_str(&format!(
                 "<div class=\"note\">{}</div>\n",
@@ -230,6 +233,7 @@ fn shots_json(shots: &[ShotInfo], production: &ProductionDocument) -> serde_json
                 "status": t.record.map_or("storyboard", |r| r.status.name()),
                 "note": t.record.map_or("", |r| r.note.as_str()),
                 "moved": t.moved,
+                "changed": t.changed,
             })
         }).collect::<Vec<_>>(),
     })
@@ -397,6 +401,23 @@ mod tests {
         assert!(matches!(pixel(first), (r, _, b) if r > 200 && b < 50));
         assert!(matches!(pixel(second), (r, _, b) if b > 200 && r < 50));
         fs::remove_dir_all(out).unwrap();
+    }
+
+    #[test]
+    fn the_sheet_flags_a_changed_approved_shot() {
+        let preview = preview(SOURCE);
+        let mut shots = motion_script::shot_list(preview.script()).unwrap();
+        let mut production = ProductionDocument::default();
+        production.set(&shots[0], ShotStatus::Done, "").unwrap();
+        let flag = "Hyväksytty otos on muuttunut";
+        assert!(!sheet("x", &shots, &production, 5.0).contains(flag));
+        assert_eq!(
+            shots_json(&shots, &production)["shots"][0]["changed"],
+            false
+        );
+        shots[0].digest.push('0');
+        assert!(sheet("x", &shots, &production, 5.0).contains(flag));
+        assert_eq!(shots_json(&shots, &production)["shots"][0]["changed"], true);
     }
 
     #[test]

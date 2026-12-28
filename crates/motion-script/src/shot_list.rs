@@ -8,10 +8,96 @@
 //!
 //! The list is a pure function of the script: the same screenplay always gives
 //! the same shots, times and panel moments.
-use crate::{Event, Script};
+use crate::{CameraKey, Event, Script};
+use sha2::{Digest, Sha256};
 
 /// Most shots listed for one screenplay.
 pub const MAX_LISTED_SHOTS: usize = 2048;
+
+/// Version prefix of [`ShotInfo::digest`]. Change it whenever the digested
+/// data changes, so that older digests are not compared with newer ones.
+///
+/// The digest covers the shot's length, its camera keys and every event that
+/// starts in the shot (or is still moving or gesturing when it starts), with
+/// times relative to the shot: moving a whole shot does not change it.
+pub const SHOT_DIGEST_PREFIX: &str = "1:";
+
+/// JSON with sorted keys and without nulls, so that the digest does not depend
+/// on field order or on optional fields added later.
+fn canonical(value: &serde_json::Value, out: &mut String) {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<_> = map.iter().filter(|(_, v)| !v.is_null()).collect();
+            entries.sort_by_key(|(key, _)| *key);
+            out.push('{');
+            for (key, value) in entries {
+                out.push_str(&Value::from(key.as_str()).to_string());
+                out.push(':');
+                canonical(value, out);
+                out.push(',');
+            }
+            out.push('}');
+        }
+        Value::Array(items) => {
+            out.push('[');
+            for item in items {
+                canonical(item, out);
+                out.push(',');
+            }
+            out.push(']');
+        }
+        other => out.push_str(&other.to_string()),
+    }
+}
+
+/// One event or camera key with its time relative to the shot's start.
+fn timed(item: &impl serde::Serialize, at: f64, start: f64) -> Result<String, crate::Error> {
+    let mut value =
+        serde_json::to_value(item).map_err(|e| crate::Error::Validation(e.to_string()))?;
+    // Whole microseconds: subtraction noise must not look like an edit.
+    value["at"] = (((at - start) * 1e6).round() as i64).into();
+    let mut out = String::new();
+    canonical(&value, &mut out);
+    Ok(out)
+}
+
+fn shot_digest(
+    events: &[Event],
+    keys: &[CameraKey],
+    start: f64,
+    end: f64,
+    gap: f64,
+) -> Result<String, crate::Error> {
+    let mut parts = vec![format!("length {}", ((end - start) * 1e6).round() as i64)];
+    // The key holding at the start and every key inside the shot.
+    let holding = keys.iter().rposition(|k| k.at <= start + gap).unwrap_or(0);
+    for key in keys.iter().skip(holding).filter(|k| k.at < end - gap) {
+        let mut key = key.clone();
+        key.angle = Some(key.angle().to_string());
+        parts.push(timed(&key, key.at, start)?);
+    }
+    let mut happening = Vec::new();
+    for event in events {
+        let at = event.actor_time().0;
+        let running = match event {
+            Event::Move { duration, .. } | Event::Gesture { duration, .. } => {
+                at < start && at + duration > start + gap
+            }
+            _ => false,
+        };
+        if running || (at >= start && at < end) {
+            happening.push(timed(event, at, start)?);
+        }
+    }
+    // The order of simultaneous events in the screenplay is not a change.
+    happening.sort();
+    parts.append(&mut happening);
+    Ok(format!(
+        "{SHOT_DIGEST_PREFIX}{:x}",
+        Sha256::digest(parts.join("\n"))
+    ))
+}
 
 /// One line of dialogue inside a shot.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +165,8 @@ pub struct ShotInfo {
     pub angle: String,
     pub lines: Vec<ShotDialogue>,
     pub actions: Vec<ShotAction>,
+    /// Digest of what happens in the shot, see [`SHOT_DIGEST_PREFIX`].
+    pub digest: String,
 }
 impl ShotInfo {
     pub fn duration(&self) -> f64 {
@@ -177,6 +265,7 @@ pub fn shot_list(script: &Script) -> Result<Vec<ShotInfo>, crate::Error> {
                 .or_else(|| keys.first());
             let zoom = key.map_or(1.0, |k| k.zoom);
             let number = 10 * (i as u32 + 1);
+            let digest = shot_digest(&scene.events, &keys, start, end, gap)?;
             shots.push(ShotInfo {
                 id: shot_id(&scene.id, number),
                 scene_index,
@@ -190,6 +279,7 @@ pub fn shot_list(script: &Script) -> Result<Vec<ShotInfo>, crate::Error> {
                 angle: key.map_or("front", |k| k.angle()).to_string(),
                 lines,
                 actions,
+                digest,
             });
             if shots.len() > MAX_LISTED_SHOTS {
                 return Err(crate::Error::Validation(format!(
@@ -278,6 +368,59 @@ mod tests {
         assert_eq!(shots[2].lines[0].text, "Hello");
         assert_eq!(shots[1].actions[0].kind, "gesture");
         assert_eq!(shots[0].actions.len(), 0);
+    }
+
+    #[test]
+    fn digests_follow_content_not_position() {
+        let digests = |events: &str, camera: &str| {
+            let s = script(&format!(
+                "[{{id: one, duration: 8, events: [{events}], composition: {{camera: [{camera}]}}}}]"
+            ));
+            let shots = shot_list(&s).unwrap();
+            shots.into_iter().map(|s| s.digest).collect::<Vec<_>>()
+        };
+        let cut = "{at: 0, x: 0, y: 0, zoom: 1}, {at: 3.999, x: 0, y: 0, zoom: 1}, {at: 4, x: 0, y: 0, zoom: 2}";
+        let events = "{type: speak, at: 4.5, actor: A, text: Hei}, {type: move, at: 5.1, actor: A, x: 10, y: 0, duration: 1}";
+        let base = digests(events, cut);
+        assert_eq!(base, digests(events, cut));
+        assert!(base[1].starts_with(SHOT_DIGEST_PREFIX));
+        // Only the shot whose content changed gets a new digest.
+        for edit in [
+            ("Hei", "Moi"),
+            ("x: 10", "x: 90"),
+            ("duration: 1", "duration: 2"),
+        ] {
+            let changed = digests(&events.replace(edit.0, edit.1), cut);
+            assert_eq!(changed[0], base[0], "{edit:?}");
+            assert_ne!(changed[1], base[1], "{edit:?}");
+        }
+        assert_ne!(
+            digests(events, &cut.replace("zoom: 2", "zoom: 2.4"))[1],
+            base[1]
+        );
+        // An explicit default angle is not a change.
+        let front = cut.replace("zoom: 2", "zoom: 2, angle: front");
+        assert_eq!(digests(events, &front), base);
+        // A move from the previous shot that is still running counts.
+        let running = "{type: move, at: 3, actor: A, x: 10, y: 0, duration: 2}";
+        assert_ne!(
+            digests(running, cut)[1],
+            digests(&running.replace("x: 10", "x: 20"), cut)[1]
+        );
+    }
+
+    #[test]
+    fn a_shot_moved_as_a_whole_keeps_its_digest() {
+        let digest = |cut: f64| {
+            let s = script(&format!(
+                "[{{id: one, duration: {}, events: [{{type: speak, at: {}, actor: A, text: Hei}}], composition: {{camera: [{{at: 0, x: 0, y: 0, zoom: 1}}, {{at: {}, x: 0, y: 0, zoom: 1}}, {{at: {cut}, x: 0, y: 0, zoom: 2}}]}}}}]",
+                cut + 3.0,
+                cut + 0.7,
+                cut - 0.001,
+            ));
+            shot_list(&s).unwrap()[1].digest.clone()
+        };
+        assert_eq!(digest(4.0), digest(6.3));
     }
 
     #[test]
