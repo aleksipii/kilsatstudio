@@ -1,7 +1,8 @@
 # Controlled English (V3, first slice)
 
-Status: **implemented as a library module with tests; not wired into the desktop editor and
-not exercised in a window.** Part of phase V3 of the
+Status: **implemented as a library module and offered in the desktop script stage
+(`apps/studio-desktop/src/controlled_actions.rs`, "Luo kohtaus toiminnoista"); not exercised
+in a window.** Part of phase V3 of the
 [development plan](autonomous-studio-development-plan.md). No language model is used; the
 result depends only on the input text.
 
@@ -43,6 +44,19 @@ One clause per sentence; `X stops and is startled` is two clauses with the same 
 Manner words: `carefully` (gait sneak), `quietly` (tiptoe), `slowly` (pace 0.6) and `quickly`
 (pace 1.4) apply to moves; on other sentences, and for `suddenly`, they are reported as not
 applied.
+
+A dialogue sentence holds nothing but `X says: "..."`, and a pause nothing but `Pause` or
+`Pause N seconds`; extra words are reported instead of being dropped.
+
+## In the desktop app
+
+The pickers supply the header (title, set, time, cast and start positions; language `en`), so
+only sentences are typed. "Esikatsele toiminnot" lists what was understood and, in Finnish,
+every sentence that was not; applying stays unavailable until none are left. A fully
+understood input is compiled off the event loop and summarised (length, shots, lines).
+"Käytä kohtausta" then **replaces the open project** with that story, as the pasted-story
+flow does, and one undo restores the previous project. It does not add a scene to the
+existing project, and the preview is a text summary, not a rendered picture.
 
 ## What it does not hide
 

@@ -107,6 +107,14 @@ Tallenna korvaa polussa olevan tiedoston. Käytä uutta tiedostonimeä, jos halu
 säilyttää vanhan version. .kilsat säilyttää myös projektin kuvituksen ja
 resurssiviitteet; pelkkä YAML on käsikirjoitusta varten.
 
+**Aiemmat tallennukset.** Vaiheen 1 Käsikirjoitus samannimisessä osiossa valitset
+aiemman tallennuksen ja näet, mitkä vuorosanat ja otokset ovat muuttuneet
+nykyiseen tilaan verrattuna. Näytä siirtää Esikatselussa kyseiseen kohtaan.
+Kopiot (enintään 10 projektia kohti, vain käsikirjoitus) säilyvät tällä koneella
+kansiossa ~/Library/Application Support/Koeta Studio/save-history. Uudella
+nimellä tai paikassa projektin historia alkaa alusta. Aiempaa versiota ei voi
+vielä palauttaa osiosta.
+
 Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
 
@@ -236,6 +244,13 @@ Kumoa palauttaa edellisen rajauksen.
 Nämä ovat 2D-kuvan rajauksia ja zoomauksia. Puhelimen näyttö-, taka- ja vinonäkymä
 valitaan erillisinä esineinä esineluettelosta.
 
+Painikkeiden alla näkyvät **rajausvaroitukset**: puhujan kasvot kuvan reunassa tai
+ulkopuolella, liike tai ele, joka ei näy lainkaan, sekä puhujan kasvot, jotka
+toinen hahmo peittää koko repliikin ensimmäisen sekunnin ajan. Varoituksen napsautus siirtää toistopään kyseiseen kohtaan. Varoitukset
+eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
+kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
+vielä ole.
+
 ## 4. Animoi hahmo hiirellä
 
 Valitse näyttämön Hahmot-tila. Napsauta hahmoa tai sen nimeä vasemmalla.
@@ -321,6 +336,11 @@ ei ole mitattu kohdistus. Valitun repliikin esikatselu kertoo ajoituksen todelli
 lähteen: esimerkiksi Tekstistä arvioitu suun liike. Ei suun ajoitusta tarkoittaa,
 että repliikillä ei ole myöskään tekstistä arvioitua suun liikettä.
 
+Mukana tuleva suun ajoitusarvio (Rhubarb) tarvitsee Apple Silicon -Macilla Rosetta 2:n.
+Jos se puuttuu, sovellus kertoo siitä ja arviopainikkeet ovat poissa käytöstä; mitään
+ei asenneta. Puheen valmistelu toimii silti. Muokkaa tällöin suun muotoja käsin
+aikajanan Suu-riveillä, kun kohtauksen ääni on valmisteltu.
+
 Yläpalkin Ääniesimerkki käyttää synteettisiä testiääniä, ei oikeaa puhetta.
 Sen avulla voit kokeilla toistoa ja vientiä ilman mallin lataamista.
 
@@ -354,7 +374,9 @@ PNG-kuvaruudut ja WAV-ääni. SVG/PNG-vaihtoehdot löytyvät samasta paikasta.
 
 Automaattiohjauksen kaikki otokset tai useat kohtaukset viedään Koko projekti /
 kohtauskooste -osiosta, ei vain valitun kohtauksen viennillä. Valmistele koko
-kooste ennen vientiä.
+kooste ennen vientiä. Koosteen PNG-, MP4-, GIF- ja WebM-viennin kansioon tulee
+myös timeline.otio leikkausohjelmaa varten: yksi leike kohtausta kohti, ja
+mediaan viitataan suhteellisesti, joten pidä tiedostot samassa kansiossa.
 
 Tekstitys-valinta vaikuttaa esikatseluun ja vientiin muuttamatta käsikirjoitusta.
 Valitse Käsikirjoituksen mukaan, Näytä tai Piilota.
@@ -368,6 +390,12 @@ musiikkivihje, `music.wav`. Aiempia tiedostoja ei korvata. Ääni valmistellaan
 taustalla viennin yhteydessä samoin säännöin kuin esikatselussa, joten erillistä
 valmistelua ei tarvita. Raidat alkavat samasta hetkestä ja ovat yhtä pitkiä;
 miksauksen vahvistukset, mykistykset ja vaimennus ovat mukana.
+
+Erilliset tekstitystiedostot: valitse Vienti-vaiheessa SRT tai WebVTT ja paina
+Vie kohtauksen tekstitykset… tai Vie koko projektin tekstitykset… (vaatii
+valmistellun koosteen). Valitse kansio; sovellus nimeää uuden tiedoston eikä
+korvaa vanhaa. Jos repliikille ei ole valmisteltua ääntä, loppuaika on arvio ja
+sovellus sanoo sen.
 
 ## 10. Jos jokin ei toimi
 

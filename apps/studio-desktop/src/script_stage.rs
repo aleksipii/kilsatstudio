@@ -19,6 +19,7 @@ impl Studio {
             }
             ui.separator();
         }
+        self.save_history_ui(ui);
         if self.shows_screenplay_text() {
             self.screenplay_text_ui(ui);
             return;
@@ -49,6 +50,7 @@ impl Studio {
         components::card(ui, false, |ui| {
             ui.set_width(ui.available_width());
             self.quick_start_ui(ui);
+            self.controlled_actions_ui(ui);
         });
         ui.add_space(theme::SPACE_3);
         components::card(ui, false, |ui| {

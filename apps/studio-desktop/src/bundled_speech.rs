@@ -8,6 +8,7 @@ use serde::Deserialize;
 use std::{
     fs,
     path::{Component, Path, PathBuf},
+    process::{Command, Stdio},
 };
 
 pub const DESCRIPTOR: &str = "speech-bundle.json";
@@ -152,6 +153,31 @@ fn require_apple_silicon(arch: &str) -> Result<(), String> {
     Err("Mukana tulevat puhemoottorit toimivat vain Apple Silicon -Maceissa (M1 tai uudempi). \
          Tällä Macilla voit tuoda puheen äänitiedostona tai määrittää oman paikallisen puhemoottorin."
         .into())
+}
+
+/// Shown when the bundled x86_64 Rhubarb cannot run for lack of Rosetta 2.
+pub const ROSETTA_MISSING: &str = "Suun ajoituksen automaattinen arvio (Rhubarb) ei ole käytettävissä, koska Rosetta 2 puuttuu tältä Macilta. Koeta Studio ei asenna sitä. Puheen valmistelu toimii silti. Valmistele kohtauksen ääni ja muokkaa suun muotoja käsin aikajanan Suu-riveillä.";
+
+/// The bundled Rhubarb is x86_64-only, so Apple Silicon needs Rosetta 2 for it.
+/// `runs_x86_64` is injected; it is asked only on Apple Silicon.
+pub fn rosetta_missing(arch: &str, runs_x86_64: impl FnOnce() -> bool) -> bool {
+    arch == "aarch64" && !runs_x86_64()
+}
+
+/// Runs the system's `true` as x86_64, which fails without Rosetta 2 and
+/// installs nothing. A probe that cannot be started proves nothing, so it does
+/// not disable the estimate.
+pub fn runs_x86_64() -> bool {
+    if !cfg!(target_os = "macos") {
+        return true;
+    }
+    Command::new("/usr/bin/arch")
+        .args(["-x86_64", "/usr/bin/true"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map_or(true, |status| status.success())
 }
 
 /// Resolve the bundle and write the Piper profile that points at it.
@@ -402,6 +428,13 @@ mod tests {
         assert!(require_apple_silicon("aarch64").is_ok());
         let error = require_apple_silicon("x86_64").unwrap_err();
         assert!(error.contains("Apple Silicon") && error.contains("äänitiedostona"));
+    }
+
+    #[test]
+    fn rosetta_is_required_only_on_apple_silicon() {
+        assert!(rosetta_missing("aarch64", || false));
+        assert!(!rosetta_missing("aarch64", || true));
+        assert!(!rosetta_missing("x86_64", || panic!("not probed")));
     }
 
     #[test]

@@ -168,6 +168,7 @@ impl Studio {
                 self.hand_props_ui(ui);
                 self.screen_cues_ui(ui);
                 self.camera_framing_ui(ui);
+                self.framing_warnings_ui(ui);
                 self.head_controls_ui(ui);
                 self.keyframe_inspector_ui(ui);
                 self.swap_triggers_ui(ui);
@@ -341,6 +342,7 @@ impl Studio {
         ui.heading("Vie video");
         ui.weak("Valittu kohtaus: valitse muoto. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
         self.export_ui(ui);
+        self.subtitle_export_ui(ui);
         ui.separator();
         self.stem_export_ui(ui);
         ui.separator();

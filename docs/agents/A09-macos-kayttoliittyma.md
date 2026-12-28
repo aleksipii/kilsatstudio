@@ -95,6 +95,11 @@ raskas työ pois tapahtumasilmukasta.
       jakson dialogi-, tehoste- ja musiikkiraidat WAV-tiedostoina uuteen kansioon taustalla.
       Todennettu vain yksikkö- ja otsakkeettomilla testeillä.
 
+- [x] K13 (haara `feat/k13-controlled-actions`): toiminnot englanninkielisinä lauseina
+      käsikirjoitusvaiheessa (`controlled_actions.rs`): esikatselu tekstinä, tukemattomat lauseet
+      suomeksi ja käyttö estetty niiden ajan, käyttö yhtenä Kumoa-askeleena (korvaa projektin).
+      Yksikkö- ja otsakkeettomat egui-testit; oikeassa ikkunassa ei kokeiltu.
+
 ## Hyväksymisehdot
 
 - Sovellus käynnistyy macOS:llä ohjeen mukaan (kirjattu laite, macOS-versio, commit).
@@ -107,6 +112,10 @@ Odotettu: kolmitasoinen käyttöliittymä nykyiseen egui-sovellukseen, No AI -va
 raahausliitos, käynnistysohje ja kirjattu macOS-käynnistysnäyttö.
 
 ### Toteutunut lopputulema
+
+K20 (osa, PR #323): rajausvaroitukset (`framing_warnings.rs`): puhujan leikkautuvat tai peitetyt
+kasvot ja näkymätön liike tai ele. `fmt`, `check`, `clippy --all-targets` ja `test --workspace`
+läpi paikallisesti macOS:llä; graafista käsikokeilua ei ole tehty. Kameran lukitus on tekemättä.
 
 Haara `feat/a09-ui-levels`, pohja `60c7310`.
 
@@ -207,9 +216,21 @@ samalla puhe- ja No AI -säännöllä kuin esikatselussa. Ajettu (arm64, macOS 2
 (ei varoituksia) ja `cargo test --workspace` (2012 läpi, 0 virhettä, 17 ohitettu). Oikeaa ikkunaa
 tai kansionvalitsinta ei avattu, eikä tiedostoja avattu ulkoisessa äänieditorissa.
 
+Tekstitysten vienti, K23:n käyttöliittymäosa (haara `feat/k23-ui`, PR #327, vaatii PR #319:n): uusi
+`apps/studio-desktop/src/subtitle_export.rs`; Vienti-näkymästä SRT tai WebVTT valitulle kohtaukselle
+ja valmistellulle koko projektille, kansiovalitsin ja uusi numeroitu tiedosto taustasäikeessä.
+Ajettu: `cargo fmt --all --check`, `cargo check --workspace`, `cargo clippy --workspace
+--all-targets` (ei varoituksia), `cargo test --workspace` (2015 läpi, 0 virhettä, 17 ohitettu).
+Ei kokeiltu oikeassa ikkunassa eikä koko projektin polkua valmistellulla koosteella.
+
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
 hyväksyntä (A07/orkestroija).
+
+Aiemmat tallennukset, K35 (haara `feat/k35-ui`, riippuu PR #321:stä): `save_history.rs` säilyttää
+enintään 10 tallennettua käsikirjoitusta projektia kohti sovelluksen tietokansiossa ja näyttää
+muuttuneet vuorosanat ja otokset. Palautusta ei ole (jatkotyö). Graafista käsikokeilua ei ole tehty;
+tarkistukset ovat PR:n kuvauksessa.
 
 ## Kopioitava tehtävänanto
 

@@ -366,6 +366,13 @@ fn interpret_clause(clause: &str, cast: &[String]) -> Result<(Mapping, Option<St
     let lowered = text.to_ascii_lowercase();
     if lowered == "pause" || lowered.starts_with("pause ") {
         let words: Vec<String> = lowered.split_whitespace().map(strip_word).collect();
+        if words.len() > 3
+            || words
+                .get(2)
+                .is_some_and(|unit| !matches!(unit.as_str(), "s" | "second" | "seconds"))
+        {
+            return Err("a pause is `Pause` or `Pause N seconds`".into());
+        }
         let seconds = match words.get(1) {
             None => 1.0,
             Some(number) => number
@@ -399,6 +406,17 @@ fn interpret_clause(clause: &str, cast: &[String]) -> Result<(Mapping, Option<St
         let first = rest_text.find(is_quote);
         let last = rest_text.rfind(is_quote);
         return match (first, last) {
+            // Nothing around or between the quotes may be dropped silently.
+            (Some(a), Some(b))
+                if b > a
+                    && (!rest_text[verb.len()..a]
+                        .trim_matches(|c: char| c.is_whitespace() || c == ':' || c == ',')
+                        .is_empty()
+                        || rest_text[b..].chars().skip(1).any(|c| !c.is_whitespace())
+                        || rest_text[a..b].chars().filter(|c| is_quote(*c)).count() != 1) =>
+            {
+                Err("a dialogue sentence is only `X says: \"...\"`".into())
+            }
             (Some(a), Some(b)) if b > a => {
                 let line = rest_text[a..b]
                     .trim_start_matches(is_quote)

@@ -18,6 +18,7 @@ mod clip_library;
 mod components;
 mod composition_editor;
 mod confirmations;
+mod controlled_actions;
 mod cue_rule_editor;
 mod curve_editor;
 mod custom_rig_editor;
@@ -33,6 +34,7 @@ mod ffmpeg_detect;
 mod fi_errors;
 mod file_dialog;
 mod fmt_ui;
+mod framing_warnings;
 mod gpu_check_panel;
 mod gpu_check_worker;
 mod hand_props;
@@ -58,6 +60,7 @@ mod quit_hook;
 mod recovery;
 mod rig_clip_editor;
 mod runtime_check;
+mod save_history;
 mod scene_settings;
 mod scene_worker;
 mod screen_cues;
@@ -77,6 +80,7 @@ mod stick_studio;
 mod story_import;
 mod story_worker;
 mod studio_help;
+mod subtitle_export;
 mod svg_import_panel;
 mod swap_triggers;
 mod templates;
@@ -160,6 +164,7 @@ fn main() -> eframe::Result {
                 studio.welcome.open = !welcome_dismissed;
             }
             studio.recovery.enable();
+            studio.save_history.enable();
             quit_hook::install(&cc.egui_ctx);
             if let Some(notice) = settings_notice {
                 studio.status = notice;
@@ -252,6 +257,7 @@ struct PendingStoryJob {
     input: String,
 }
 struct Studio {
+    framing_warnings: framing_warnings::Warnings,
     story_worker: story_worker::Worker,
     story_generation: u64,
     story_pending: Option<PendingStoryJob>,
@@ -298,6 +304,7 @@ struct Studio {
     confirm_new_episode: bool,
     episode_title: String,
     quick_start: quick_start::Draft,
+    controlled: controlled_actions::State,
     story_text: String,
     story_issues: Vec<motion_script::story::StoryIssue>,
     story_review: Option<Vec<String>>,
@@ -315,6 +322,7 @@ struct Studio {
     sequence_panel: sequence_panel::Panel,
     stems: stem_export::State,
     shot_board: shot_board::ShotBoard,
+    subtitles: subtitle_export::State,
     /// Onion-skin settings; UI state only.
     onion_skin: onion_skin::OnionSkin,
     /// Set dressing and time-of-day panel; UI state only.
@@ -412,6 +420,7 @@ struct Studio {
     drag_recorder: ui_levels::DragRecorder,
     unsaved: unsaved_guard::Guard,
     recovery: recovery::Recovery,
+    save_history: save_history::History,
     settings: settings::Store,
     /// Native file panel; `None` in tests and where the platform has none.
     file_picker: Option<file_dialog::Picker>,
@@ -542,8 +551,10 @@ impl Default for Studio {
             sequence_panel: Default::default(),
             stems: Default::default(),
             shot_board: Default::default(),
+            subtitles: Default::default(),
             onion_skin: Default::default(),
             set_dressing: Default::default(),
+            framing_warnings: Default::default(),
             background_panel: Default::default(),
             world_panel: Default::default(),
             sequence_revision: 0,
@@ -631,6 +642,7 @@ impl Default for Studio {
             confirm_new_episode: false,
             episode_title: "Uusi jakso".into(),
             quick_start: quick_start::Draft::default(),
+            controlled: Default::default(),
             story_text: String::new(),
             story_issues: Vec::new(),
             story_review: None,
@@ -719,6 +731,7 @@ impl Default for Studio {
             drag_recorder: Default::default(),
             unsaved: Default::default(),
             recovery: Default::default(),
+            save_history: Default::default(),
             settings: Default::default(),
             file_picker: None,
             svg_picker: None,
@@ -2302,6 +2315,7 @@ impl Studio {
                     self.flush_text_edit();
                     self.asset_dirty = false;
                     self.mark_saved();
+                    self.remember_save();
                     self.status = "Projekti ja resurssiluettelo tallennettu.".into();
                     true
                 }
@@ -2344,6 +2358,7 @@ impl Studio {
         match file_dialog::write_atomic(Path::new(&self.script_path), self.source.as_bytes()) {
             Ok(()) => {
                 self.mark_saved();
+                self.remember_save();
                 self.status = format!(
                     "Käsikirjoitus tallennettu: {}",
                     if self.automatic_paths() {
@@ -4786,6 +4801,7 @@ impl Studio {
         self.poll_screen_videos();
         self.poll_story();
         self.poll_direction();
+        self.poll_subtitle_export();
         self.poll_kokoro_setup();
         if let Some(result) = self.asset_worker.poll() {
             self.busy = false;
@@ -5209,7 +5225,10 @@ impl Studio {
             return;
         };
         match bundled_speech::load(&root, &bundled_speech::data_dir()) {
-            Ok(speech) => self.apply_bundled_speech(speech),
+            Ok(speech) => {
+                self.apply_bundled_speech(speech);
+                self.check_rosetta(std::env::consts::ARCH, bundled_speech::runs_x86_64);
+            }
             Err(error) => {
                 self.setup_status =
                     format!("Sovelluksen mukana tulevaa puhetta ei voitu ottaa käyttöön: {error}");

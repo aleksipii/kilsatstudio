@@ -48,6 +48,7 @@ fn buttons(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
 /// own title, and AccessKit reports them as buttons; every action button
 /// inside a section is audited.
 const SECTION_HEADERS: &[&str] = &[
+    "Aiemmat tallennukset",
     "Animaatioperiaatteiden vihjeet",
     "Kuvitus ja tasot",
     "Lavastus ja vuorokaudenaika",
@@ -64,6 +65,7 @@ const SECTION_HEADERS: &[&str] = &[
     "Luo Piper-profiili asennetuista tiedostoista",
     "Luo animaatio käsikirjoituksesta (Claude / ChatGPT)",
     "Luo animaatio vuorosanoista",
+    "Luo kohtaus toiminnoista (englanti)",
     "Macin järjestelmä-äänet · vain yksityinen esikatselu",
     "Metal-laitteen tarkistus",
     "Näyttö: kuva tai video puhelimessa",
