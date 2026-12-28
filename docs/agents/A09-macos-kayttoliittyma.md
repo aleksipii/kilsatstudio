@@ -200,6 +200,11 @@ Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
 hyväksyntä (A07/orkestroija).
 
+Aiemmat tallennukset, K35 (haara `feat/k35-ui`, riippuu PR #321:stä): `save_history.rs` säilyttää
+enintään 10 tallennettua käsikirjoitusta projektia kohti sovelluksen tietokansiossa ja näyttää
+muuttuneet vuorosanat ja otokset. Palautusta ei ole (jatkotyö). Graafista käsikokeilua ei ole tehty;
+tarkistukset ovat PR:n kuvauksessa.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A09. Lue `AGENTS.md`, `docs/agents/README.md` ja

@@ -107,6 +107,14 @@ Tallenna korvaa polussa olevan tiedoston. Käytä uutta tiedostonimeä, jos halu
 säilyttää vanhan version. .kilsat säilyttää myös projektin kuvituksen ja
 resurssiviitteet; pelkkä YAML on käsikirjoitusta varten.
 
+**Aiemmat tallennukset.** Vaiheen 1 Käsikirjoitus samannimisessä osiossa valitset
+aiemman tallennuksen ja näet, mitkä vuorosanat ja otokset ovat muuttuneet
+nykyiseen tilaan verrattuna. Näytä siirtää Esikatselussa kyseiseen kohtaan.
+Kopiot (enintään 10 projektia kohti, vain käsikirjoitus) säilyvät tällä koneella
+kansiossa ~/Library/Application Support/Koeta Studio/save-history. Uudella
+nimellä tai paikassa projektin historia alkaa alusta. Aiempaa versiota ei voi
+vielä palauttaa osiosta.
+
 Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
 
