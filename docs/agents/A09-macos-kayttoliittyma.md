@@ -92,6 +92,11 @@ raskas työ pois tapahtumasilmukasta.
       jälkeen ja tallennettu tai hylätty työ ei palaa. Oikeassa ikkunassa todennettu lopetuspyyntö,
       kysymysikkuna ja palautustarjous; painikkeiden napsauttaminen käsin on tekemättä.
 
+- [x] K13 (haara `feat/k13-controlled-actions`): toiminnot englanninkielisinä lauseina
+      käsikirjoitusvaiheessa (`controlled_actions.rs`): esikatselu tekstinä, tukemattomat lauseet
+      suomeksi ja käyttö estetty niiden ajan, käyttö yhtenä Kumoa-askeleena (korvaa projektin).
+      Yksikkö- ja otsakkeettomat egui-testit; oikeassa ikkunassa ei kokeiltu.
+
 ## Hyväksymisehdot
 
 - Sovellus käynnistyy macOS:llä ohjeen mukaan (kirjattu laite, macOS-versio, commit).

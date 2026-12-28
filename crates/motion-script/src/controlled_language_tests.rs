@@ -176,3 +176,13 @@ fn quoted_text_keeps_its_punctuation_and_decimals_are_not_sentence_ends() {
     assert_eq!(result.resolved.len(), 2);
     assert!(result.story_yaml.contains("Wait. Stop! Now?"));
 }
+
+#[test]
+fn extra_words_around_dialogue_and_pauses_are_not_dropped() {
+    let header = "Title: T\nSet: toimisto\nLanguage: en\nCast: SISU\nStart: SISU left\n---\n";
+    let body = "Sisu says: \"Hi\" and stops.\nSisu says angrily: \"Hi\".\n\
+                Pause 1 second and wave.\nPause 2 seconds.";
+    let report = interpret_en(&format!("{header}{body}")).unwrap();
+    assert_eq!(report.unresolved.len(), 3, "{:?}", report.unresolved);
+    assert_eq!(report.resolved.len(), 1);
+}
