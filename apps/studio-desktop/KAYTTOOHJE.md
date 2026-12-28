@@ -87,6 +87,11 @@ Macissa yläpalkin Avaa… (Cmd+O) avaa tiedostonvalintaikkunan, josta valitset
 ja kansion. Muilla alustoilla kirjoita projektitiedoston koko polku; Avaa lukee
 juuri tämän polun. Tallentamattomat muutokset vahvistetaan ennen avaamista.
 
+Sama vahvistus näytetään, kun suljet ikkunan tai lopetat sovelluksen (Cmd+Q,
+valikko tai Dock). Jos vahvistus keskeyttää uloskirjautumisen tai sammutuksen,
+käynnistä se uudelleen vastattuasi. Jos sovellus katkeaa kesken työn, seuraava
+käynnistys tarjoaa palautuskopion.
+
 Uuden projektin tallennus: paina Tallenna projekti tai yläpalkin Tallenna
 (Cmd+S). Sovellus luo projektille oman kansion Dokumentit-kansion Koeta Studio
 -kansioon ja antaa samannimisille numeron. Puheohjaus ja videon tai resurssin

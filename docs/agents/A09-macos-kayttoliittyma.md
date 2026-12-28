@@ -87,6 +87,10 @@ raskas työ pois tapahtumasilmukasta.
       0 s:n avainta; luun valinta muuntaa tason sijainnin luun koordinaatteihin ja takaisin;
       jousiprofiilit ja suun muodot suomeksi; vaihtosarjat tasolla 2; Tikku-ukkostudio kysyy
       tallentamattomista muutoksista; aikaviivaimen napsautus osuu kokonaiseen ruutuun.
+- [x] K01 (lopetus) ja K02 (palautus), haara `fix/k01-dock-quit`: järjestelmän lopetuspyyntö
+      kysyy tallentamattomista muutoksista, palautuskopio kirjoitetaan myös viimeisen syötteen
+      jälkeen ja tallennettu tai hylätty työ ei palaa. Oikeassa ikkunassa todennettu lopetuspyyntö,
+      kysymysikkuna ja palautustarjous; painikkeiden napsauttaminen käsin on tekemättä.
 
 ## Hyväksymisehdot
 
@@ -172,6 +176,25 @@ ei korvausta) ja `voice_availability.rs` (selkeä viesti puuttuvasta äänestä)
 tiedostot valitaan ikkunasta; asiantuntijatyökaluissa kentät näkyvät ennallaan. Puhepaketilla koottua sovellusta ei
 rakennettu eikä ajettu, eikä tiedostonvalintaikkunoita tai "Näytä Finderissa" -painiketta napsautettu. Tarkistukset
 ovat PR:n kuvauksessa.
+
+Lopetus ja palautus, K01/K02 (haara `fix/k01-dock-quit`, pohja `d27ef5c`): `quit_menu.rs` on
+korvattu `quit_hook.rs`:llä, joka lisää winitin sovellusdelegaattiin `applicationShouldTerminate:`-
+metodin (yksi dokumentoitu `unsafe`-kohta). `recovery.rs` ajastaa seuraavan tarkistuksen ja poistaa
+palautetun kopion tallennuksen jälkeen. Peruttu uloskirjautuminen tai sammutus on käynnistettävä
+uudelleen.
+
+Ajetut tarkistukset (MacBook Mac17,5, Apple A18 Pro, macOS 27.2.1 / 26B131): `cargo fmt --all
+--check`, `cargo check --workspace`, `cargo clippy --workspace --all-targets` (ei varoituksia) ja
+`cargo test --workspace` (1995 läpi, 0 virhettä, 16 ohitettu). Oikea sovellus ajettiin erillisessä
+HOME-kansiossa väliaikaisella, commitoimattomalla testikytkimellä (merkitsee lähteen muutetuksi tai
+jättää koukun asentamatta); lopetuspyyntö lähetettiin `NSRunningApplication terminate` -kutsulla:
+
+- puhdas työ: sovellus sulkeutui;
+- muutettu työ ilman koukkua: sovellus sulkeutui kysymättä (vika toistui);
+- muutettu työ koukun kanssa: sovellus jäi käyntiin ja näytti Tallenna / Hylkää / Peruuta;
+- `kill -9` ja uusi käynnistys: palautustarjous näkyi, ja lopetus vastaamatta säilytti kopion.
+
+Dockin valikkoa, Cmd+Q:ta, uloskirjautumista ja ikkunan painikkeita ei napsautettu käsin.
 
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen

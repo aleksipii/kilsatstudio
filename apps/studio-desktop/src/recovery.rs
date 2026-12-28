@@ -204,6 +204,8 @@ impl Studio {
     }
 
     fn restore(&mut self, copy: Copy) {
+        // The file on disk now belongs to this session: a save removes it.
+        self.recovery.written = serde_json::to_string(&copy).unwrap_or_default();
         self.source = copy.source;
         self.project_document = copy.document;
         self.caption_mode = copy.caption_mode;
@@ -263,21 +265,15 @@ impl Studio {
         if self.recovery.path.is_none() {
             return;
         }
-        if self
-            .recovery
-            .checked
-            .is_none_or(|t| t.elapsed() >= INTERVAL)
-        {
-            self.recovery.checked = Some(Instant::now());
-            self.write_recovery();
+        match self.recovery.checked.map(|checked| checked.elapsed()) {
+            // This frame may have changed something: look again when due, even
+            // if no further input arrives.
+            Some(since) if since < INTERVAL => ctx.request_repaint_after(INTERVAL - since),
+            _ => {
+                self.recovery.checked = Some(Instant::now());
+                self.write_recovery();
+            }
         }
-        if !self.recovery.written.is_empty() || self.has_pending_edit() {
-            ctx.request_repaint_after(INTERVAL);
-        }
-    }
-
-    fn has_pending_edit(&self) -> bool {
-        self.history.can_undo() || self.pending_text_edit.is_some()
     }
 }
 
@@ -340,6 +336,125 @@ mod tests {
         let mut next = Studio::default();
         next.recovery.open(path);
         assert!(next.recovery.offered.is_none());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("koeta-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        folder
+    }
+
+    /// A session with unsaved work whose recovery copy is on disk.
+    fn interrupted(path: &Path) -> String {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        studio.recovery.open(path.to_path_buf());
+        studio.source = format!("# interrupted\n{}", studio.source);
+        studio.write_recovery();
+        studio.source.clone()
+    }
+
+    fn next_start(path: &Path) -> Studio {
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.mark_saved();
+        studio.recovery.open(path.to_path_buf());
+        studio
+    }
+
+    fn frame(ctx: &egui::Context, studio: &mut Studio) -> egui::FullOutput {
+        ctx.run(Default::default(), |ctx| studio.recovery_ui(ctx))
+    }
+
+    #[test]
+    fn saving_recovered_work_removes_the_copy() {
+        let folder = folder("recovery-saved");
+        let path = folder.join("recovery.json");
+        let edited = interrupted(&path);
+
+        let mut studio = next_start(&path);
+        let copy = studio.recovery.offered.take().unwrap();
+        studio.restore(*copy);
+        assert_eq!(studio.source, edited);
+        // Saved at once, before any periodic write of this session.
+        studio.script_path = folder.join("a.yaml").to_string_lossy().into_owned();
+        assert!(studio.save_script());
+        studio.write_recovery();
+        assert!(next_start(&path).recovery.offered.is_none());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_dismissed_or_discarded_copy_is_not_offered_again() {
+        let folder = folder("recovery-dismissed");
+        let path = folder.join("recovery.json");
+        let edited = interrupted(&path);
+        // Quitting while the offer is unanswered keeps the copy.
+        let mut undecided = next_start(&path);
+        undecided.write_recovery();
+        assert!(path.exists());
+
+        // Recover, then discard while quitting: it stays discarded.
+        let copy = undecided.recovery.offered.take().unwrap();
+        undecided.restore(*copy);
+        assert_eq!(undecided.source, edited);
+        undecided.request_discard(crate::unsaved_guard::Action::Close);
+        assert!(undecided.answer_guard(crate::unsaved_guard::Choice::Discard));
+        undecided.write_recovery();
+        assert!(next_start(&path).recovery.offered.is_none());
+
+        // "Poista kopio" on the offer, through the real window.
+        interrupted(&path);
+        let mut studio = next_start(&path);
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        frame(&ctx, &mut studio);
+        let update = frame(&ctx, &mut studio)
+            .platform_output
+            .accesskit_update
+            .unwrap();
+        let button = update
+            .nodes
+            .iter()
+            .find(|(_, node)| node.label() == Some("Poista kopio"))
+            .unwrap()
+            .0;
+        let click = egui::Event::AccessKitActionRequest(egui::accesskit::ActionRequest {
+            action: egui::accesskit::Action::Click,
+            target: button,
+            data: None,
+        });
+        let input = egui::RawInput {
+            events: vec![click],
+            ..Default::default()
+        };
+        let _ = ctx.run(input, |ctx| studio.recovery_ui(ctx));
+        assert!(studio.recovery.offered.is_none());
+        assert!(!path.exists());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_change_between_two_checks_is_written_without_further_input() {
+        let folder = folder("recovery-trailing");
+        let path = folder.join("recovery.json");
+        let mut studio = next_start(&path);
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            frame(&ctx, &mut studio);
+        }
+        // A change with no undo entry, right after a check.
+        studio.set_model_policy(motion_project::ModelPolicy::Strict);
+        let output = frame(&ctx, &mut studio);
+        assert!(!path.exists());
+        let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        assert!(delay <= INTERVAL, "a later frame is scheduled: {delay:?}");
+        studio.recovery.checked = Instant::now().checked_sub(INTERVAL);
+        frame(&ctx, &mut studio);
+        assert!(path.exists());
         let _ = std::fs::remove_dir_all(folder);
     }
 

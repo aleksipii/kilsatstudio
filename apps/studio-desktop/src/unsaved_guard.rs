@@ -408,6 +408,27 @@ mod tests {
     }
 
     #[test]
+    fn a_quit_request_takes_over_an_open_question() {
+        let ctx = egui::Context::default();
+        let mut studio = dirty_studio();
+        let source = studio.source.clone();
+        studio.request_discard(Action::StickStudio);
+        // Dock > Quit while the question about another action is open.
+        studio.request_quit(&ctx);
+        assert_eq!(studio.unsaved.pending, Some(Action::Close));
+        assert!(!studio.unsaved.is_closing());
+        assert_eq!(studio.source, source);
+        // A failed save keeps the app open with the edits.
+        studio.script_path = temp_path("quit")
+            .join("no/such/dir/x.yaml")
+            .to_string_lossy()
+            .into_owned();
+        assert!(!studio.answer_guard(Choice::SaveAndContinue));
+        assert!(!studio.unsaved.is_closing());
+        assert!(studio.has_unsaved_changes());
+    }
+
+    #[test]
     fn the_window_offers_three_named_choices_and_escape_cancels() {
         let ctx = egui::Context::default();
         let mut studio = dirty_studio();
