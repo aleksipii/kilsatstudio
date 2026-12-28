@@ -321,6 +321,11 @@ ei ole mitattu kohdistus. Valitun repliikin esikatselu kertoo ajoituksen todelli
 lähteen: esimerkiksi Tekstistä arvioitu suun liike. Ei suun ajoitusta tarkoittaa,
 että repliikillä ei ole myöskään tekstistä arvioitua suun liikettä.
 
+Mukana tuleva suun ajoitusarvio (Rhubarb) tarvitsee Apple Silicon -Macilla Rosetta 2:n.
+Jos se puuttuu, sovellus kertoo siitä ja arviopainikkeet ovat poissa käytöstä; mitään
+ei asenneta. Puheen valmistelu toimii silti. Muokkaa tällöin suun muotoja käsin
+aikajanan Suu-riveillä, kun kohtauksen ääni on valmisteltu.
+
 Yläpalkin Ääniesimerkki käyttää synteettisiä testiääniä, ei oikeaa puhetta.
 Sen avulla voit kokeilla toistoa ja vientiä ilman mallin lataamista.
 
