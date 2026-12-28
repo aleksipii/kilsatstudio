@@ -1,7 +1,7 @@
 # Master prompt implementation and acceptance tracker
 
 Source of requirements: [master build prompt](master-build-prompt.md). Header
-last edited 2026-12-26 (entries run up to #293); a consolidated status is in
+last edited 2026-12-28 (entries run up to #328); a consolidated status is in
 [status-audit-2026-12-23.md](status-audit-2026-12-23.md), the changelog in
 [CHANGELOG.md](CHANGELOG.md) and the release state in [release-checklist.md](release-checklist.md). A checked item identifies integrated, inspected implementation, not a
 claim that every hardware or product acceptance test has passed. An unchecked
@@ -18,8 +18,8 @@ for this list.
 | Gap | Open PR |
 | --- | --- |
 | World-engine modules (weather, nature, buildings, rooms, QC repair) not wired to the desktop UI or MotionScript | none |
-| Controlled English / ScriptIntent not wired to the desktop | none |
-| Dock > Quit bypasses the unsaved-work guard (fix must be tried on the owner's Mac) | none open; local branch `feat/a11y-names-quit` exists |
+| ScriptIntent (`intent.rs`) not wired to the desktop (controlled English actions are, since #324) | none |
+| Dock > Quit, Cmd+Q, logout and shutdown not tried by hand (guard added in #315) | none |
 | `deny.toml` missing (no `cargo-deny`) | none |
 | No branch protection on `main` | none (repository setting) |
 | Docs conflict with code (user guide on `recovery.json` after "discard"; zip name says arm64 but output is universal) | none in the open list |
@@ -27,6 +27,32 @@ for this list.
 
 Owner gates, unchanged: Developer ID signing and notarisation, the `v1.0.0` tag, the 7 open licence items, Apple Silicon window
 acceptance, and Kokoro listening and offline tests.
+
+## Product-review backlog — PRs #315–#328 (2026-12-28)
+
+Merged as merge commits with the user's permission, each after all checks reported on its head had passed. CI on the last merge commit (`7e31579`) passed in all 7 workflows run for it, after reruns of jobs that GitHub could not assign to a runner. Source of the
+items: [product review](research/product-review.en.md). Check counts in the PR descriptions are local runs on a macOS
+development machine. **No feature below was clicked in a real window**, except the quit cases named for #315.
+
+| PR | Item | Integrated | Still open |
+| --- | --- | --- | --- |
+| #315 `0b741ea` | K01, K02 quit and recovery | every macOS quit asks about unsaved work; recovery copy fixes | Dock menu, Cmd+Q, logout, shutdown and dialog buttons by hand |
+| #316 `946a371` | K22 aspect ratios | 16:9, 9:16 and 1:1 export | no per-export ratio choice or reframing; 1:1 three-line caption covers lower legs |
+| #317 `b551132` | K37 changed approvals | approved shots that change are flagged; such projects are `format_version` 5 | set, art, light and inherited-state changes are not detected |
+| #318 `22c6c85` | K07, part of K04 | prepare speech from Export; per-line WAV import | native file panel; watching and listening the result; Kokoro listening review |
+| #319 `7c0f356`, #327 `5e894bc` | K23 part | SRT and WebVTT files, library and Export view | caption break editor, sound captions, display names; players not tried |
+| #320 `cd9e9f8`, #326 `7e31579` | K32 | dialogue, effects and music stems, library and Export view | stems not opened in an audio editor or listened to |
+| #321 `10cceb2`, #328 `210d7f6` | K35 | compare with up to 10 earlier saves | no restore button; history follows the file path |
+| #322 `3f13d5b` | K05 code part | missing Rosetta 2 is detected and manual mouth editing is pointed to | the missing-Rosetta path has only injected tests; physical timing check |
+| #323 `8cb35ed` | K20 part | framing warnings for faces and off-screen action | camera locks |
+| #324 `9e6484f` | K13 part | controlled English actions, unsupported sentences reported | applying replaces the open project; `intent.rs` unused |
+| #325 `6195120` | K38 | `timeline.otio` with sequence exports | external editor and the `opentimelineio` library not tried |
+
+The development Mac has a working Rosetta 2, which corrects the #313 entry below.
+
+Open from the review: K14, K17–K19, K21, K24–K30, K34, K36, K39, K40, the open parts of K13 and K20, K15 in part, and the
+owner or tester items K03, K06 and K08–K12. From the [redesign proposal](design/proposal.md), the line editor and
+"make episode" (roadmap PR 5) is next.
 
 ## Studio redesign — PRs #309, #310, #311 (2026-12-26)
 
@@ -45,7 +71,7 @@ acceptance, and Kokoro listening and offline tests.
 - #313 (`dec11a4`): roadmap PR 2, no typed paths in basic use. All 6 checks green. On 2026-12-28 a speech bundle was
   built on the owner's Mac for personal use and an unpackaged local app found it; one Finnish Piper sentence was
   synthesized from the command line (not listened to). **Still open:** speech and export tried in the app without a typed
-  path; mouth timing needs Rosetta 2, which is not installed; the native file panels and "Näytä Finderissa"; whether
+  path; mouth timing needs Rosetta 2, which is not installed (installed later: see #322 below); the native file panels and "Näytä Finderissa"; whether
   releases ship the bundle (size, open licence items) is the owner's decision. `scripts/build_speech_bundle.py` fails on
   the system Python 3.9.6 (`tarfile` filter argument).
 - Fix: an older settings file with `ui_level` no longer shows the "invalid values" notice after upgrading (from #312).
