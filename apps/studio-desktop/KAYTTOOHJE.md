@@ -406,7 +406,8 @@ Automaattinen suun liike on myös suomeksi nimetty arvio; se ei ole mitattu
 äänikohdistus.
 
 Kun ohjaus on valmis, avaa vaihe 4 Vienti › Koko projekti / kohtauskooste ja
-valmistele kooste. MP4 Full HD · suoratoisto käyttää enintään 1920×1080 /
+valmistele kooste. MP4 Full HD · suoratoisto käyttää enintään 1920×1080 (tai
+1080×1920) /
 24 fps / {{STREAM_SECONDS}} sekuntia ja kirjoittaa videota ilman PNG-välitiedostoja.
 Kuvakokoa tai ruutunopeutta ei pienennetä automaattisesti. Viennin
 {{STREAM_DEADLINE_SECONDS}} sekunnin määräaika koskee vientivaihetta; koko puheesta
