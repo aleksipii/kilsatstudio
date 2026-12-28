@@ -46,7 +46,13 @@ mod swap_trigger_tests;
 pub use preview_scene::ScenePreview;
 pub mod screen_video;
 mod storyboard;
+#[cfg(test)]
+mod subtitle_tests;
+mod subtitles;
 pub use storyboard::{export_storyboard, StoryboardReport, MAX_STORYBOARD_PANELS};
+pub use subtitles::{
+    scene_subtitles, sequence_subtitles, write_subtitles, SubtitleFormat, Subtitles,
+};
 mod encode_progress;
 mod sequence;
 mod streaming;
