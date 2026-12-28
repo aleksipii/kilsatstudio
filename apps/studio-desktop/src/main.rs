@@ -44,6 +44,7 @@ mod input_latency;
 mod inspector;
 mod keyframe_editor;
 mod kokoro_setup;
+mod line_audio;
 mod live_clip_editor;
 mod local_speech_ui;
 mod managed_license_evidence;
@@ -357,6 +358,9 @@ struct Studio {
     selected_bone: String,
     asset_worker: asset_worker::Worker,
     asset_pending: Option<(String, String, motion_project::ProjectDocument)>,
+    line_audio_pending: Option<line_audio::PendingLine>,
+    /// Scene id and message of the last failed scene preparation.
+    speech_failed: Option<(String, String)>,
     asset_id: String,
     asset_path: String,
     asset_kind: usize,
@@ -580,6 +584,8 @@ impl Default for Studio {
             selected_bone: "hip".into(),
             asset_worker: asset_worker::Worker::new(),
             asset_pending: None,
+            line_audio_pending: None,
+            speech_failed: None,
             asset_id: String::new(),
             asset_path: String::new(),
             asset_kind: 0,
@@ -4689,6 +4695,7 @@ impl Studio {
         self.scene_audio_active = false;
         self.scene_preview = None;
         self.preview = None;
+        self.speech_failed = None;
         let Some(script) = self.script.clone() else {
             return;
         };
@@ -4805,9 +4812,15 @@ impl Studio {
         self.poll_kokoro_setup();
         if let Some(result) = self.asset_worker.poll() {
             self.busy = false;
+            let line = self.line_audio_pending.take();
             if let Some((source, path, previous)) = self.asset_pending.take() {
                 match result {
                     Ok(document) if self.source == source && self.script_path == path && self.project_document.as_ref().is_some_and(|current|current.art==previous.art && current.assets==previous.assets) => {
+                        if let Some(line) = line {
+                            if let Err(error) = self.attach_line_audio(line, document) {
+                                self.set_error(format!("Äänitettä ei liitetty repliikkiin: {error}"));
+                            }
+                        } else {
                         self.history.record(
                             project_history::Snapshot::capture(&self.source, Some(&previous)),
                             project_history::Snapshot::capture(&self.source, Some(&document)),
@@ -4816,6 +4829,7 @@ impl Studio {
                         self.document_changed();
                         self.asset_dirty = true;
                         self.status = "Resurssiluettelo päivitetty; tallenna .kilsat säilyttääksesi muutokset. Viitteen poistaminen ei poista tiedostoa levyltä.".into();
+                    }
                     }
                     Ok(_) => self.status = "Projekti vaihtui resurssityön aikana; luettelon muutos hylättiin. Tuodut tiedostot säilyvät levyllä.".into(),
                     Err(error) => self.set_error(format!("Resurssityö: {error}")),
@@ -4936,6 +4950,11 @@ impl Studio {
                         }
                         Err(error) => {
                             let error = self.speech_failure(&error.to_string());
+                            self.speech_failed = self
+                                .script
+                                .as_ref()
+                                .and_then(|s| s.scenes.get(self.scene_index))
+                                .map(|scene| (scene.id.clone(), fi_errors::localize(&error)));
                             self.set_error(format!("Kohtauksen ääni: {error}"));
                         }
                     }
@@ -6693,7 +6712,7 @@ impl Studio {
                 self.export_format.label()
             )
         } else if !prepared {
-            "Valmistele kohtauksen ääni Esikatselun Puhe-välilehdellä tai vie pelkkä liike.".into()
+            "Paina ensin Valmistele kohtauksen ääni tai vie pelkkä liike.".into()
         } else {
             String::new()
         }
@@ -6764,8 +6783,9 @@ impl Studio {
 
     fn export_ui(&mut self, ui: &mut egui::Ui) {
         ui.weak(
-            "Vie valittu kohtaus. Valmistele ensin ääni Esikatselun Puhe-välilehdellä, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
+            "Vie valittu kohtaus. Valmistele ensin ääni, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
         );
+        self.export_audio_ui(ui);
         let prepared = self.prepared_for_export();
         // Speech and sound cues that a motion-only export leaves out.
         let sounds = self
@@ -6858,7 +6878,7 @@ impl Studio {
             } else {
                 ui.colored_label(
                     ui.visuals().warn_fg_color,
-                    format!("Pelkkä liike jättää pois {sounds} repliikkiä tai äänitehostetta. Valmistele ääni Esikatselun Puhe-välilehdellä, jos haluat ne mukaan."),
+                    format!("Pelkkä liike jättää pois {sounds} repliikkiä tai äänitehostetta. Valmistele kohtauksen ääni, jos haluat ne mukaan."),
                 );
             }
         }
@@ -7101,7 +7121,7 @@ impl Studio {
             export_worker::Sound::Silent
         } else if !self.prepared_for_export() {
             self.set_error(
-                "Vienti ei alkanut: kohtauksen ääntä ei ole valmisteltu. Valmistele ääni Esikatselun Puhe-välilehdellä tai paina Vie pelkkä liike (äänetön).",
+                "Vienti ei alkanut: kohtauksen ääntä ei ole valmisteltu. Paina Valmistele kohtauksen ääni tai Vie pelkkä liike (äänetön).",
             );
             return;
         } else if let Some(preview) = self.scene_preview.as_ref() {
