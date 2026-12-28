@@ -105,6 +105,10 @@ raahausliitos, käynnistysohje ja kirjattu macOS-käynnistysnäyttö.
 
 ### Toteutunut lopputulema
 
+K20 (osa, PR #323): rajausvaroitukset (`framing_warnings.rs`): puhujan leikkautuvat tai peitetyt
+kasvot ja näkymätön liike tai ele. `fmt`, `check`, `clippy --all-targets` ja `test --workspace`
+läpi paikallisesti macOS:llä; graafista käsikokeilua ei ole tehty. Kameran lukitus on tekemättä.
+
 Haara `feat/a09-ui-levels`, pohja `60c7310`.
 
 - Uusi `apps/studio-desktop/src/ui_levels.rs`: `UiLevel` (1–3), `Tool`-rajaus, tasovalitsin ja

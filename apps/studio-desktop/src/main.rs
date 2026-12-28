@@ -33,6 +33,7 @@ mod ffmpeg_detect;
 mod fi_errors;
 mod file_dialog;
 mod fmt_ui;
+mod framing_warnings;
 mod gpu_check_panel;
 mod gpu_check_worker;
 mod hand_props;
@@ -251,6 +252,7 @@ struct PendingStoryJob {
     input: String,
 }
 struct Studio {
+    framing_warnings: framing_warnings::Warnings,
     story_worker: story_worker::Worker,
     story_generation: u64,
     story_pending: Option<PendingStoryJob>,
@@ -541,6 +543,7 @@ impl Default for Studio {
             shot_board: Default::default(),
             onion_skin: Default::default(),
             set_dressing: Default::default(),
+            framing_warnings: Default::default(),
             background_panel: Default::default(),
             world_panel: Default::default(),
             sequence_revision: 0,

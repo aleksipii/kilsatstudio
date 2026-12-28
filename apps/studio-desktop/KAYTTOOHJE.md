@@ -236,6 +236,13 @@ Kumoa palauttaa edellisen rajauksen.
 Nämä ovat 2D-kuvan rajauksia ja zoomauksia. Puhelimen näyttö-, taka- ja vinonäkymä
 valitaan erillisinä esineinä esineluettelosta.
 
+Painikkeiden alla näkyvät **rajausvaroitukset**: puhujan kasvot kuvan reunassa tai
+ulkopuolella, liike tai ele, joka ei näy lainkaan, sekä puhujan kasvot, jotka
+toinen hahmo peittää koko repliikin ensimmäisen sekunnin ajan. Varoituksen napsautus siirtää toistopään kyseiseen kohtaan. Varoitukset
+eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
+kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
+vielä ole.
+
 ## 4. Animoi hahmo hiirellä
 
 Valitse näyttämön Hahmot-tila. Napsauta hahmoa tai sen nimeä vasemmalla.
