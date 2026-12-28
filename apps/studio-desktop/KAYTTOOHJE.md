@@ -48,8 +48,9 @@ nimellä… antaa valita nimen ja paikan. Esimerkkiä ja uutta projektia ei ole
 tallennettu, ennen kuin teet tämän. Kumoa peruu viimeisen muutoksen.
 
 **Näin viet videon.** Valitse ylhäältä vaihe 4 Vienti. Jos kohtauksessa on
-repliikkejä ja haluat niille äänen, valmistele ääni vaiheen 3 Esikatselu
-Puhe-välilehdellä ja paina Vie kohtaus. Ilman ääntä paina Vie pelkkä liike
+repliikkejä ja haluat niille äänen, paina Valmistele kohtauksen ääni ja sen
+valmistuttua Vie kohtaus. Jos puheääntä ei ole asennettu, samassa näkymässä
+voit tuoda repliikeille omat äänitteet (Tuo WAV…). Ilman ääntä paina Vie pelkkä liike
 (äänetön). Video tallentuu uuteen kansioon projektin Viennit-kansiossa, ja
 Näytä Finderissa avaa sen.
 
@@ -359,9 +360,11 @@ kansio ja siihen suhteutetut resurssit on pidettävä yhdessä siirrettäessä.
 
 ## 9. Vie video tai kohtauskooste
 
-Valmistele ensin valitun kohtauksen ääni vaiheen 3 Puhe-välilehdellä. Myös äänetön liike
-näkyy näyttämöllä ennen äänen valmistelua, mutta kohtauksen vienti tarvitsee
-valmistellun kohtauksen.
+Kohtauksen vienti äänen kanssa tarvitsee valmistellun äänen. Paina vaiheen 4 Vienti
+näkymässä Valmistele kohtauksen ääni (sama painike on vaiheen 3 Puhe-välilehdellä).
+Jos repliikin puheääntä ei voi käyttää, näkymä kertoo syyn ja tarjoaa painikkeen
+Tuo WAV… (24 kHz, mono, 16-bittinen). Äänite kopioidaan projektiin ja liitetään
+repliikkiin; Kumoa poistaa liitoksen. Äänetön liike näkyy näyttämöllä ilman valmistelua.
 
 Avaa vaihe 4 Vienti, valitse MP4 ja paina Vie kohtaus. Sovellus etsii FFmpegin
 itse; jos sitä ei löydy, se sanoo niin, ja voit valita ohjelman tai käyttää

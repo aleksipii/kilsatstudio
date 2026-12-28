@@ -234,7 +234,7 @@ pub(crate) fn help_buttons(ui: &mut egui::Ui) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tour;
     use std::time::{Duration, Instant};
@@ -252,15 +252,15 @@ mod tests {
     }
 
     /// A studio with its own egui context and a first frame already drawn.
-    struct Harness {
+    pub(crate) struct Harness {
         ctx: egui::Context,
-        studio: Studio,
+        pub(crate) studio: Studio,
         actions: usize,
         time: f64,
     }
 
     impl Harness {
-        fn new() -> Self {
+        pub(crate) fn new() -> Self {
             let ctx = egui::Context::default();
             ctx.enable_accesskit();
             crate::settings::apply(&ctx, &crate::settings::Settings::default());
@@ -285,7 +285,7 @@ mod tests {
                 .run(input(events, self.time), |ctx| studio.workspace_ui(ctx))
         }
 
-        fn frames(&mut self, count: usize) -> egui::FullOutput {
+        pub(crate) fn frames(&mut self, count: usize) -> egui::FullOutput {
             let mut output = self.frame(vec![]);
             for _ in 1..count {
                 output = self.frame(vec![]);
@@ -294,7 +294,7 @@ mod tests {
         }
 
         /// Centre of the enabled control with this accessible name.
-        fn find(&mut self, label: &str) -> Option<egui::Pos2> {
+        pub(crate) fn find(&mut self, label: &str) -> Option<egui::Pos2> {
             // Long enough for scroll animations to settle.
             let output = self.frames(12);
             let update = output.platform_output.accesskit_update?;
@@ -307,7 +307,7 @@ mod tests {
                 .next()
         }
 
-        fn visible_text(&mut self) -> String {
+        pub(crate) fn visible_text(&mut self) -> String {
             let output = self.frames(2);
             output
                 .shapes
@@ -321,7 +321,7 @@ mod tests {
         }
 
         /// One real pointer click on the control; counted as one user action.
-        fn click(&mut self, label: &str) {
+        pub(crate) fn click(&mut self, label: &str) {
             let at = self
                 .find(label)
                 .unwrap_or_else(|| panic!("no enabled control named {label:?}"));
@@ -353,7 +353,7 @@ mod tests {
             self.frames(2);
         }
 
-        fn wait_for_export(&mut self) {
+        pub(crate) fn wait_for_export(&mut self) {
             let deadline = Instant::now() + Duration::from_secs(120);
             while self.studio.busy && Instant::now() < deadline {
                 self.studio.poll();

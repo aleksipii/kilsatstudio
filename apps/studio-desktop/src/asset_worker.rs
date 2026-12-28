@@ -7,6 +7,11 @@ pub enum Operation {
         id: String,
         kind: AssetKind,
     },
+    /// Audio for a spoken line: checked before anything is copied.
+    ImportDialogue {
+        source: PathBuf,
+        id: String,
+    },
     Relink {
         id: String,
         path: String,
@@ -39,6 +44,17 @@ impl Worker {
                         kind,
                     )
                     .map(|_| ()),
+                    Operation::ImportDialogue { source, id } => check_dialogue_wav(&source)
+                        .and_then(|()| {
+                            motion_project::import_asset(
+                                &task.project_path,
+                                &mut task.document,
+                                &source,
+                                &id,
+                                AssetKind::Audio,
+                            )
+                            .map(|_| ())
+                        }),
                     Operation::Relink { id, path } => motion_project::relink_asset(
                         &task.project_path,
                         &mut task.document,
@@ -63,5 +79,24 @@ impl Worker {
     }
     pub fn poll(&self) -> Option<Result<ProjectDocument, String>> {
         self.rx.try_recv().ok()
+    }
+}
+
+/// The same format contract that speech preparation applies to imported lines.
+fn check_dialogue_wav(path: &std::path::Path) -> Result<(), motion_project::Error> {
+    let usable = hound::WavReader::open(path).is_ok_and(|reader| {
+        let spec = reader.spec();
+        spec.channels == 1
+            && spec.sample_rate == 24_000
+            && spec.bits_per_sample == 16
+            && spec.sample_format == hound::SampleFormat::Int
+            && reader.duration() > 0
+    });
+    if usable {
+        Ok(())
+    } else {
+        Err(motion_project::Error::Validation(
+            "äänitiedostoa ei voi käyttää; tarvitaan 24 kHz mono 16-bittinen (PCM16) WAV".into(),
+        ))
     }
 }
