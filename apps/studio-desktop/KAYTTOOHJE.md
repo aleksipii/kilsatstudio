@@ -354,7 +354,9 @@ PNG-kuvaruudut ja WAV-ääni. SVG/PNG-vaihtoehdot löytyvät samasta paikasta.
 
 Automaattiohjauksen kaikki otokset tai useat kohtaukset viedään Koko projekti /
 kohtauskooste -osiosta, ei vain valitun kohtauksen viennillä. Valmistele koko
-kooste ennen vientiä.
+kooste ennen vientiä. Koosteen PNG-, MP4-, GIF- ja WebM-viennin kansioon tulee
+myös timeline.otio leikkausohjelmaa varten: yksi leike kohtausta kohti, ja
+mediaan viitataan suhteellisesti, joten pidä tiedostot samassa kansiossa.
 
 Tekstitys-valinta vaikuttaa esikatseluun ja vientiin muuttamatta käsikirjoitusta.
 Valitse Käsikirjoituksen mukaan, Näytä tai Piilota.

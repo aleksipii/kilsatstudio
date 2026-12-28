@@ -272,8 +272,9 @@ fn first_frame_at(sample: u64, fps: u32) -> Result<u64, Error> {
         .ok_or_else(|| invalid("OTIO frame clock overflow"))
 }
 
-/// Build the OTIO timeline for a sequence export of `script`. Runs the same
-/// preflight as the export, so it fails for scripts the export would reject.
+/// Build the OTIO timeline for a sequence export of `script`. Checks the script,
+/// captions and audio limits, but not the frame exporter's rendering budgets:
+/// no pixels are drawn here, and a streaming export may exceed those budgets.
 pub fn sequence_otio(
     script: &Script,
     rendered: &[RenderedScene],
@@ -287,7 +288,7 @@ pub fn sequence_otio(
         }
     }
     let (timeline, total_frames, _) =
-        sequence::preflight(script, rendered, None, true, CaptionMode::Follow)?;
+        sequence::preflight(script, rendered, None, false, CaptionMode::Follow)?;
     let fps = script.project.fps;
     let total_samples = timeline.total_samples();
     let video_media = || match video {
@@ -689,6 +690,22 @@ pub(crate) mod tests {
                 fs::remove_dir_all(dest).unwrap();
             }
         }
+    }
+
+    /// A full HD streaming export is longer than the frame exporter's budget
+    /// allows; its timeline must still be written.
+    #[test]
+    fn long_full_hd_sequence_gets_a_timeline() {
+        let script = motion_script::parse(
+            "project: {width: 1920, height: 1080, fps: 24}\ncharacters: {}\nscenes: [{id: s, duration: 60.0, events: []}]\n",
+        )
+        .unwrap();
+        let rendered = [motion_voice::export::render_scene("s", 60.0, &[]).unwrap()];
+        let timeline = sequence_otio(&script, &rendered, &OtioVideo::PngSequence).unwrap();
+        let range = timeline.tracks.children[0].children[0]
+            .source_range()
+            .unwrap();
+        assert_eq!(frames(range), (0, 1440));
     }
 
     #[test]

@@ -1,6 +1,9 @@
 //! One bounded background lane for project preparation, preview and export.
 use motion_audio::{AudioBuffer, WaveformPeak};
-use motion_export::{ArtContext, Report, SequencePreview, SequencePreviewFrame};
+use motion_export::{
+    otio::{write_sequence_otio, OtioVideo},
+    ArtContext, Report, SequencePreview, SequencePreviewFrame,
+};
 use motion_lipsync::cache::{AlignmentCache, AlignmentInput, AlignmentStatus};
 use motion_scene::SequenceTimeline;
 use motion_script::{CaptionMode, Script};
@@ -63,6 +66,23 @@ pub enum ExportFormat {
         ffmpeg: PathBuf,
         format: motion_export::AnimatedFormat,
     },
+}
+
+impl ExportFormat {
+    /// The video a `timeline.otio` written next to this export links to, or
+    /// `None` when the export gets no timeline: SVG frames are not edit media,
+    /// the storyboard has no video, and the animatic holds still panels, so the
+    /// writer's baked-crossfade markers would not be true of it.
+    fn otio_video(&self) -> Option<OtioVideo> {
+        match self {
+            Self::Mp4 { .. } | Self::StreamingMp4 { .. } => {
+                Some(OtioVideo::Movie("sequence.mp4".into()))
+            }
+            // GIF and WebM keep the lossless frames, the better edit media.
+            Self::Png | Self::Animated { .. } => Some(OtioVideo::PngSequence),
+            Self::Svg | Self::Storyboard { .. } | Self::Animatic { .. } => None,
+        }
+    }
 }
 
 pub enum Task {
@@ -257,6 +277,7 @@ fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
                     progress: p,
                 })
             };
+            let otio_video = format.otio_video();
             let result = match format {
                 ExportFormat::StreamingMp4 { ffmpeg } => {
                     motion_export::export_mp4_sequence_streaming(
@@ -346,13 +367,36 @@ fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
                     captions,
                 ),
             };
-            Update::Exported {
-                generation,
-                result: result.map_err(|e| crate::fi_errors::localize(&e.to_string())),
-            }
+            let result = result
+                .map_err(|e| crate::fi_errors::localize(&e.to_string()))
+                .and_then(|report| {
+                    if let Some(video) = otio_video {
+                        write_timeline(&prepared, &report, &video)?;
+                    }
+                    Ok(report)
+                });
+            Update::Exported { generation, result }
         }
     }
 }
+/// The media is already published when this runs, so a failure says where it is.
+fn write_timeline(prepared: &Prepared, report: &Report, video: &OtioVideo) -> Result<(), String> {
+    write_sequence_otio(
+        &prepared.script,
+        &prepared.rendered,
+        &report.output_directory,
+        video,
+    )
+    .map(drop)
+    .map_err(|e| {
+        format!(
+            "Video ja ääni vietiin kansioon {}, mutta leikkausaikajanan (timeline.otio) kirjoitus epäonnistui: {}",
+            report.output_directory.display(),
+            crate::fi_errors::localize(&e.to_string())
+        )
+    })
+}
+
 fn prepare(
     request: PrepareRequest,
     progress: &(impl Fn(Update) + Sync),
@@ -743,6 +787,141 @@ mod tests {
             }));
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    fn export(
+        worker: &Worker,
+        prepared: &Arc<Prepared>,
+        destination: &std::path::Path,
+        format: ExportFormat,
+    ) -> Result<Report, String> {
+        worker
+            .submit(Task::Export {
+                generation: 1,
+                prepared: prepared.clone(),
+                destination: destination.into(),
+                format,
+                captions: CaptionMode::default(),
+                cancel: CancellationToken::new(),
+            })
+            .unwrap();
+        match finish(worker) {
+            Update::Exported { result, .. } => result,
+            _ => panic!("wrong update"),
+        }
+    }
+
+    /// Every video clip is one scene, contiguous from frame 0, and every media
+    /// link is a relative path to files that the export really wrote.
+    fn check_timeline(directory: &std::path::Path, movie: bool) {
+        use motion_export::otio::{parse_otio, Item, MediaReference};
+        let timeline =
+            parse_otio(&std::fs::read(directory.join("timeline.otio")).unwrap()).unwrap();
+        // Scenes of 0.5 s and 0.75 s at 8 fps: cut at frame 4, ten frames in all.
+        let cuts: Vec<(&str, u64, u64)> = timeline.tracks.children[0]
+            .children
+            .iter()
+            .map(|item| {
+                let Item::Clip(clip) = item else {
+                    panic!("gap in the video track")
+                };
+                let range = clip.source_range.as_ref().unwrap();
+                assert_eq!(range.start_time.rate, 8.0);
+                (
+                    clip.name.as_str(),
+                    range.start_time.whole().unwrap(),
+                    range.duration.whole().unwrap(),
+                )
+            })
+            .collect();
+        assert_eq!(cuts, [("a", 0, 4), ("b", 4, 6)]);
+        let mut links = std::collections::BTreeSet::new();
+        for item in timeline.tracks.children.iter().flat_map(|t| &t.children) {
+            let Item::Clip(clip) = item else { continue };
+            match &clip.media_references[&clip.active_media_reference_key] {
+                MediaReference::External { target_url, .. } => {
+                    links.insert(target_url.clone());
+                }
+                MediaReference::ImageSequence {
+                    target_url_base,
+                    name_prefix,
+                    name_suffix,
+                    start_frame,
+                    frame_zero_padding,
+                    available_range,
+                    ..
+                } => {
+                    let frames = available_range.as_ref().unwrap().duration.whole().unwrap();
+                    let width = *frame_zero_padding as usize;
+                    for frame in *start_frame..start_frame + frames {
+                        links.insert(format!(
+                            "{target_url_base}{name_prefix}{frame:0width$}{name_suffix}"
+                        ));
+                    }
+                }
+            }
+        }
+        for link in &links {
+            assert!(!std::path::Path::new(link).is_absolute(), "{link}");
+            assert!(directory.join(link).is_file(), "missing media {link}");
+        }
+        assert!(links.contains("audio.wav"));
+        assert_eq!(links.contains("sequence.mp4"), movie);
+        assert_eq!(links.len(), if movie { 2 } else { 11 });
+    }
+
+    fn two_scene_project(tag: &str) -> (Worker, Arc<Prepared>, Project) {
+        let project = Project::new(tag);
+        let script = motion_script::parse(
+            "project: {fps: 8, width: 64, height: 64}\ncharacters: {}\nscenes: [{id: a, duration: 0.5, events: []}, {id: b, duration: 0.75, events: []}]",
+        )
+        .unwrap();
+        let worker = Worker::new();
+        worker
+            .submit(Task::Prepare(Box::new(with_script(&project, script))))
+            .unwrap();
+        let Update::Prepared { result, .. } = finish(&worker) else {
+            panic!("wrong update")
+        };
+        (worker, result.unwrap(), project)
+    }
+
+    #[test]
+    fn sequence_export_writes_a_timeline_with_scene_cuts_and_relative_links() {
+        let (worker, prepared, project) = two_scene_project("otio");
+        let png = project.0.join("png");
+        export(&worker, &prepared, &png, ExportFormat::Png).unwrap();
+        check_timeline(&png, false);
+        let svg = project.0.join("svg");
+        export(&worker, &prepared, &svg, ExportFormat::Svg).unwrap();
+        assert!(!svg.join("timeline.otio").exists());
+    }
+
+    #[test]
+    #[ignore = "requires an explicitly installed FFmpeg"]
+    fn real_ffmpeg_mp4_exports_link_the_movie_in_the_timeline() {
+        let ffmpeg = PathBuf::from(
+            std::env::var_os("KILSAT_TEST_FFMPEG").unwrap_or_else(|| "/usr/bin/ffmpeg".into()),
+        );
+        let (worker, prepared, project) = two_scene_project("otio-mp4");
+        for (name, format) in [
+            (
+                "mp4",
+                ExportFormat::Mp4 {
+                    ffmpeg: ffmpeg.clone(),
+                },
+            ),
+            (
+                "streaming",
+                ExportFormat::StreamingMp4 {
+                    ffmpeg: ffmpeg.clone(),
+                },
+            ),
+        ] {
+            let destination = project.0.join(name);
+            export(&worker, &prepared, &destination, format).unwrap();
+            check_timeline(&destination, true);
+        }
     }
 
     #[test]
