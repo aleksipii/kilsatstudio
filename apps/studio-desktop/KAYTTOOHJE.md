@@ -299,7 +299,42 @@ Jos kamera ei avaudu, tarkista macOS:n Järjestelmäasetukset › Tietosuoja ja 
 
 ## 6. Käsikirjoituksesta animaatioksi
 
-Avaa vaiheen 1 Käsikirjoitus Luo animaatio vuorosanoista -osio. Kirjoita yksi vuorosana riville
+### Repliikit ja Tee jakso
+
+Vaiheen 1 Käsikirjoitus yläosassa on Repliikit-luettelo. Anna jaksolle nimi, valitse paikka
+ja kieli (suomi tai englanti; kieli valitsee hahmojen äänet) ja lisää rivit painikkeella
++ Repliikki. Jokaisella repliikillä on puhuja, tunne ja teksti. + Tauko lisää hiljaisen
+hetken ja + Kohtaus vaihtaa paikan. Ylös, Alas ja Poista järjestävät rivit, ja Palauta
+poistettu tuo poistetun rivin takaisin.
+
+Liitä valmis vuoropuhelu -kohtaan voit liittää tekstiä riveinä: HAHMO: repliikki,
+HAHMO (vihainen): repliikki, == paikka == ja (tauko 1,5). Jos yhdessäkin rivissä on virhe,
+mitään ei lisätä ja virheet näytetään rivinumeroineen. Puhujan on oltava jokin näkyvistä
+hahmotunnuksista.
+
+Tee jakso (Cmd+Return) kysyy ensin vahvistuksen, koska jakso korvaa avoimen projektin.
+Korvaa: arvioidut kestot tekee jakson heti ilman puhetta ja siirtyy esikatseluun. Korvaa:
+oikea puhe tekee ensin puheen tällä koneella ja ajoittaa jakson mitattujen kestojen mukaan.
+Kumoa palauttaa edellisen projektin yhdellä askeleella.
+
+Rajat: 200 repliikkiä ja taukoa (48 kohtauksessa), 12 kohtausta, 6 hahmoa (5 samassa
+kohtauksessa), 400 merkkiä repliikissä, kohtaus 3 minuuttia ja jakso 15 minuuttia. Koko
+jakson vienti on rajattu 10 minuuttiin ja suoratoisto-MP4 5 minuuttiin. Alempana olevan
+automaattiohjauksen omat rajat eivät muutu.
+
+Keskeneräinen luettelo säilyy sovelluksen omassa luonnostiedostossa myös sulkemisen yli.
+Se ei ole osa projektitiedostoa.
+
+**Valmiin jakson sanat.** Avoimen jakson repliikit -kohdassa voit muuttaa repliikin tekstiä
+ja painaa Päivitä repliikki. Myöhemmät tapahtumat, kamera ja katseet siirtyvät mukana, muu
+käsin tehty työ säilyy ja Kumoa peruu muutoksen yhdellä askeleella. Muutetun repliikin ääni
+irrotetaan ja sen kesto arvioidaan, joten valmistele puhe uudelleen. Järjestyksen tai
+puhujat muutat kopioimalla repliikit luetteloon ja tekemällä jakson uudelleen; tauot ja
+käsin tehdyt muutokset eivät silloin siirry.
+
+### Yksi kohtaus vuorosanoista
+
+Avaa vaiheen 1 Käsikirjoitus Luo animaatio vuorosanoista -osio (suljettu aluksi). Kirjoita yksi vuorosana riville
 muodossa HAHMON_TUNNUS: teksti. Käytä osiossa näkyviä projektin hahmotunnuksia.
 Esimerkiksi EMMA: Hei! ja seuraavalle riville ALEX: Terve!
 

@@ -306,6 +306,56 @@ impl ProjectContent {
     }
 }
 
+/// The character and set ids [`build_with`] will offer for this project,
+/// without loading any artwork. The second list is the pack's own sets.
+pub(crate) fn choices(
+    script: Option<&motion_script::Script>,
+    art: Option<&motion_art::Document>,
+) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let mut characters: Vec<String> = CAST.iter().map(|c| c.0.to_string()).collect();
+    let pack: Vec<String> = SETS.iter().map(|s| s.0.to_string()).collect();
+    let mut sets = pack.clone();
+    if let Some(script) = script {
+        for (id, character) in &script.characters {
+            if character.rig.is_some() && !characters.contains(id) {
+                characters.push(id.clone());
+            }
+        }
+        let taken: BTreeMap<String, CatalogSet> = pack
+            .iter()
+            .map(|id| {
+                let set = CatalogSet {
+                    name: id.clone(),
+                    description: String::new(),
+                    background_color: String::new(),
+                    angles: Vec::new(),
+                };
+                (id.clone(), set)
+            })
+            .collect();
+        for scene in &script.scenes {
+            // A scene built from a pack set is that set, not a new one.
+            let from_pack = pack.iter().any(|set| {
+                scene
+                    .id
+                    .strip_prefix(set.as_str())
+                    .is_some_and(|rest| rest.starts_with('_'))
+            });
+            let painted = art.is_some_and(|art| {
+                art.layers
+                    .iter()
+                    .any(|l| l.scene_id == scene.id && l.attachment.is_none())
+            });
+            if let Some(id) = project_set_id(&scene.id, &taken).filter(|_| painted && !from_pack) {
+                if !sets.contains(&id) {
+                    sets.push(id);
+                }
+            }
+        }
+    }
+    (characters, sets, pack)
+}
+
 /// A catalog plus the artwork of each set.
 struct Library {
     catalog: StoryCatalog,

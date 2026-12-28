@@ -232,6 +232,13 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
         Some((NONE, Key::Enter)),
     ),
     entry(
+        "Käsikirjoitus",
+        "Cmd+Return",
+        "Tee jakso repliikeistä (kysyy ensin)",
+        Reader::None,
+        None,
+    ),
+    entry(
         "Vaihtosarjat",
         "Cmd+Shift+R",
         "Kytkee laukaisimien tallennuksen",

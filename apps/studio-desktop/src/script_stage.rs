@@ -49,6 +49,11 @@ impl Studio {
         }
         components::card(ui, false, |ui| {
             ui.set_width(ui.available_width());
+            self.line_editor_ui(ui);
+        });
+        ui.add_space(theme::SPACE_3);
+        components::card(ui, false, |ui| {
+            ui.set_width(ui.available_width());
             self.quick_start_ui(ui);
             self.controlled_actions_ui(ui);
         });
@@ -81,7 +86,7 @@ impl Studio {
 
     pub(crate) fn quick_start_ui(&mut self, ui: &mut egui::Ui) {
         egui::CollapsingHeader::new("Luo animaatio vuorosanoista")
-            .default_open(true)
+            .default_open(false)
             .show(ui, |ui| {
                 ui.label("1. Kirjoita yksi vuorosana riville");
                 let actors = self.script.as_ref().map(|script| {

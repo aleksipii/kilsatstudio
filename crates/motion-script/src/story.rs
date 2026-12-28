@@ -19,7 +19,7 @@ use crate::{
 };
 use motion_animation::MoveEase;
 use motion_rig::HandSide;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
@@ -149,7 +149,7 @@ fn gait_speed(gait: &str) -> f64 {
 // ---------------------------------------------------------------------------
 // Source document
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Story {
     pub kilsat_story: u32,
@@ -166,33 +166,41 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CastMember {
     /// Speech preset: Kokoro (`am_michael`) for English, Piper (`piper_harri`) for Finnish.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub voice: Option<String>,
     /// Hand prop id from the stick-studio hand prop catalog.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub holds: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hand: Option<HandSide>,
     /// Speaking rate, 0.7–1.4; defaults to the character's own rate.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<f64>,
     /// Animation principles: a preset (`subtle`, `cartoon`, `snappy`) or a block.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub principles: Option<crate::PrinciplesSpec>,
     /// Acting profile (`calm`, `lively`, `nervous`, `proud`, `tired`, `stoic`
     /// or a block); replaces the catalog character's own profile.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub acting: Option<crate::ActingSpec>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StoryScene {
     pub id: String,
     pub set: String,
     /// Free text for the author; not interpreted.
     #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
     /// Time of day (`day`, `morning`, `evening`, `night`); default day.
     #[serde(default)]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub time: Option<String>,
     /// Who is on stage and where they start.
     pub positions: BTreeMap<String, String>,
@@ -200,52 +208,79 @@ pub struct StoryScene {
 }
 
 /// One story beat. Exactly one of `say`, `do` or `pause` is present.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Beat {
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub say: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
     #[serde(rename = "do")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub act: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pause: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub emotion: Option<String>,
     /// How strongly `emotion` shows, 0–1 (default 1).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub intensity: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gesture: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub look: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub face: Option<String>,
     /// A stage position, or an on-stage character to walk up to.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub move_to: Option<String>,
     /// Waypoints walked in order without stopping: positions or characters.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<Vec<String>>,
     /// Walk after the character who moved in the previous beat.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub follow: Option<String>,
     /// Depth plane to walk to: `near`, `mid` or `far`.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub depth: Option<String>,
     /// Speed multiplier for the walk, 0.5–1.5.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pace: Option<f64>,
     /// Travel each leg of the walk on a circular arc: the bulge as a fraction
     /// of the leg's distance, -0.5–0.5, positive up on screen. The walk takes
     /// longer by the extra distance.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub arc: Option<f64>,
     /// Stop half way through `move_to` and look back.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub look_back: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gait: Option<String>,
     /// Pick up a hand prop, or `none` to put down what the hand holds.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub holds: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hand: Option<HandSide>,
     /// `stand`, `sit`, `crouch`, `kneel` or `lie`; lasts until changed.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub pose: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hold: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub shot: Option<String>,
     /// Camera movement during this beat's shot.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub camera: Option<String>,
     /// Camera angle (`front`, `reverse`, `high`, `low`) from this beat until
     /// changed; every scene starts from `front`. A change is a cut.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub angle: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub on: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub reaction: Option<Reaction>,
     /// Animation principles for this beat's gesture, over the cast member's.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub principles: Option<crate::PrinciplesSpec>,
 }
 
@@ -259,14 +294,18 @@ impl Beat {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Reaction {
     pub by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub emotion: Option<String>,
     /// How strongly the reaction's `emotion` shows, 0–1 (default 1).
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub intensity: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub gesture: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub hold: Option<f64>,
 }
 

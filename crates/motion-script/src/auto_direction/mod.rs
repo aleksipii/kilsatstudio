@@ -4,7 +4,7 @@ mod acting;
 mod conversational;
 mod director;
 mod orchestrator;
-mod parser;
+pub(crate) mod parser;
 mod timing;
 
 pub use conversational::{direct_conversational, direct_with_audio};

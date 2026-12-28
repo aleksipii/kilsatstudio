@@ -5,7 +5,7 @@
 //! everywhere. Nothing here changes a document: callers apply the returned
 //! event with `motion_script::apply_event` or `insert_event`, which validate the
 //! whole screenplay.
-use motion_script::{Event, Script};
+use motion_script::{story::estimate_line_seconds, Event, Script};
 
 /// Why an event edit was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -289,6 +289,133 @@ pub fn duplicate_at(
     Ok(event)
 }
 
+/// Silence kept between a retexted line and the next one, matching the story
+/// compiler's gap.
+const LINE_GAP_SECONDS: f64 = 0.3;
+
+/// Replace the words of one spoken line and move everything after it by the
+/// change in its estimated length, in one edit.
+///
+/// Times up to the line's start stay. Times inside the old line are scaled into
+/// the new one, and later times (events, camera, gaze, tracks, cues and the
+/// scene's end) shift together, so their order never changes. The line's own
+/// recorded or synthesized audio no longer says the words, so it is detached;
+/// its length is estimated from the text. Scene time rules and the external
+/// event log are not moved. The result is validated; `script` is not changed.
+pub fn retext_line(
+    script: &Script,
+    scene_index: usize,
+    event_index: usize,
+    text: &str,
+) -> Result<Script, EventEditError> {
+    let mut edited = script.clone();
+    let scene = edited
+        .scenes
+        .get_mut(scene_index)
+        .ok_or_else(|| EventEditError::new("Select an existing scene"))?;
+    let Some(Event::Speak {
+        at: start,
+        text: old_text,
+        ..
+    }) = scene.events.get(event_index)
+    else {
+        return Err(EventEditError::new("Select a spoken line"));
+    };
+    let start = *start;
+    if old_text == text {
+        return Ok(edited);
+    }
+    // The line's slot ends a gap before the next line, or at the scene's end.
+    let room = scene
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Speak { at, .. } if *at > start => Some(*at - start - LINE_GAP_SECONDS),
+            _ => None,
+        })
+        .fold(scene.duration - start, f64::min);
+    let old = estimate_line_seconds(old_text).min(room);
+    let new = estimate_line_seconds(text);
+    if old.is_nan() || old <= 0.0 {
+        return Err(EventEditError::new(
+            "Lines overlap too closely to retime automatically",
+        ));
+    }
+    let shift = |time: &mut f64| {
+        if *time >= start + old {
+            *time += new - old;
+        } else if *time > start {
+            *time = start + (*time - start) * new / old;
+        }
+    };
+    if let Some(Event::Speak {
+        text: words, audio, ..
+    }) = scene.events.get_mut(event_index)
+    {
+        *words = text.to_owned();
+        *audio = None;
+    }
+    for event in &mut scene.events {
+        shift(self::start(event));
+    }
+    let composition = &mut scene.composition;
+    composition
+        .background_keys
+        .iter_mut()
+        .for_each(|k| shift(&mut k.at));
+    composition.camera.iter_mut().for_each(|k| shift(&mut k.at));
+    composition
+        .gaze_tracks
+        .values_mut()
+        .flatten()
+        .for_each(|k| shift(&mut k.at));
+    composition
+        .actor_tracks
+        .values_mut()
+        .flatten()
+        .for_each(|k| shift(&mut k.at));
+    composition
+        .bone_tracks
+        .values_mut()
+        .chain(composition.joint_tracks.values_mut())
+        .flat_map(|tracks| tracks.values_mut())
+        .flatten()
+        .for_each(|k| shift(&mut k.at));
+    composition
+        .clip_weight_tracks
+        .values_mut()
+        .flatten()
+        .for_each(|k| shift(&mut k.time));
+    composition
+        .clip_instances
+        .iter_mut()
+        .for_each(|c| shift(&mut c.at));
+    composition
+        .audio_cues
+        .iter_mut()
+        .for_each(|c| shift(&mut c.at));
+    composition
+        .screens
+        .iter_mut()
+        .for_each(|c| shift(&mut c.at));
+    composition
+        .props
+        .iter_mut()
+        .flat_map(|p| &mut p.actions)
+        .for_each(|a| shift(&mut a.at));
+    composition
+        .ik_tracks
+        .values_mut()
+        .flat_map(|tracks| tracks.values_mut())
+        .flat_map(|track| &mut track.keys)
+        .for_each(|k| shift(&mut k.at));
+    scene.duration += new - old;
+    edited
+        .validate()
+        .map_err(|error| EventEditError(error.to_string()))?;
+    Ok(edited)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -503,5 +630,60 @@ mod tests {
             }
             _ => panic!("expected move"),
         }
+    }
+
+    fn spoken() -> Script {
+        motion_script::parse(concat!(
+            "project: {title: t, fps: 24, width: 640, height: 360}\n",
+            "characters:\n",
+            "  A: {asset: a, voice: {provider: piper, preset: piper_harri, language: fi-fi, speed: 1}}\n",
+            "  B: {asset: b, voice: {provider: piper, preset: piper_harri, language: fi-fi, speed: 1}}\n",
+            "scenes:\n",
+            "  - id: s\n",
+            "    duration: 8\n",
+            "    composition:\n",
+            "      camera: [{at: 0, x: 0, y: 0, zoom: 1}, {at: 2.29, x: 0, y: 0, zoom: 1}, {at: 2.3, x: 5, y: 0, zoom: 1}]\n",
+            "      background_keys: [{at: 1.2, color: '#000000'}]\n",
+            "    events:\n",
+            "      - {type: speak, at: 1, actor: A, text: Hei, audio: a.wav}\n",
+            "      - {type: speak, at: 2.3, actor: B, text: Moi}\n",
+            "      - {type: face, at: 2.3, actor: B, value: left}\n",
+        ))
+        .unwrap()
+    }
+
+    #[test]
+    fn a_longer_line_shifts_later_events_and_keys_together() {
+        let before = spoken();
+        let text = "Tämä on paljon pidempi repliikki kuin ennen";
+        let added = estimate_line_seconds(text) - estimate_line_seconds("Hei");
+        let after = retext_line(&before, 0, 0, text).unwrap();
+        let scene = &after.scenes[0];
+        assert!(matches!(
+            &scene.events[0],
+            Event::Speak { at, audio: None, .. } if *at == 1.0
+        ));
+        assert_eq!(scene.events[1].actor_time().0, 2.3 + added);
+        assert_eq!(scene.events[2].actor_time().0, 2.3 + added);
+        assert_eq!(scene.composition.camera[2].at, 2.3 + added);
+        assert_eq!(scene.composition.camera[1].at, 2.29 + added);
+        assert_eq!(scene.composition.camera[0].at, 0.0);
+        let key = scene.composition.background_keys[0].at;
+        assert!(key > 1.2 && key < 1.0 + estimate_line_seconds(text));
+        assert_eq!(scene.duration, 8.0 + added);
+        // Shortening it again keeps the order of everything.
+        let back = retext_line(&after, 0, 0, "Hei").unwrap();
+        assert!((back.scenes[0].duration - 8.0).abs() < 1e-9);
+        assert!((back.scenes[0].composition.background_keys[0].at - 1.2).abs() < 1e-9);
+        assert_eq!(before.scenes[0].duration, 8.0);
+    }
+
+    #[test]
+    fn retexting_refuses_what_it_cannot_do() {
+        let script = spoken();
+        assert!(retext_line(&script, 0, 2, "x").is_err());
+        assert!(retext_line(&script, 1, 0, "x").is_err());
+        assert!(retext_line(&script, 0, 0, "   ").is_err());
+        assert_eq!(retext_line(&script, 0, 0, "Hei").unwrap(), script);
     }
 }
