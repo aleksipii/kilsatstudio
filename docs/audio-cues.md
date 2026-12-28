@@ -61,6 +61,30 @@ composition:
 - With none of these settings the mix is bit-for-bit what it was before them.
 - Mixer settings are not part of `AudioTimeline` v1, which describes dialogue only.
 
+## Stems
+
+`motion_voice::stems` renders the mix as separate `dialogue.wav`, `effects.wav` and
+`music.wav` (library API only; see the follow-up below).
+
+- `render_scene_stems` takes the same inputs as `render_scene_mixed` and places sources
+  with the same code. `mix_sequence_stems` joins scenes with the same placement and
+  crossfades as `mix_sequence`.
+- Every stem starts at sample 0 and has the mix's sample rate, channel count and length.
+  One panned source makes all stems stereo.
+- A stem is what its track contributes to the mix. Gain, pan, fades and trims apply.
+  A muted or soloed-out track gives a silent stem. Ducking lowers the music stem as it
+  does in the mix, and muted speech ducks nothing. To hand over a track that the mix
+  silences or ducks, change the mixer settings and render again.
+- `dialogue.wav` and `effects.wav` are always produced. `music.wav` is produced when the
+  scene (or any scene of the sequence) has a music cue.
+- Adding the stems gives the mix up to `f32` summation order. PCM16 files add their own
+  rounding, and each file is clipped separately, so they no longer add up to the mix
+  where any of them exceeds full scale.
+- `Stems::write_wavs` creates a new directory and refuses an existing one.
+
+Not done: no editor, command-line or export-pipeline entry point calls this yet, and the
+files have not been opened in an external audio editor.
+
 ## Diagnostics
 
 - Syntax: unknown fields or missing `id`/`asset`/`at` (`MotionScript syntax`).
