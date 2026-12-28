@@ -79,6 +79,7 @@ mod stick_studio;
 mod story_import;
 mod story_worker;
 mod studio_help;
+mod subtitle_export;
 mod svg_import_panel;
 mod swap_triggers;
 mod templates;
@@ -319,6 +320,7 @@ struct Studio {
     svg_import: svg_import_panel::Panel,
     sequence_panel: sequence_panel::Panel,
     shot_board: shot_board::ShotBoard,
+    subtitles: subtitle_export::State,
     /// Onion-skin settings; UI state only.
     onion_skin: onion_skin::OnionSkin,
     /// Set dressing and time-of-day panel; UI state only.
@@ -546,6 +548,7 @@ impl Default for Studio {
             svg_import: Default::default(),
             sequence_panel: Default::default(),
             shot_board: Default::default(),
+            subtitles: Default::default(),
             onion_skin: Default::default(),
             set_dressing: Default::default(),
             framing_warnings: Default::default(),
@@ -4795,6 +4798,7 @@ impl Studio {
         self.poll_screen_videos();
         self.poll_story();
         self.poll_direction();
+        self.poll_subtitle_export();
         self.poll_kokoro_setup();
         if let Some(result) = self.asset_worker.poll() {
             self.busy = false;

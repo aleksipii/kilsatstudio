@@ -381,6 +381,12 @@ mediaan viitataan suhteellisesti, joten pidä tiedostot samassa kansiossa.
 Tekstitys-valinta vaikuttaa esikatseluun ja vientiin muuttamatta käsikirjoitusta.
 Valitse Käsikirjoituksen mukaan, Näytä tai Piilota.
 
+Erilliset tekstitystiedostot: valitse Vienti-vaiheessa SRT tai WebVTT ja paina
+Vie kohtauksen tekstitykset… tai Vie koko projektin tekstitykset… (vaatii
+valmistellun koosteen). Valitse kansio; sovellus nimeää uuden tiedoston eikä
+korvaa vanhaa. Jos repliikille ei ole valmisteltua ääntä, loppuaika on arvio ja
+sovellus sanoo sen.
+
 ## 10. Jos jokin ei toimi
 
 Tarkista alapalkin tilaviesti. Näet pitkän viestin viemällä hiiren sen päälle.

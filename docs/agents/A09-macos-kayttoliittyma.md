@@ -205,6 +205,13 @@ jättää koukun asentamatta); lopetuspyyntö lähetettiin `NSRunningApplication
 
 Dockin valikkoa, Cmd+Q:ta, uloskirjautumista ja ikkunan painikkeita ei napsautettu käsin.
 
+Tekstitysten vienti, K23:n käyttöliittymäosa (haara `feat/k23-ui`, PR #327, vaatii PR #319:n): uusi
+`apps/studio-desktop/src/subtitle_export.rs`; Vienti-näkymästä SRT tai WebVTT valitulle kohtaukselle
+ja valmistellulle koko projektille, kansiovalitsin ja uusi numeroitu tiedosto taustasäikeessä.
+Ajettu: `cargo fmt --all --check`, `cargo check --workspace`, `cargo clippy --workspace
+--all-targets` (ei varoituksia), `cargo test --workspace` (2015 läpi, 0 virhettä, 17 ohitettu).
+Ei kokeiltu oikeassa ikkunassa eikä koko projektin polkua valmistellulla koosteella.
+
 Avoinna: vapautuksen jousi ja IK-kohteet kohtausarvioinnissa (A04, KS-003d), sen jälkeen
 profiilin valinta käyttöliittymään; graafinen käsikokeilu tasoista; `motion-project`-muutoksen
 hyväksyntä (A07/orkestroija).

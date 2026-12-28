@@ -166,6 +166,11 @@ impl Panel {
             .into_owned())
     }
 
+    /// The prepared project, while it still matches the document.
+    pub fn prepared(&self) -> Option<Arc<sequence_worker::Prepared>> {
+        self.prepared.clone()
+    }
+
     pub fn stop_transport(&mut self) {
         self.playing = false;
         if let Some(player) = self.player.take() {
