@@ -27,6 +27,7 @@ pub mod story;
 mod story_tests;
 pub mod swaps;
 pub mod timing;
+pub mod version_diff;
 pub use acting::{
     character_acting, validate_intensity, ActingProfile, ActingSpec, ACTING_PRESETS,
     DEFAULT_INTENSITY,
