@@ -168,6 +168,7 @@ impl Studio {
                 self.hand_props_ui(ui);
                 self.screen_cues_ui(ui);
                 self.camera_framing_ui(ui);
+                self.framing_warnings_ui(ui);
                 self.head_controls_ui(ui);
                 self.keyframe_inspector_ui(ui);
                 self.swap_triggers_ui(ui);
