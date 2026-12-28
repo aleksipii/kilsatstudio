@@ -384,6 +384,16 @@ mediaan viitataan suhteellisesti, joten pidä tiedostot samassa kansiossa.
 Tekstitys-valinta vaikuttaa esikatseluun ja vientiin muuttamatta käsikirjoitusta.
 Valitse Käsikirjoituksen mukaan, Näytä tai Piilota.
 
+### Ääniraidat erillisinä WAV-tiedostoina
+
+Vaiheen 4 Vienti kohdassa Ääniraidat (WAV) paina Vie kohtauksen ääniraidat… tai
+Vie koko jakson ääniraidat… ja valitse kansio. Sovellus tekee sen sisään uuden
+kansion, jossa ovat `dialogue.wav`, `effects.wav` ja, jos käsikirjoituksessa on
+musiikkivihje, `music.wav`. Aiempia tiedostoja ei korvata. Ääni valmistellaan
+taustalla viennin yhteydessä samoin säännöin kuin esikatselussa, joten erillistä
+valmistelua ei tarvita. Raidat alkavat samasta hetkestä ja ovat yhtä pitkiä;
+miksauksen vahvistukset, mykistykset ja vaimennus ovat mukana.
+
 Erilliset tekstitystiedostot: valitse Vienti-vaiheessa SRT tai WebVTT ja paina
 Vie kohtauksen tekstitykset… tai Vie koko projektin tekstitykset… (vaatii
 valmistellun koosteen). Valitse kansio; sovellus nimeää uuden tiedoston eikä
