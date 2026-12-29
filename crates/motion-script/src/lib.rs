@@ -53,6 +53,7 @@ pub use motion_animation::{ClipWeights, HUMANOID_BONES};
 pub use motion_catalog::{
     check_named_motion, named_motion, MotionKind, NamedMotion, NAMED_MOTIONS,
 };
+pub use motion_lipsync::finnish_text::spoken_form as finnish_spoken_form;
 pub use motion_lipsync::respell::{respell, respelling, valid_spoken, valid_word, SAY_PREFIX};
 pub use principles::{
     anticipation_fits, character_principles, gesture_principles, timed_gesture_principles,

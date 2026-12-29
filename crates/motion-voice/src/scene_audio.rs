@@ -216,7 +216,9 @@ pub fn derive_text_mouths(
     overrides: &motion_lipsync::english::Pronunciations,
 ) -> Vec<crate::diagnostics::PreparationDiagnostic> {
     if job.request.voice.language == "fi-fi" {
-        return match clip.derive_finnish_estimate(&job.request.text) {
+        // Imported audio arrives as written; synthesized text is already spoken form.
+        let spoken = motion_script::finnish_spoken_form(&job.request.text);
+        return match clip.derive_finnish_estimate(&spoken) {
             Ok(Some(info)) => {
                 let mut reports = crate::diagnostics::from_estimate(job.id, &job.actor, &info);
                 reports.push(

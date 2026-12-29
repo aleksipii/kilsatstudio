@@ -369,7 +369,11 @@ fn prepare(
                 .provider
                 .synthesize_cancellable(
                     SpeechRequest {
-                        text: motion_script::respell(&script.pronunciations, &line.text),
+                        text: motion_voice::spoken_text(
+                            &script.pronunciations,
+                            &line.text,
+                            &voice.language,
+                        ),
                         voice: VoiceSettings {
                             preset: voice.preset.clone(),
                             language: voice.language.clone(),
@@ -453,9 +457,10 @@ fn prepare_story(
             .provider
             .synthesize_cancellable(
                 SpeechRequest {
-                    text: motion_script::respell(
+                    text: motion_voice::spoken_text(
                         &draft.compilation.script.pronunciations,
                         &line.text,
+                        &voice.language,
                     ),
                     voice: VoiceSettings {
                         preset: voice.preset.clone(),

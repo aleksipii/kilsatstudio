@@ -5,6 +5,7 @@ pub mod engine_reuse;
 pub mod english;
 pub mod estimated_cache;
 pub mod finnish;
+pub mod finnish_text;
 mod import;
 pub mod local_package;
 pub mod manual;

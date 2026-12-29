@@ -110,11 +110,16 @@ pub(crate) fn units(text: &str) -> Result<Vec<(Viseme, u64)>, AlignmentError> {
     for (i, &c) in letters.iter().enumerate() {
         let next = letters.get(i + 1).copied();
         let (shape, ms) = match c {
-            'a' | 'ä' | 'á' | 'à' => (Viseme::A, 100u64),
-            'e' | 'é' | 'è' => (Viseme::E, 95),
-            'i' | 'j' => (Viseme::I, 90),
-            'o' | 'ö' | 'å' => (Viseme::O, 100),
-            'u' | 'y' | 'ü' => (Viseme::U, 100),
+            // Letters of foreign names take the nearest Finnish shape.
+            'a' | 'ä' | 'á' | 'à' | 'â' | 'ã' | 'æ' => (Viseme::A, 100u64),
+            'e' | 'é' | 'è' | 'ê' | 'ë' => (Viseme::E, 95),
+            'i' | 'j' | 'í' | 'ì' | 'î' | 'ï' => (Viseme::I, 90),
+            'o' | 'ö' | 'å' | 'ó' | 'ò' | 'ô' | 'õ' | 'ø' => (Viseme::O, 100),
+            'u' | 'y' | 'ü' | 'ú' | 'ù' | 'û' | 'ý' => (Viseme::U, 100),
+            'ç' | 'ß' | 'ś' => (Viseme::Sibilant, 70),
+            'č' | 'ć' => (Viseme::Sh, 75),
+            'ñ' | 'ł' => (Viseme::TongueUp, 60),
+            'ř' => (Viseme::R, 65),
             'p' | 'b' | 'm' => (Viseme::Closed, 65),
             'f' | 'v' | 'w' => (Viseme::TeethLip, 65),
             's' | 'z' => (Viseme::Sibilant, 70),
@@ -128,9 +133,10 @@ pub(crate) fn units(text: &str) -> Result<Vec<(Viseme, u64)>, AlignmentError> {
             }
             'k' | 'g' | 'h' | 'q' | 'c' => (Viseme::Rest, 55),
             c if c.is_whitespace() => (Viseme::Rest, 45),
+            '/' | '\u{2010}' | '\u{2011}' => (Viseme::Rest, 45),
             ',' | ':' | ';' | '-' | '–' | '—' => (Viseme::Rest, 120),
             '.' | '!' | '?' | '…' => (Viseme::Rest, 240),
-            '\'' | '’' | '"' | '“' | '”' | '(' | ')' => continue,
+            '\'' | '’' | '"' | '“' | '”' | '«' | '»' | '„' | '(' | ')' => continue,
             c if c.is_ascii_digit() => {
                 return Err(AlignmentError(
                     "write Finnish numbers as spoken words or import reviewed mouth timings".into(),
@@ -296,6 +302,20 @@ mod tests {
         assert_eq!(units("wc").unwrap(), vec![(TeethLip, 65), (Rest, 55)]);
         assert!(units("n\u{0303}").is_err()); // ñ via combining tilde: unsupported.
         assert!(units("\u{0308}").is_err()); // bare combining mark.
+    }
+    #[test]
+    fn foreign_name_letters_and_quotes_do_not_leave_the_line_at_rest() {
+        assert_eq!(units("Søren").unwrap(), units("Sören").unwrap());
+        assert_eq!(units("»Muñoz»").unwrap(), units("Munoz").unwrap());
+        for text in [
+            "François",
+            "Dvořák",
+            "Łukasz Čech",
+            "Zoë ja/tai Ægir",
+            "Straß",
+        ] {
+            assert!(units(text).is_ok(), "{text}");
+        }
     }
     #[test]
     fn invalid_input_never_uses_english() {

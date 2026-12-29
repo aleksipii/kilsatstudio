@@ -59,13 +59,49 @@ oikeaa puhetta vasten. Säännöt ja testit (`src/finnish.rs`):
 | x, w, z, c, q | x → /ks/ (Rest + Sibilant), w → TeethLip, z → Sibilant, c/q → Rest | `taxi` = `taksi` |
 | NFD-teksti | a/o/u + U+0308, a + U+030A, s/z + U+030C ja e + U+0301 yhdistetään (macOS:n tiedostonimet ja jotkin syötteet) | `ma\u{0308}a\u{0308}` = `mää` |
 
-Numerot, tuntemattomat merkit ja muut yhdistelmämerkit ovat virheitä: arvio ei
-käytä englannin ääntämystä. Version nosto 1 → 2 muuttaa arvion tunnisteen, joten
+Arvio itse hylkää numerot, tuntemattomat merkit ja muut yhdistelmämerkit: se ei
+käytä englannin ääntämystä. Numerot avataan sanoiksi ennen arviota (alla). Ulkomaisten
+nimien kirjaimet (`ø æ ñ ç č ř ł ß` ja aksenttivokaalit) saavat lähimmän suomalaisen muodon. Version nosto 1 → 2 muuttaa arvion tunnisteen, joten
 vanhat välimuistiin tallennetut arviot vanhenevat.
 
 Tuotu tai käsin tehty suomen IPA-kohdistus käyttää `phoneme_to_viseme`-taulua:
 `y`, `ø`, `ʋ` ja /h/:n allofonit `ç x ɦ` on lisätty, ja pituusmerkki `ː` ohitetaan
 ([english-lipsync.md § IPA coverage](english-lipsync.md#ipa-coverage)).
+
+## Numerot, yksiköt ja lyhenteet
+
+`motion_lipsync::finnish_text::spoken_form` kirjoittaa suomenkielisen repliikin siten
+kuin se luetaan. Sama teksti menee puheäänelle ja suun arviolle. Tekstitys ja
+käsikirjoitus säilyttävät kirjoitetun muodon. Syy: paketin eSpeak lukee esimerkiksi
+`25 €` "euro", `5 km` "koo äm" ja `esim.` "esim".
+
+| Kirjoitettu | Luettu |
+| --- | --- |
+| `25 €`, `12,50 €` | kaksikymmentäviisi euroa; kaksitoista euroa viisikymmentä senttiä |
+| `50 %`, `-5 °C`, `3 kg`, `100 km/h` | viisikymmentä prosenttia; miinus viisi astetta; kolme kiloa; sata kilometriä tunnissa |
+| `klo 14.30`, `14:05` | kello neljätoista kolmekymmentä; neljätoista nolla viisi |
+| `esim.`, `jne.`, `ym.`, `mm.`, `n. 20`, `nro`, `&` | esimerkiksi; ja niin edelleen; ynnä muuta; muun muassa; noin kaksikymmentä; numero; ja |
+| `007`, yli 9 numeroa | numero kerrallaan |
+
+Rajoitukset: lukuja ei taivuteta (`25:llä` → "kaksikymmentäviisillä") eikä järjestyslukuja
+muodosteta (`1. kerros` → "yksi kerros"). Kirjoita tällöin sana repliikkiin. Roomalaisia
+numeroita ja isokirjainlyhenteitä ei avata. Tuotu WAV-repliikki avataan vain suun arviota
+varten, jotta sen aiemmin tallennetut ajoitukset pysyvät voimassa. Syntetisoitavan,
+numeroita sisältävän repliikin aiemmin tekstiin sidottu kohdistus vanhenee.
+
+## Kuunteluaineisto (K03)
+
+`scripts/finnish_listening_kit.py` tekee kiinteästä lausejoukosta WAV-tiedostot ja
+arviointilomakkeen valmiiksi asennetulla puhepaketilla. Se ei lataa mitään.
+
+```sh
+python3 scripts/finnish_listening_kit.py --bundle /absolute/speech --output /absolute/new-folder
+```
+
+Komento tarvitsee Cargon. Se kääntää tarvitsemansa apuohjelmat. Lausejoukko on
+`tests/fixtures/finnish-listening.txt`, ja lomake on `review.md` tuloskansiossa.
+
+Ihmisen kuuntelu on tekemättä. Aineiston tuottaminen ei todista ääntämyksen laatua.
 
 ## Oikean äänen koesynteesi
 
