@@ -50,6 +50,7 @@ mod keyframe_editor;
 mod kokoro_setup;
 mod line_audio;
 mod line_editor;
+mod line_recording;
 mod live_clip_editor;
 mod local_speech_ui;
 mod managed_license_evidence;
@@ -161,6 +162,7 @@ fn main() -> eframe::Result {
             studio.file_picker = file_dialog::native();
             studio.folder_picker = file_dialog::native_folder();
             studio.svg_picker = svg_import_panel::native();
+            studio.line_recording.source = line_recording::native();
             studio.projects_dir = projects::default_dir();
             studio.line_editor.restore(line_editor::default_store());
             studio.use_bundled_speech();
@@ -370,6 +372,7 @@ struct Studio {
     asset_worker: asset_worker::Worker,
     asset_pending: Option<(String, String, motion_project::ProjectDocument)>,
     line_audio_pending: Option<line_audio::PendingLine>,
+    line_recording: line_recording::LineRecording,
     /// Scene id and message of the last failed scene preparation.
     speech_failed: Option<(String, String)>,
     /// Real line lengths from a failed preparation; see `line_audio`.
@@ -601,6 +604,7 @@ impl Default for Studio {
             asset_worker: asset_worker::Worker::new(),
             asset_pending: None,
             line_audio_pending: None,
+            line_recording: Default::default(),
             speech_failed: None,
             speech_fit: None,
             asset_id: String::new(),
@@ -4947,6 +4951,7 @@ impl Studio {
         self.poll_screen_videos();
         self.poll_story();
         self.poll_line_editor();
+        self.poll_line_recording();
         self.poll_direction();
         self.poll_subtitle_export();
         self.poll_kokoro_setup();
@@ -6949,6 +6954,7 @@ impl Studio {
             "Vie valittu kohtaus. Valmistele ensin ääni, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
         );
         self.export_audio_ui(ui);
+        self.line_recording_ui(ui);
         let prepared = self.prepared_for_export();
         // Speech and sound cues that a motion-only export leaves out.
         let sounds = self

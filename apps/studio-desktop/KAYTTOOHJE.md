@@ -445,6 +445,14 @@ Jos repliikin puheääntä ei voi käyttää, näkymä kertoo syyn ja tarjoaa pa
 Tuo WAV… (24 kHz, mono, 16-bittinen). Äänite kopioidaan projektiin ja liitetään
 repliikkiin; Kumoa poistaa liitoksen. Äänetön liike näkyy näyttämöllä ilman valmistelua.
 
+Voit myös äänittää repliikin itse (vain macOS): avaa Vienti-näkymässä Äänitä repliikki
+mikrofonilla, paina repliikin Äänitä-painiketta ja lopeta painikkeella Lopeta otto.
+Kuuntele otto ja valitse Hyväksy otto tai Hylkää otto. Repliikki muuttuu vasta
+hyväksynnässä, yhtenä kumottavana muutoksena, ja aiempi äänite säilyy projektissa.
+Otto kestää enintään 60 sekuntia, ja äänitys loppuu myös, jos poistut Vienti-näkymästä. macOS kysyy ensimmäisellä kerralla luvan mikrofoniin;
+jos estit sen, salli Koeta Studio kohdassa Järjestelmäasetukset > Tietosuoja ja suojaus >
+Mikrofoni.
+
 Jos puhe (tehty tai tuotu WAV) on pidempi kuin sille varattu aika, valmistelu pysähtyy
 ja Vienti-näkymä tarjoaa painikkeen Sovita ajoitus puheeseen. Se pidentää kohtauksen
 ajoitusta puheen mitatun keston mukaan: myöhemmät repliikit, liikkeet ja kamerat
