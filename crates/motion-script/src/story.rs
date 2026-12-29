@@ -85,13 +85,13 @@ const REACTION_SECONDS: f64 = 1.0;
 const ACTION_SECONDS: f64 = 1.0;
 /// Hard cut: the outgoing framing holds until this long before the cut frame.
 const CUT_EPSILON: f64 = 0.001;
-/// Eyes hold their target until this long before the next gaze key, so they
-/// turn at the change instead of drifting toward it all through a line.
-const GAZE_SHIFT: f64 = 0.15;
 /// Listeners turn their eyes to a new speaker slightly after the line starts.
 const LISTENER_DELAY: f64 = 0.2;
 /// Actor scale on stage; the stick-studio rigs are drawn for this size at 1080p.
 const ACTOR_SCALE: f64 = 1.6;
+/// Eyes hold their target until this long before the next gaze key, so they
+/// turn at the change instead of drifting toward it all through a line.
+const GAZE_SHIFT: f64 = 0.15;
 /// Walking speeds in project pixels per second.
 const GAIT_SPEEDS: [(&str, f64); 11] = [
     ("walk", 260.0),
