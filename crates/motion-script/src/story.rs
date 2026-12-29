@@ -15,7 +15,7 @@
 //! all at once, so the list can be handed back to the author for correction.
 use crate::{
     ActorKey, CameraKey, CaptionStyle, Character, Composition, Event, GazeKey, HeldProp, Layer,
-    Project, Scene, Script, VoiceConfig, CAMERA_ANGLES, FACINGS,
+    Project, Scene, Script, VoiceConfig, CAMERA_ANGLES, FACINGS, MAX_GAZE_KEYS,
 };
 use motion_animation::MoveEase;
 use motion_rig::HandSide;
@@ -85,6 +85,9 @@ const REACTION_SECONDS: f64 = 1.0;
 const ACTION_SECONDS: f64 = 1.0;
 /// Hard cut: the outgoing framing holds until this long before the cut frame.
 const CUT_EPSILON: f64 = 0.001;
+/// Eyes hold their target until this long before the next gaze key, so they
+/// turn at the change instead of drifting toward it all through a line.
+const GAZE_SHIFT: f64 = 0.15;
 /// Listeners turn their eyes to a new speaker slightly after the line starts.
 const LISTENER_DELAY: f64 = 0.2;
 /// Actor scale on stage; the stick-studio rigs are drawn for this size at 1080p.
@@ -1782,6 +1785,7 @@ impl<'a> Builder<'a> {
                     return;
                 }
                 let keys = gaze.entry(actor.to_string()).or_default();
+                let room = keys.len() + 2 <= MAX_GAZE_KEYS;
                 let key = GazeKey {
                     at: t,
                     x: None,
@@ -1791,7 +1795,16 @@ impl<'a> Builder<'a> {
                 match keys.last_mut() {
                     Some(last) if last.at >= t - 1e-9 => last.target = key.target,
                     Some(last) if last.target == key.target => {}
-                    _ => keys.push(key),
+                    Some(last) => {
+                        // Room for the hold and the new key; a full track still turns.
+                        if t - GAZE_SHIFT > last.at && room {
+                            let mut hold = last.clone();
+                            hold.at = t - GAZE_SHIFT;
+                            keys.push(hold);
+                        }
+                        keys.push(key);
+                    }
+                    None => keys.push(key),
                 }
             };
         // Everyone starts by looking at their nearest neighbour.

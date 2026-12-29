@@ -126,6 +126,9 @@ Tuntemattomat kentät, hahmot, lavasteet ja arvot hylätään (ei arvata, ei ohi
   puhuja katsoo `look`-hahmoa, edellistä puhujaa tai lähintä hahmoa. Ele alkaa 0,15 s
   repliikin jälkeen ja kestää 0,8–1,6 s. Kävely kääntää hahmon profiiliin kulkusuuntaan ja
   palauttaa aiemman suunnan perillä.
+- **Katseen pito (K16):** katse seuraa kohdehahmon sijaintia joka ruudulla. Katse pysyy
+  kohteessaan ja siirtyy uuteen 0,15 s aikana vuoron vaihtuessa. Aiemmin tallennettujen
+  projektien katseavaimet pysyvät ennallaan; muutos näkyy, kun tarina käännetään uudelleen.
 - **Ääni:** hahmo saa äänen kielen mukaan (Kokoro en-us/en-gb tai Piper fi-fi). Suomessa
   kaikilla on oletuksena `piper_harri`, ellei `voice` kerro muuta. Tekstitykset saavat
   hahmon tunnusvärin.
