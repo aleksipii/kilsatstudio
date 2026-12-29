@@ -4,8 +4,9 @@ use super::{
     acting, director, parser, timing, DirectionResult, TimingSource, MAX_DURATION_SAMPLES,
     MAX_LINES, MAX_SOURCE_BYTES, SAMPLE_RATE,
 };
+use crate::listener;
 use crate::{ActorEasing, ActorKey, CameraKey, Composition, Event, ReactionShot, Script};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 const REACTION_SAMPLES: u64 = SAMPLE_RATE / 2;
 
@@ -54,6 +55,7 @@ fn build(
         .min((MAX_LINES - lines.len()) as u64) as usize;
     let participants: BTreeSet<_> = lines.iter().map(|line| line.actor.as_str()).collect();
     let mut reactions = 0;
+    let mut listened: BTreeMap<&str, Vec<listener::Move>> = BTreeMap::new();
     for (index, (shot, line)) in shots.shots.iter_mut().zip(&timed).enumerate() {
         let lead = if index == 0 {
             super::LEAD_SAMPLES as f64 / SAMPLE_RATE as f64
@@ -99,7 +101,13 @@ fn build(
                     }],
                 );
             }
-            accent(&script, &mut composition, listener, 0.0, 0.5, index + 1)?;
+            listening(
+                &script,
+                &mut composition,
+                listener,
+                listened.entry(listener).or_default(),
+                index,
+            )?;
             shot.reaction = Some(ReactionShot {
                 actor: Some((*listener).into()),
                 hold: Some(0.5),
@@ -186,6 +194,54 @@ fn build(
             format!("Added {reactions} optional half-second listening reactions, bounded head accents and geometry-aware camera fit. All original speech is retained. Review acting, framing and comic timing."),
             "No automatic action/intent recognition, accurate lip-sync, professional artistic acceptance or five-minute production guarantee is claimed.".into(),
         ]})
+}
+
+/// The listener's head movement for a half-second reaction cut; consecutive
+/// cuts to the same character never show the same one.
+fn listening(
+    script: &Script,
+    composition: &mut Composition,
+    actor: &str,
+    history: &mut Vec<listener::Move>,
+    index: usize,
+) -> Result<(), String> {
+    let character = script
+        .characters
+        .get(actor)
+        .ok_or("Unknown acting target")?;
+    let seed = listener::seed(actor, index);
+    let toward = if index.is_multiple_of(2) { 1.0 } else { -1.0 };
+    let movement = listener::pick(history, seed, true);
+    let mut keys = listener::keys(movement, seed, toward, 0.0, 0.5);
+    let seconds_per_sample = 1.0 / SAMPLE_RATE as f64;
+    for key in &mut keys {
+        key.at = (key.at / seconds_per_sample).round() * seconds_per_sample;
+    }
+    if let Some(rig) = &character.rig {
+        if let Some(head) = rig
+            .joints
+            .iter()
+            .find(|joint| joint.id.eq_ignore_ascii_case("head"))
+        {
+            composition
+                .joint_tracks
+                .entry(actor.into())
+                .or_default()
+                .insert(head.id.clone(), keys);
+        }
+    } else {
+        // The original rig's head is a point: turn the tilt into an offset.
+        for key in &mut keys {
+            key.x += key.rotation * 40.0;
+            key.rotation = 0.0;
+        }
+        composition
+            .bone_tracks
+            .entry(actor.into())
+            .or_default()
+            .insert("head".into(), keys);
+    }
+    Ok(())
 }
 
 fn accent(

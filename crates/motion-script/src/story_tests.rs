@@ -1158,3 +1158,106 @@ fn scenes_carry_their_time_of_day() {
     );
     assert!(authoring_guide(&catalog()).contains("time: day | morning | evening | night"));
 }
+
+/// Eight alternating turns, each followed by `hold` seconds of silence.
+fn talk(hold: f64) -> String {
+    (0..8)
+        .map(|i| {
+            format!(
+                "      - say: {}\n        line: This line is long enough for someone to react to it.\n        hold: {hold}\n",
+                if i % 2 == 0 { "VEIKKO" } else { "SISU" }
+            )
+        })
+        .collect()
+}
+
+/// The head movements of `actor` as `(start, peak x, peak y, peak rotation)`.
+fn reactions(result: &StoryCompilation, actor: &str) -> Vec<(f64, f64, f64, f64)> {
+    let keys = &result.script.scenes[0].composition.joint_tracks[actor]["head"];
+    let rest = |k: &crate::ActorKey| k.x == 0.0 && k.y == 0.0 && k.rotation == 0.0;
+    assert!(keys.windows(2).all(|w| w[1].at > w[0].at));
+    keys.windows(2)
+        .filter(|w| rest(&w[0]) && !rest(&w[1]))
+        .map(|w| (w[0].at, w[1].x, w[1].y, w[1].rotation))
+        .collect()
+}
+
+#[test]
+fn listener_reactions_follow_pause_length() {
+    let catalog = catalog();
+    let counts: Vec<usize> = [0.3, 1.5, 3.0]
+        .into_iter()
+        .map(|hold| {
+            let source = minimal(&talk(hold));
+            let result = compile_story(&source, &catalog, None).unwrap();
+            let again = compile_story(&source, &catalog, None).unwrap();
+            assert_eq!(result.script, again.script, "same story, same acting");
+            reactions(&result, "SISU").len() + reactions(&result, "VEIKKO").len()
+        })
+        .collect();
+    assert!(
+        counts[0] < counts[1] && counts[1] < counts[2],
+        "short, medium and long pauses: {counts:?}"
+    );
+    // During the lines alone each of the four listening turns moves at most once.
+    assert!(counts[0] <= 8, "{counts:?}");
+}
+
+#[test]
+fn listener_reactions_do_not_repeat_or_start_with_the_turn() {
+    let result = compile_story(&minimal(&talk(1.0)), &catalog(), None).unwrap();
+    for actor in ["SISU", "VEIKKO"] {
+        let moves = reactions(&result, actor);
+        assert!(moves.len() >= 6, "{actor}: {moves:?}");
+        // The shape of a movement, ignoring its size and direction.
+        let shape = |m: &(f64, f64, f64, f64)| {
+            (
+                (m.1 != 0.0),
+                m.2.partial_cmp(&0.0).unwrap(),
+                m.3 != 0.0,
+                (m.1 == 0.0 && m.2 == 0.0).then_some(m.3 > 0.0),
+            )
+        };
+        assert!(
+            moves.windows(2).all(|w| shape(&w[0]) != shape(&w[1])),
+            "{actor} repeats a movement: {moves:?}"
+        );
+        let nods = moves
+            .iter()
+            .filter(|m| m.1 == 0.0 && m.2 > 0.0 && m.3 == 0.0)
+            .count();
+        assert!(nods * 4 <= moves.len(), "{actor}: {nods} nods");
+        let mut offsets = Vec::new();
+        for (start, ..) in &moves {
+            for line in result.lines.iter().filter(|l| l.actor != actor) {
+                assert!(
+                    (start - line.at).abs() > 0.2,
+                    "{actor} moves as a turn starts"
+                );
+                if *start > line.at && *start < line.at + line.duration {
+                    offsets.push(((start - line.at) * 100.0).round() as i64);
+                }
+            }
+        }
+        offsets.sort_unstable();
+        offsets.dedup();
+        assert!(
+            offsets.len() >= 3,
+            "{actor}: same beat every turn {offsets:?}"
+        );
+    }
+}
+
+#[test]
+fn a_busy_listener_is_left_alone() {
+    let beats = "      - say: VEIKKO\n        line: This line is long enough for someone to react to it.\n        reaction: {by: SISU, gesture: nod, hold: 3}\n";
+    let result = compile_story(&minimal(beats), &catalog(), None).unwrap();
+    let line = &result.lines[0];
+    let keys = result.script.scenes[0]
+        .composition
+        .joint_tracks
+        .get("SISU")
+        .map_or(&[][..], |tracks| &tracks["head"][..]);
+    // Nothing is added on top of the authored reaction after the line.
+    assert!(keys.iter().all(|k| k.at <= line.at + line.duration + 1e-9));
+}

@@ -168,6 +168,45 @@ fn conversational_reactions_keep_all_speech_and_leave_original_scenes_unchanged(
 }
 
 #[test]
+fn a_listeners_next_reaction_cut_never_repeats_the_previous_movement() {
+    let dialogue: String = (0..10)
+        .map(|i| format!("{}: Really?\n", ["EMMA", "ALEX"][i % 2]))
+        .collect();
+    let result = motion_script::auto_direction::direct_conversational(
+        SOURCE,
+        &dialogue,
+        Some(&[SAMPLE_RATE; 10]),
+    )
+    .unwrap();
+    let script = motion_script::parse(&result.source).unwrap();
+    // Head keys of every reaction cut, per listener, without their timing.
+    let mut shapes = std::collections::BTreeMap::<String, Vec<String>>::new();
+    for scene in &script.scenes[result.first_scene..] {
+        if !scene.id.ends_with("_reaction") {
+            continue;
+        }
+        let composition = &scene.composition;
+        for (actor, tracks) in composition
+            .bone_tracks
+            .iter()
+            .chain(&composition.joint_tracks)
+        {
+            let peak = tracks
+                .iter()
+                .find(|(joint, _)| joint.eq_ignore_ascii_case("head"))
+                .map(|(_, keys)| &keys[1])
+                .unwrap();
+            let shape = format!("{:?}", (peak.x > 0.0, peak.x < 0.0, peak.y, peak.rotation));
+            shapes.entry(actor.clone()).or_default().push(shape);
+        }
+    }
+    assert!(shapes.values().any(|moves| moves.len() >= 2), "{shapes:?}");
+    for moves in shapes.values() {
+        assert!(moves.windows(2).all(|w| w[0] != w[1]), "{shapes:?}");
+    }
+}
+
+#[test]
 fn actual_audio_references_allow_voiceless_imports_and_do_not_claim_pcm_verification() {
     let mut base = motion_script::parse(SOURCE).unwrap();
     for character in base.characters.values_mut() {

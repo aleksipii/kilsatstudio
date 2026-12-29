@@ -153,6 +153,23 @@ A06/A09:lle luovutettu tapahtumasopimus.
   työmääräarvioon; `Overridden`/`Orphaned` (R3).
 - Seuraavaksi: katselmus; R2 ja D2.
 
+### A03 / K15 — 29.12.2026
+- Tila: review (haara `feat/koeta-k15-kuuntelija`)
+- Omistaja: A03
+- Tehty: `crates/motion-script/src/listener.rs`: kuulijan pään liikkeet nimistä ja vuoroista
+  laskettuina (ei satunnaisuutta); kahden edellisen vuoron liike ei toistu, nyökkäys palaa
+  aikaisintaan viidennellä vuorolla. Tarinakääntäjä kirjoittaa ne pitkien repliikkien ja
+  taukojen kohdalle tavallisina `joint_tracks`-avaimina, ja katseen viive vaihtelee. Vanhan
+  automaattiohjauksen kuuntelukuvien sama nyökkäys korvattiin samalla valinnalla. Muutos ylittää
+  A03:n alkuperäisen muutosalueen (`story.rs`, `auto_direction/conversational.rs`) tehtävän
+  K15 takia. Arvioija, projektimuoto ja tallennetut projektit ennallaan.
+- Tarkistettu (macOS, paikallisesti): `cargo fmt --all --check`, `cargo check --workspace`,
+  `cargo clippy --workspace --all-targets` ilman varoituksia, `cargo test --workspace`
+  2104 läpäisi, 0 epäonnistui, 18 ohitettu.
+- Tekemättä: rytmin katselmointi ihmisen silmin (kolme taukopituutta on verrattu vain
+  avaimista); liikkeiden koot ovat säätämättömiä. K15 ei ole hyväksytty.
+- Seuraavaksi: käyttäjän katselmus sovelluksessa.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A03. Lue `AGENTS.md`, `docs/agents/README.md` ja
