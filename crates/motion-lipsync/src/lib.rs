@@ -10,6 +10,7 @@ pub mod local_package;
 pub mod manual;
 pub mod mouth_chart;
 pub mod mouth_pose;
+pub mod respell;
 pub mod rhubarb;
 pub mod timing_eval;
 pub mod viseme_edit;

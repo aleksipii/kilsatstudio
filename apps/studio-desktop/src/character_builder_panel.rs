@@ -561,6 +561,11 @@ impl Panel {
     }
 
     /// Replace the remembered recipes, e.g. with those of a loaded project.
+    /// Every remembered recipe, for undoing a project replacement.
+    pub fn recipes(&self) -> BTreeMap<String, Recipe> {
+        self.remembered.clone()
+    }
+
     pub fn set_recipes(&mut self, recipes: BTreeMap<String, Recipe>) {
         self.remembered = recipes;
     }

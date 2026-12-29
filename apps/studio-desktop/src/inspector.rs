@@ -164,6 +164,7 @@ impl Studio {
                 }
                 // The event editor is the most used tool, so it comes first.
                 self.event_inspector_ui(ui);
+                self.rule_suggestions_ui(ui);
                 principle_hints::ui(ui, self.script.as_ref(), self.scene_index);
                 self.hand_props_ui(ui);
                 self.screen_cues_ui(ui);
@@ -303,6 +304,7 @@ impl Studio {
                         self.set_expert(true);
                     }
                 }
+                self.pronunciation_ui(ui);
                 egui::CollapsingHeader::new("Valitun repliikin ääni ja aaltomuoto").show(
                     ui,
                     |ui| {

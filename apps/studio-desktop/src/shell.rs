@@ -480,6 +480,8 @@ impl Studio {
         );
         self.app_settings_ui(ctx);
         self.project_settings_ui(ctx);
+        // Not tied to the editor being drawn: a pending draft write survives a stage change.
+        self.line_editor.save_later(ctx);
     }
 
     /// Status bar: severity dot, message, and progress with cancel while a job runs.

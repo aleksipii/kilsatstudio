@@ -145,8 +145,9 @@ impl State {
         }
     }
 
-    /// Write the draft once typing pauses.
-    fn save_later(&mut self, ctx: &egui::Context) {
+    /// Write the draft once typing pauses. Runs every frame, so leaving the
+    /// stage does not drop a pending write.
+    pub(crate) fn save_later(&mut self, ctx: &egui::Context) {
         if self.draft == self.saved {
             self.changed_at = None;
             return;
@@ -157,6 +158,19 @@ impl State {
         } else {
             ctx.request_repaint_after(SAVE_DELAY);
         }
+    }
+
+    /// Unapplied line edits belong to the open project only.
+    pub(crate) fn edits(&self) -> BTreeMap<(String, usize), (String, String)> {
+        self.edits.clone()
+    }
+
+    pub(crate) fn set_edits(&mut self, edits: BTreeMap<(String, usize), (String, String)>) {
+        self.edits = edits;
+    }
+
+    pub(crate) fn forget_edits(&mut self) {
+        self.edits.clear();
     }
 
     fn keep_for_restore(&mut self, restore: Restore) {
@@ -346,7 +360,6 @@ impl Studio {
         }
         self.make_episode_ui(ui, &characters, &sets, idle, shortcut);
         self.episode_lines_ui(ui, &pack, idle);
-        self.line_editor.save_later(ui.ctx());
     }
 
     fn draft_header_ui(&mut self, ui: &mut egui::Ui, sets: &[String]) {
@@ -1072,5 +1085,120 @@ mod tests {
             });
         }
         assert_eq!(studio.line_editor.draft.rows.len(), 4);
+    }
+
+    #[test]
+    fn undo_after_a_replacement_restores_the_whole_project_and_redo_returns() {
+        use motion_project::production::ShotStatus;
+        let folder = std::env::temp_dir().join(format!("koeta-replace-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("vanha.kilsat").to_string_lossy().into_owned();
+        type Replace = fn(&mut Studio);
+        let replacements: [(&str, Replace); 4] = [
+            ("Tee jakso", |s| {
+                three_lines(s);
+                build(s);
+            }),
+            ("new episode", |s| {
+                s.episode_title = "Toinen".into();
+                s.create_new_episode();
+            }),
+            ("example", |s| s.open_example()),
+            ("stick studio", |s| s.load_stick_studio()),
+        ];
+        for (name, replace) in replacements {
+            let mut studio = Studio::default();
+            studio.validate();
+            studio.project_root = folder.to_string_lossy().into_owned();
+            studio.script_path = path.clone();
+            let shot = motion_script::shot_list(studio.script.as_ref().unwrap())
+                .unwrap()
+                .into_iter()
+                .next()
+                .unwrap();
+            studio
+                .production
+                .set(&shot, ShotStatus::Done, "kunnossa")
+                .unwrap();
+            studio.caption_mode = motion_script::CaptionMode::Hide;
+            studio.set_model_policy(motion_project::ModelPolicy::Strict);
+            assert!(studio.save_script(), "{}", studio.status);
+            let (source, production) = (studio.source.clone(), studio.production.clone());
+
+            replace(&mut studio);
+            assert_ne!(studio.source, source, "{name}: {}", studio.status);
+            assert!(studio.model_policy.is_strict(), "{name}");
+            let replaced = (
+                studio.source.clone(),
+                studio.script_path.clone(),
+                studio.caption_mode,
+                studio.production.clone(),
+            );
+
+            studio.undo_edit(false);
+            assert_eq!(studio.source, source, "{name}");
+            assert_eq!(studio.production, production, "{name}");
+            assert_eq!(studio.caption_mode, motion_script::CaptionMode::Hide);
+            assert!(studio.model_policy.is_strict(), "{name}");
+            assert_eq!(studio.script_path, path, "{name}");
+            assert!(!studio.has_unsaved_changes() || name == "example", "{name}");
+
+            studio.undo_edit(true);
+            assert_eq!(
+                (
+                    studio.source.clone(),
+                    studio.script_path.clone(),
+                    studio.caption_mode,
+                    studio.production.clone(),
+                ),
+                replaced,
+                "{name}"
+            );
+            assert!(studio.model_policy.is_strict(), "{name}");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn an_unapplied_line_edit_stays_with_its_project() {
+        let mut studio = Studio::default();
+        studio.validate();
+        let key = ("intro".to_string(), 0);
+        let edit = ("vanha".to_string(), "kesken".to_string());
+        studio.line_editor.edits.insert(key.clone(), edit.clone());
+        studio.open_example();
+        assert!(studio.line_editor.edits.is_empty());
+        studio.undo_edit(false);
+        assert_eq!(studio.line_editor.edits.get(&key), Some(&edit));
+        studio.open_path(
+            concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../examples/hello-emma.yaml"
+            )
+            .into(),
+        );
+        assert!(studio.line_editor.edits.is_empty(), "{}", studio.status);
+    }
+
+    #[test]
+    fn the_draft_is_written_after_leaving_the_editor() {
+        let folder = std::env::temp_dir().join(format!("koeta-draft-stage-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("line-draft.json");
+        let ctx = egui::Context::default();
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.line_editor.restore(Some(path.clone()));
+        three_lines(&mut studio);
+        studio.set_stage(shell::Stage::Preview);
+        let frame = |studio: &mut Studio| {
+            let _ = ctx.run(Default::default(), |ctx| studio.workspace_ui(ctx));
+        };
+        frame(&mut studio);
+        std::thread::sleep(SAVE_DELAY);
+        frame(&mut studio);
+        assert!(std::fs::read_to_string(&path).unwrap().contains("En minä!"));
+        drop(studio);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

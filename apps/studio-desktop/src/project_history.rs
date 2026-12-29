@@ -1,6 +1,6 @@
 //! One bounded, in-memory history for screenplay, artwork and asset references.
 //! Snapshots never contain audio/image buffers or perform filesystem operations.
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 /// Bounded whole-screenplay budget shared by desktop editing, history and workers.
 pub(crate) const MAX_SOURCE_BYTES: usize = motion_script::auto_direction::MAX_SOURCE_BYTES;
@@ -15,9 +15,35 @@ struct Metadata {
     timing: motion_project::TimingDocument,
     viseme_edits: motion_lipsync::viseme_edit::VisemeEdits,
 }
+/// Everything outside ordinary undo history that a project replacement drops.
+/// Only replacement steps carry it, so other steps leave these untouched.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Binding {
+    pub script_path: String,
+    pub project_root: String,
+    pub caption_mode: motion_script::CaptionMode,
+    pub model_policy: motion_project::ModelPolicy,
+    pub production: motion_project::ProductionDocument,
+    pub event_log: Option<motion_script::event_log::EventLog>,
+    pub recipes: BTreeMap<String, motion_library::character_builder::Recipe>,
+    pub alignment: String,
+    pub scene_alignment: String,
+    pub asset_dirty: bool,
+    pub art_dirty: bool,
+    pub line_edits: BTreeMap<(String, usize), (String, String)>,
+}
+impl Binding {
+    fn bytes(&self) -> usize {
+        serde_json::to_vec(&(&self.production, &self.event_log, &self.recipes))
+            .map_or(usize::MAX, |v| v.len())
+            .saturating_add(self.alignment.len())
+            .saturating_add(self.scene_alignment.len())
+    }
+}
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Snapshot {
     pub source: String,
+    pub replaced: Option<Box<Binding>>,
     project: Option<Metadata>,
     // Raw text can temporarily be invalid. Remember this at capture time rather
     // than treating an undo of an incomplete YAML edit as a failed command.
@@ -34,6 +60,7 @@ impl Snapshot {
         });
         let mut result = Self {
             source: source.into(),
+            replaced: None,
             project,
             source_was_valid: false,
         };
@@ -141,9 +168,13 @@ struct Entry {
 }
 impl Entry {
     fn new(snapshot: Snapshot) -> Self {
-        let bytes = snapshot.source.len().saturating_add(
-            serde_json::to_vec(&snapshot.document()).map_or(usize::MAX, |v| v.len()),
-        );
+        let bytes = snapshot
+            .source
+            .len()
+            .saturating_add(
+                serde_json::to_vec(&snapshot.document()).map_or(usize::MAX, |v| v.len()),
+            )
+            .saturating_add(snapshot.replaced.as_ref().map_or(0, |b| b.bytes()));
         Self { snapshot, bytes }
     }
 }
@@ -151,6 +182,7 @@ pub(crate) struct History {
     undo: VecDeque<Entry>,
     redo: VecDeque<Entry>,
     bytes: usize,
+    epoch: u64,
 }
 impl History {
     pub fn new(_initial: &str) -> Self {
@@ -158,12 +190,18 @@ impl History {
             undo: VecDeque::new(),
             redo: VecDeque::new(),
             bytes: 0,
+            epoch: 0,
         }
     }
     pub fn reset(&mut self, _source: &str) {
         self.undo.clear();
         self.redo.clear();
         self.bytes = 0;
+        self.epoch += 1;
+    }
+    /// Changes whenever another project replaces this one.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
     }
     pub fn record(&mut self, before: Snapshot, after: Snapshot) {
         if before == after {
@@ -205,6 +243,12 @@ impl History {
     }
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
+    }
+    /// The next step goes back or forth over a project replacement, so the
+    /// current state has to be captured with its [`Binding`].
+    pub fn crosses_replacement(&self, redo: bool) -> bool {
+        let stack = if redo { &self.redo } else { &self.undo };
+        stack.back().is_some_and(|e| e.snapshot.replaced.is_some())
     }
     pub fn navigate(&mut self, current: Snapshot, redo: bool) -> Result<Option<Snapshot>, String> {
         let stack = if redo { &self.redo } else { &self.undo };
