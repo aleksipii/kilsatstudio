@@ -104,6 +104,12 @@ raskas työ pois tapahtumasilmukasta.
       D1-osa `motion-script/src/dialogue.rs`, D2 `motion-scene` `retext_line`). Yksikkö- ja
       otsakkeettomat egui-testit; oikeassa ikkunassa ei kokeiltu. Avoinna: U3:n hahmovalitsin
       nimille (MIKA → hahmo) ja D1:n live-ohjaustila (vaatii R4:n).
+- [x] Tuotearvion K14 (käyttöliittymä) ja vanhentunut esikatselu, haara
+      `feat/preview-and-rule-origins`: kirjoitettaessa näkyy viimeksi tarkistettu kuva merkittynä
+      (`stale_preview.rs`), ja sääntöjen lisäysten lähde, pois käytöstä kytkeminen ja poisto ovat
+      Muokkaa-välilehdellä (`rule_suggestions.rs`). Yksikkö- ja otsakkeettomat egui-testit;
+      oikeassa ikkunassa ei kokeiltu. Avoinna: yksittäisen lisäyksen poisto (vaatii säännön
+      skeemamuutoksen, `motion-script`, orkestroija).
 
 - [x] K24 (haara `feat/pronunciation-ui`): nimen ääntämisen korjaus Puhe-välilehdellä ilman
       YAML:ia (`pronunciation_ui.rs`). Lausuasu tallentuu olemassa olevaan `pronunciations:`-karttaan
@@ -262,6 +268,15 @@ rajoja ei muutettu. Sovitut muutokset sallitun alueen ulkopuolella: `crates/moti
 Tekemättä: nimien hahmovalitsin kuvineen, `direction:`-live-ohjaus (R4), esikatselu tyhjenee
 edelleen MotionScript-tekstiä kirjoitettaessa Tarkista-painallukseen asti. Sovellusta ei
 käynnistetty eikä puhetta tuotettu oikealla mallilla. Tarkistukset ovat PR:n kuvauksessa.
+
+Vanhentunut esikatselu ja sääntöjen lähteet (haara `feat/preview-and-rule-origins`): MotionScript-
+tekstin muokkaus pudottaa tarkistetun käsikirjoituksen kuten ennenkin, joten vienti, toisto,
+tallennuksen johdannaiset ja muokkaukset pysyvät estettyinä; erillinen kopio vain piirretään,
+merkinnällä "Esikatselu on vanhentunut". Epäonnistunut tarkistus säilyttää kuvan ja projektin
+vaihto (`History::epoch`) hylkää sen. Säännön poisto tai käytöstä kytkeminen on tavallinen
+käsikirjoitusmuutos (`apply_rules`, yksi Kumoa-askel). Automaattiohjaus säilyttää sen; Tee jakso
+korvaa koko projektin eikä säilytä aiempia sääntöjä tai käsin tehtyjä muutoksia (ennallaan).
+Aikajana on edelleen tyhjä vanhentuneessa tilassa. Tarkistukset ovat PR:n kuvauksessa.
 
 ## Kopioitava tehtävänanto
 

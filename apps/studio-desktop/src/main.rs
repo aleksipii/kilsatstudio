@@ -62,6 +62,7 @@ mod quick_start;
 mod quit_hook;
 mod recovery;
 mod rig_clip_editor;
+mod rule_suggestions;
 mod runtime_check;
 mod save_history;
 mod scene_settings;
@@ -77,6 +78,7 @@ mod settings;
 mod shell;
 mod shortcuts;
 mod shot_board;
+mod stale_preview;
 mod status;
 mod stem_export;
 mod stick_studio;
@@ -472,6 +474,9 @@ struct Studio {
     playback_error: Option<String>,
     scene_worker: scene_worker::Worker,
     scene_preview: Option<ScenePreview>,
+    /// Picture of the last checked script while the text is unchecked.
+    stale_preview: Option<stale_preview::StalePreview>,
+    rule_suggestions: rule_suggestions::State,
     xsheet: xsheet_panel::XSheetPanel,
     scene_alignment: String,
     scene_audio_active: bool,
@@ -707,6 +712,8 @@ impl Default for Studio {
             playback_error: None,
             scene_worker: scene_worker::Worker::new(),
             scene_preview: None,
+            stale_preview: None,
+            rule_suggestions: Default::default(),
             xsheet: xsheet_panel::XSheetPanel::new(),
             scene_alignment: String::new(),
             scene_audio_active: false,
@@ -1834,7 +1841,7 @@ impl Studio {
                     self.scene_alignment = scene;
                 }
                 self.stop_playback();
-                self.invalidate_scene();
+                self.invalidate_keeping_preview();
                 self.jobs.clear();
                 self.preview = None;
                 self.validate();
@@ -2079,6 +2086,7 @@ impl Studio {
         self.scene_preview = None;
         self.scene_audio_active = false;
         self.script = None;
+        self.stale_preview = None;
         self.scene_transport = None;
         self.playhead = 0.0;
     }
@@ -2405,6 +2413,7 @@ impl Studio {
             Ok((script, jobs)) => {
                 self.scene_index = self.scene_index.min(script.scenes.len().saturating_sub(1));
                 self.script = Some(script);
+                self.stale_preview = None;
                 self.reset_scene();
                 self.prune_stale_selection();
 
@@ -2419,7 +2428,7 @@ impl Studio {
                 self.set_status(summary, status::Severity::Success);
             }
             Err(e) => {
-                self.invalidate_scene();
+                self.invalidate_after_failed_check();
                 self.jobs.clear();
                 self.preview = None;
                 self.source_error = script_editor::syntax_error(&self.source);
@@ -4340,6 +4349,9 @@ impl Studio {
             }
         }
         ui.add_space(6.0);
+        if self.stale_preview_ui(ui) {
+            return;
+        }
         if self.advanced_canvas_needed() {
             self.native_canvas_ui(ui);
             return;
@@ -6687,7 +6699,11 @@ impl Studio {
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add(components::ActionButton::primary("Vie kohtaus")
-                        .disabled(self.script.is_none().then_some("Tarkista ensin käsikirjoitus."))
+                        .disabled(self.script.is_none().then_some(if self.stale_preview().is_some() {
+                            "Esikatselu on vanhentunut. Tarkista käsikirjoitus ennen vientiä."
+                        } else {
+                            "Tarkista ensin käsikirjoitus."
+                        }))
                         .busy(self.export_busy))
                     .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
                     .clicked()
