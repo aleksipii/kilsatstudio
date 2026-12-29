@@ -46,7 +46,7 @@ const FINNISH_VOICE: (&str, &str, &str) = ("piper", "piper_harri", "fi-fi");
 pub fn build(template: Template, title: &str) -> Result<String, String> {
     let empty = direct_manipulation::new_episode(title)?;
     let dialogue = match template {
-        Template::Empty => return Ok(empty),
+        Template::Empty => return finnish(&empty),
         Template::Introduction => "EMMA: Hei! Minä olen Emma.\nEMMA: Tämä on ensimmäinen animaationi.",
         Template::Conversation => {
             "EMMA: Hei Alex! Mitä kuuluu?\nALEX: Hyvää kiitos! Tehdäänkö animaatio?\nEMMA: Tehdään. Aloitetaan heti!"
@@ -60,15 +60,22 @@ pub fn build(template: Template, title: &str) -> Result<String, String> {
     let mut script = motion_script::parse(&source).map_err(|e| e.to_string())?;
     // The empty starter scene gives way to the written one.
     script.scenes.remove(0);
-    if let Some(scene) = script.scenes.first_mut() {
-        scene.id = "scene_1".into();
-    }
     if template == Template::Introduction {
         script.characters.remove("ALEX");
         for scene in &mut script.scenes {
             scene.composition.actor_tracks.remove("ALEX");
             scene.composition.layers.remove("ALEX");
         }
+    }
+    finnish(&motion_script::to_source(&script).map_err(|e| e.to_string())?)
+}
+
+/// The starter characters come from an English example. A new episode in this
+/// Finnish app speaks Finnish, and its only scene is scene number one.
+fn finnish(source: &str) -> Result<String, String> {
+    let mut script = motion_script::parse(source).map_err(|e| e.to_string())?;
+    if let Some(scene) = script.scenes.first_mut() {
+        scene.id = "scene_1".into();
     }
     for character in script.characters.values_mut() {
         if let Some(voice) = &mut character.voice {
@@ -107,21 +114,20 @@ mod tests {
             for time in [0.0, 1.0, script.scenes[0].duration] {
                 motion_scene::evaluate(&script, 0, time).unwrap();
             }
-            if template != Template::Empty {
-                assert_eq!(script.scenes[0].id, "scene_1");
-            }
+            assert_eq!(script.scenes[0].id, "scene_1", "{template:?}");
         }
     }
 
     #[test]
     fn templates_keep_no_audio_references_and_use_a_finnish_voice() {
-        for template in [Template::Introduction, Template::Conversation] {
+        for template in Template::ALL {
             let source = build(template, "Kokeilu").unwrap();
             assert!(!source.contains(".wav"), "{source}");
             let script = motion_script::parse(&source).unwrap();
             for character in script.characters.values() {
                 let voice = character.voice.as_ref().unwrap();
-                assert_eq!(voice.language, "fi-fi");
+                assert_eq!(voice.language, "fi-fi", "{template:?}");
+                assert_eq!(voice.provider, "piper", "{template:?}");
             }
         }
     }
