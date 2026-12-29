@@ -627,14 +627,14 @@ impl SetDressing {
                             }
                         }
                     });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Korkeus");
                     ui.add(egui::DragValue::new(&mut self.height).range(10.0..=2000.0).suffix(" px")).named("Korkeus");
                     for plane in [Plane::Background, Plane::Foreground] {
                         ui.selectable_value(&mut self.plane, plane, plane_label(plane)).on_hover_text("Uuden esineen taso suhteessa hahmoihin");
                     }
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button("Lisää keskelle lattiaa").on_hover_text("Lisää valitun esineen lattian keskelle").clicked() {
                         if let Some(prop) = props.get(self.prop) {
                             let foot = Point {

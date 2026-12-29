@@ -472,7 +472,7 @@ impl Panel {
                 let end = prepared.timeline.total_samples();
                 crate::waveform(ui, &prepared.peaks, self.desired as f64 / end.max(1) as f64);
                 ui.add_enabled_ui(!locked && !self.busy, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui
                             .button(if self.playing { "Tauko" } else { "Toista" })
                             .clicked()
@@ -510,10 +510,7 @@ impl Panel {
                         }
                     });
                     let mut sample = self.desired;
-                    if ui
-                        .add(egui::Slider::new(&mut sample, 0..=end).text("Kohtauskoosteen näyte / 24 kHz"))
-                        .changed()
-                    {
+                    if sample_slider(ui, &mut sample, end).changed() {
                         self.seek(sample);
                     }
                     ui.label(format!(
@@ -527,33 +524,7 @@ impl Panel {
                         ui.label("Uuden tuloskansion koko polku");
                         ui.add(crate::a11y::line(&mut self.destination)).named("Uuden tuloskansion koko polku");
                     }
-                    ui.horizontal(|ui| {
-                        ui.label("Tiedostomuoto");
-                        ui.selectable_value(
-                            &mut self.export_choice,
-                            ExportChoice::Png,
-                            "PNG + WAV",
-                        );
-                        ui.selectable_value(
-                            &mut self.export_choice,
-                            ExportChoice::Svg,
-                            "SVG + WAV",
-                        );
-                        ui.selectable_value(
-                            &mut self.export_choice,
-                            ExportChoice::Mp4,
-                            "MP4 + WAV",
-                        );
-                    });
-                    ui.selectable_value(&mut self.export_choice,ExportChoice::StreamingMp4,"MP4 Full HD · suoratoisto");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.export_choice, ExportChoice::Gif, "GIF (ei ääntä)");
-                        ui.selectable_value(&mut self.export_choice, ExportChoice::WebM, "WebM (VP9 + Opus)");
-                    });
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut self.export_choice, ExportChoice::Storyboard, "Kuvakäsikirjoitus (HTML)");
-                        ui.selectable_value(&mut self.export_choice, ExportChoice::Animatic, "Animatiikki (MP4)");
-                    });
+                    format_choice_ui(ui, &mut self.export_choice);
                     match self.export_choice {
                         ExportChoice::Storyboard => {
                             ui.weak("Yksi paneeli otosta kohden: kuva, kuvakoko, repliikit, toiminta, tila ja muistiinpano. Avaa storyboard.html selaimessa; tulostus vaakasuuntaan A4:lle.");
@@ -578,9 +549,21 @@ impl Panel {
                             ui.weak("Videokooderia (FFmpeg) ei löytynyt. Valitse se yllä Vie video -kohdassa tai valitse PNG tai SVG.");
                         }
                     }
+                    let size_problem = matches!(
+                        self.export_choice,
+                        ExportChoice::Mp4 | ExportChoice::StreamingMp4 | ExportChoice::Animatic
+                    )
+                    .then(|| {
+                        let project = &prepared.script.project;
+                        crate::scene_settings::mp4_size_error(project.width, project.height)
+                    })
+                    .flatten();
+                    if let Some(problem) = &size_problem {
+                        ui.colored_label(ui.visuals().warn_fg_color, problem);
+                    }
                     if ui
                         .add_enabled(
-                            !self.frame_pending && !self.worker_pending,
+                            !self.frame_pending && !self.worker_pending && size_problem.is_none(),
                             egui::Button::new("Vie koko projekti"),
                         )
                         .clicked()
@@ -632,6 +615,33 @@ impl Panel {
         });
         started
     }
+}
+
+/// Playback position. The caption is above the slider so that the row fits the
+/// default panel width.
+fn sample_slider(ui: &mut egui::Ui, sample: &mut u64, end: u64) -> egui::Response {
+    ui.label("Kohtauskoosteen näyte / 24 kHz");
+    ui.add(egui::Slider::new(sample, 0..=end))
+        .named("Kohtauskoosteen näyte / 24 kHz")
+}
+
+/// The whole-project export formats; rows wrap inside a narrow panel.
+fn format_choice_ui(ui: &mut egui::Ui, choice: &mut ExportChoice) {
+    ui.label("Tiedostomuoto");
+    ui.horizontal_wrapped(|ui| {
+        for (value, label) in [
+            (ExportChoice::Png, "PNG + WAV"),
+            (ExportChoice::Svg, "SVG + WAV"),
+            (ExportChoice::Mp4, "MP4 + WAV"),
+            (ExportChoice::StreamingMp4, "MP4 Full HD · suoratoisto"),
+            (ExportChoice::Gif, "GIF (ei ääntä)"),
+            (ExportChoice::WebM, "WebM (VP9 + Opus)"),
+            (ExportChoice::Storyboard, "Kuvakäsikirjoitus (HTML)"),
+            (ExportChoice::Animatic, "Animatiikki (MP4)"),
+        ] {
+            ui.selectable_value(choice, value, label);
+        }
+    });
 }
 
 fn raster_sample(desired: u64, total: u64) -> Option<u64> {
@@ -781,6 +791,45 @@ mod tests {
         assert!(panel.needs_frame(99));
         assert!(!panel.needs_repaint());
     }
+    #[test]
+    fn format_and_position_rows_fit_the_default_panel_width() {
+        for scale in [1.0_f32, 1.5] {
+            let ctx = egui::Context::default();
+            ctx.enable_accesskit();
+            ctx.style_mut(|style| {
+                for font in style.text_styles.values_mut() {
+                    font.size *= scale;
+                }
+            });
+            let width = 260.0;
+            let mut limit = 0.0;
+            let mut choice = ExportChoice::Png;
+            let mut sample = 0;
+            let output = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    ui.set_max_width(width);
+                    limit = ui.max_rect().right();
+                    format_choice_ui(ui, &mut choice);
+                    sample_slider(ui, &mut sample, 24_000 * 3600);
+                });
+            });
+            let update = output.platform_output.accesskit_update.unwrap();
+            let mut seen = 0;
+            for (_, node) in &update.nodes {
+                if let (true, Some(b)) = (crate::a11y::interactive(node.role()), node.bounds()) {
+                    seen += 1;
+                    assert!(
+                        b.x1 as f32 <= limit + 0.5,
+                        "scale {scale}: {:?} ends at {} past {limit}",
+                        node.label(),
+                        b.x1
+                    );
+                }
+            }
+            assert!(seen >= 10, "{seen}");
+        }
+    }
+
     #[test]
     fn headless_layout_never_prepares() {
         let mut panel = Panel::default();

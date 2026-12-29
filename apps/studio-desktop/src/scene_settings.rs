@@ -3,6 +3,23 @@ use crate::a11y::Named;
 use eframe::egui;
 use motion_script::{Project, Script};
 
+/// Picture sizes offered as one-click choices.
+const PRESETS: [(&str, u32, u32); 3] = [
+    ("16:9 · 1920 × 1080", 1920, 1080),
+    ("9:16 · 1080 × 1920", 1080, 1920),
+    ("1:1 · 1080 × 1080", 1080, 1080),
+];
+
+/// H.264 needs an even width and height; the message shown before an export
+/// that would be refused.
+pub(crate) fn mp4_size_error(width: u32, height: u32) -> Option<String> {
+    (!width.is_multiple_of(2) || !height.is_multiple_of(2)).then(|| {
+        format!(
+            "MP4-video vaatii parillisen leveyden ja korkeuden, nyt koko on {width} × {height}. Muuta kokoa projektin asetuksissa tai valitse PNG- tai SVG-kuvasarja."
+        )
+    })
+}
+
 pub struct Draft {
     pub scene_index: usize,
     pub project: Project,
@@ -40,6 +57,16 @@ impl Draft {
                 .named("Kuvanopeus (fps)");
         });
         ui.small("Kuvanopeuden muutos säilyttää tapahtumien ajat ja kestot sekunteina.");
+        ui.label("Kuvasuhde");
+        ui.horizontal_wrapped(|ui| {
+            for (label, width, height) in PRESETS {
+                let chosen = (self.project.width, self.project.height) == (width, height);
+                if crate::a11y::radio(ui.selectable_label(chosen, label), chosen).clicked() {
+                    (self.project.width, self.project.height) = (width, height);
+                }
+            }
+        });
+        ui.small("Koon muutos ei siirrä hahmoja eikä lavastetta. Tarkista rajausvaroitukset muutoksen jälkeen.");
         ui.horizontal(|ui| {
             ui.label("Leveys");
             ui.add(egui::DragValue::new(&mut self.project.width).range(1..=16_384))
@@ -48,6 +75,9 @@ impl Draft {
             ui.add(egui::DragValue::new(&mut self.project.height).range(1..=16_384))
                 .named("Korkeus");
         });
+        if let Some(problem) = mp4_size_error(self.project.width, self.project.height) {
+            ui.colored_label(ui.visuals().warn_fg_color, problem);
+        }
         ui.small("Käsikirjoituksen kuvakoko voi olla enintään 16384 × 16384. SVG-vienti tukee enintään 8192 kuvapistettä kummallakin sivulla.");
         ui.separator();
         ui.heading("Kohtauksen asetukset");
@@ -109,6 +139,58 @@ mod tests {
             Some("backgrounds/studio")
         );
         assert_eq!(script.characters["EMMA"].asset, "characters/emma");
+    }
+
+    #[test]
+    fn aspect_presets_set_the_size_and_odd_sizes_are_named() {
+        let mut draft = Draft::new(&script(), 0).unwrap();
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let run = |draft: &mut Draft, events| {
+            ctx.run(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        draft.ui(ui);
+                    });
+                },
+            )
+        };
+        for (label, width, height) in PRESETS {
+            let output = run(&mut draft, vec![]);
+            let update = output.platform_output.accesskit_update.unwrap();
+            let bounds = update
+                .nodes
+                .iter()
+                .find(|(_, node)| node.label() == Some(label))
+                .and_then(|(_, node)| node.bounds())
+                .unwrap_or_else(|| panic!("no preset {label}"));
+            let pos = egui::pos2(
+                ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                ((bounds.y0 + bounds.y1) / 2.0) as f32,
+            );
+            for pressed in [true, false] {
+                run(
+                    &mut draft,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+            }
+            assert_eq!((draft.project.width, draft.project.height), (width, height));
+            assert_eq!(mp4_size_error(width, height), None);
+        }
+        assert!(mp4_size_error(1081, 1920).unwrap().contains("1081 × 1920"));
+        assert!(mp4_size_error(1080, 1919).is_some());
     }
 
     #[test]

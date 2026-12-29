@@ -6659,6 +6659,16 @@ impl Studio {
         ) || Path::new(self.ffmpeg_path.trim()).is_absolute()
     }
 
+    /// Why the chosen MP4 format cannot encode the project's picture size.
+    fn mp4_size_problem(&self) -> Option<String> {
+        let script = self.script.as_ref()?;
+        matches!(
+            self.export_format,
+            export_worker::Format::Mp4 | export_worker::Format::StreamingMp4
+        )
+        .then(|| scene_settings::mp4_size_error(script.project.width, script.project.height))?
+    }
+
     /// Height reserved for the pinned export buttons and the reason a button
     /// is disabled.
     fn export_actions_height(&self, ui: &egui::Ui) -> f32 {
@@ -6811,6 +6821,9 @@ impl Studio {
                     .count()
                     + scene.composition.audio_cues.len()
             });
+        if let Some(problem) = self.mp4_size_problem() {
+            ui.colored_label(ui.visuals().warn_fg_color, problem);
+        }
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut self.export_format, export_worker::Format::Mp4, "MP4")
@@ -7143,6 +7156,10 @@ impl Studio {
         } else {
             return;
         };
+        if let Some(problem) = self.mp4_size_problem() {
+            self.set_error(format!("Vienti ei alkanut: {problem}"));
+            return;
+        }
         let cancel = CancellationToken::new();
         if matches!(
             self.export_format,
@@ -8166,15 +8183,16 @@ impl Studio {
                 }
                 if *index >= TIMELINE_PENDING_BASE {
                     // Pending take preview: translucent, dashed-look outline, no hit box.
-                    bars.rect_filled(bar, 3.0, color.gamma_multiply(0.35));
+                    bars.rect_filled(bar, 3.0, color.gamma_multiply(BAR_PENDING));
                     bars.rect_stroke(bar, 3.0, egui::Stroke::new(1.5_f32, *color), egui::StrokeKind::Inside);
-                    if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0 * ts), egui::Color32::WHITE); }
+                    if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0 * ts), bar_ink(color.gamma_multiply(BAR_PENDING))); }
                     continue;
                 }
                 let selected = selected_set.contains(index);
-                bars.rect_filled(bar, 3.0, color.gamma_multiply(if selected { 1.0 } else { 0.65 }));
+                let fill = color.gamma_multiply(if selected { BAR_SELECTED } else { BAR_RESTING });
+                bars.rect_filled(bar, 3.0, fill);
                 if selected { bars.rect_stroke(bar, 3.0, egui::Stroke::new(if selected_set.len() > 1 { 2.0_f32 } else { 1.0_f32 }, egui::Color32::WHITE), egui::StrokeKind::Inside); }
-                if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0 * ts), egui::Color32::WHITE); }
+                if let Some(text) = bar_text(*color, label, visible.width()) { bars.with_clip_rect(visible.shrink2(egui::vec2(4.0,0.0))).text(visible.left_center()+egui::vec2(4.0,0.0), egui::Align2::LEFT_CENTER, text, egui::FontId::proportional(11.0 * ts), bar_ink(fill)); }
                 if bar.right() <= lanes_clip.right() + 0.5 { end_visible.push(*index); }
                 hit_boxes.push((*index, visible));
             }
@@ -8497,6 +8515,50 @@ const EMOTION: egui::Color32 = egui::Color32::from_rgb(208, 151, 93);
 const GESTURE: egui::Color32 = egui::Color32::from_rgb(162, 132, 216);
 const SPEAK: egui::Color32 = egui::Color32::from_rgb(71, 172, 152);
 const FACE: egui::Color32 = egui::Color32::from_rgb(222, 112, 150);
+/// Bar fill strength: pending take preview, resting and selected.
+const BAR_PENDING: f32 = 0.35;
+const BAR_RESTING: f32 = 0.65;
+const BAR_SELECTED: f32 = 1.0;
+/// Dark label colour for full-strength (selected) bars.
+const BAR_INK_DARK: egui::Color32 = egui::Color32::from_rgb(17, 17, 20);
+
+/// Relative luminance of an opaque sRGB colour (WCAG 2.x).
+fn luminance(color: egui::Color32) -> f32 {
+    let channel = |v: u8| {
+        let v = f32::from(v) / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
+}
+
+fn contrast(a: egui::Color32, b: egui::Color32) -> f32 {
+    let (a, b) = (luminance(a) + 0.05, luminance(b) + 0.05);
+    a.max(b) / a.min(b)
+}
+
+/// Label colour for a timeline bar painted with `fill`, which may be
+/// translucent over the timeline background: white or near black, whichever
+/// reads better.
+fn bar_ink(fill: egui::Color32) -> egui::Color32 {
+    // Premultiplied "over", as egui blends it.
+    let under = 1.0 - f32::from(fill.a()) / 255.0;
+    let over = |top: u8, bottom: u8| (f32::from(top) + f32::from(bottom) * under).round() as u8;
+    let bg = theme::TIMELINE_BG;
+    let seen = egui::Color32::from_rgb(
+        over(fill.r(), bg.r()),
+        over(fill.g(), bg.g()),
+        over(fill.b(), bg.b()),
+    );
+    if contrast(seen, egui::Color32::WHITE) >= contrast(seen, BAR_INK_DARK) {
+        egui::Color32::WHITE
+    } else {
+        BAR_INK_DARK
+    }
+}
 
 /// Background of the central work area, behind the stage and its labels.
 fn canvas_fill(visuals: &egui::Visuals) -> egui::Color32 {
@@ -10945,6 +11007,23 @@ mod scene_preview_tests {
 
     #[test]
     fn timeline_kinds_have_a_second_cue_besides_colour() {
+        // Every label reads at 4.5:1 or better on its bar (the timeline
+        // is dark in every theme).
+        for (name, _, color) in KIND_LEGEND {
+            for strength in [BAR_PENDING, BAR_RESTING, BAR_SELECTED] {
+                let fill = color.gamma_multiply(strength);
+                let under = 1.0 - f32::from(fill.a()) / 255.0;
+                let bg = theme::TIMELINE_BG;
+                let mix = |t: u8, b: u8| (f32::from(t) + f32::from(b) * under).round() as u8;
+                let seen = egui::Color32::from_rgb(
+                    mix(fill.r(), bg.r()),
+                    mix(fill.g(), bg.g()),
+                    mix(fill.b(), bg.b()),
+                );
+                let ratio = contrast(seen, bar_ink(fill));
+                assert!(ratio >= 4.5, "{name} at {strength}: {ratio}");
+            }
+        }
         let markers: Vec<_> = KIND_LEGEND.iter().map(|(_, marker, _)| *marker).collect();
         for (i, a) in markers.iter().enumerate() {
             assert!(!a.is_empty());
@@ -14325,6 +14404,48 @@ mod workspace_layout_tests {
         );
     }
 
+    /// No control of a side panel reaches past the panel's edge at the
+    /// default panel widths.
+    #[test]
+    fn side_panel_controls_stay_inside_their_panel() {
+        let window = egui::vec2(1440.0, 900.0);
+        let mut outside = std::collections::BTreeSet::new();
+        for view in shell::test_views::all() {
+            let (mut studio, ctx) = setup(window, 100.0, 100.0);
+            view.apply(&mut studio);
+            // A floating window may cover a panel; only docked content counts.
+            studio.project_settings_open = false;
+            let mut output = frame(&ctx, &mut studio, window, vec![], Default::default());
+            for _ in 0..3 {
+                output = frame(&ctx, &mut studio, window, vec![], Default::default());
+            }
+            let rects = studio.last_rects.expect("layout");
+            let update = output.platform_output.accesskit_update.unwrap();
+            for (_, node) in &update.nodes {
+                let (true, Some(b)) = (a11y::interactive(node.role()), node.bounds()) else {
+                    continue;
+                };
+                for panel in [rects.left, rects.right].into_iter().flatten() {
+                    let x = b.x0 as f32;
+                    let y = ((b.y0 + b.y1) / 2.0) as f32;
+                    if panel.x_range().contains(x)
+                        && panel.y_range().contains(y)
+                        && b.x1 as f32 > panel.right() + 0.5
+                    {
+                        outside.insert(format!(
+                            "{:?}: {:?} ends at {} past {}",
+                            studio.stage,
+                            node.label(),
+                            b.x1,
+                            panel.right()
+                        ));
+                    }
+                }
+            }
+        }
+        assert!(outside.is_empty(), "{outside:#?}");
+    }
+
     #[test]
     fn quit_and_close_shortcuts_respect_unsaved_changes() {
         let window = egui::vec2(1280.0, 720.0);
@@ -14407,6 +14528,24 @@ mod workspace_layout_tests {
         studio.ffmpeg_path.clear();
         studio.export_format = export_worker::Format::Png;
         assert!(studio.export_tool_ready());
+    }
+
+    #[test]
+    fn an_odd_picture_size_is_reported_in_finnish_before_an_mp4_export() {
+        let mut studio = Studio::default();
+        studio.validate();
+        assert_eq!(studio.mp4_size_problem(), None);
+        studio.script.as_mut().unwrap().project.width = 1081;
+        studio.export_path = std::env::temp_dir()
+            .join("koeta-odd-size-never-created")
+            .to_string_lossy()
+            .into_owned();
+        studio.ffmpeg_path = "/opt/ffmpeg/bin/ffmpeg".into();
+        studio.start_export(true);
+        assert!(!studio.export_busy);
+        assert!(studio.status.contains("parillisen"), "{}", studio.status);
+        studio.export_format = export_worker::Format::Png;
+        assert_eq!(studio.mp4_size_problem(), None);
     }
 
     #[test]
