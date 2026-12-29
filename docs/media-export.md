@@ -22,9 +22,10 @@ frame sequence covers the scene with ceiling(duration × fps) frames, so its fin
 frame can extend by less than one frame beyond WAV duration. Audio is not padded
 or time-stretched by the exporter.
 
-Raster allocation is limited to 16 million pixels per frame and one billion
-rasterized pixels per sequence. Existing 10,000-frame,
-scene work and 256 MiB output budgets still apply. The encoder has a five-minute
+Raster allocation is limited to 16 million pixels per frame, and one scene to
+10,000 Full HD frames' worth of rasterized pixels. Existing 10,000-frame and
+scene work budgets still apply; output (PNG frames, WAV and video) is capped at
+4 GiB. The encoder has a five-minute
 timeout, null stdin/stdout/stderr and a bounded output-size request; cancellation
 kills and reaps it. Output exceeding the byte cap is rejected. Existing output
 directories are never overwritten; a failed/cancelled job removes only the new

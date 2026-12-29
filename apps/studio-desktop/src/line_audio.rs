@@ -4,6 +4,21 @@
 use super::{a11y::Named, asset_worker, file_dialog, settings, Studio};
 use eframe::egui;
 use motion_script::Event;
+use std::collections::BTreeMap;
+
+/// The timing fit offered after preparing one scene's sound failed: computed
+/// once from the measured speech and only valid for the screenplay it was
+/// measured on.
+#[derive(Debug, Clone)]
+pub(crate) struct SpeechFit {
+    scene: usize,
+    source: String,
+    /// The fitted screenplay, or why the timing cannot be moved automatically.
+    fitted: Result<String, String>,
+}
+
+const FIT_BUTTON: &str = "Sovita ajoitus puheeseen";
+const FIT_MESSAGE: &str = "Puhe on pidempi kuin sille varattu aika. Sovita ajoitus puheeseen: myöhemmät repliikit, liikkeet ja kamerat siirtyvät ja kohtaus pitenee. Puhetta ei leikata, ja Kumoa palauttaa ajoituksen.";
 
 /// The line that the running asset import belongs to.
 #[derive(Clone, Debug)]
@@ -39,6 +54,7 @@ impl Studio {
             return;
         }
         ui.label("Kohtauksen ääntä ei ole vielä valmisteltu.");
+        self.speech_fit_ui(ui);
         let idle = self.editing_idle() && !self.setup_busy;
         if ui
             .add_enabled(idle, egui::Button::new("Valmistele kohtauksen ääni"))
@@ -48,6 +64,68 @@ impl Studio {
             self.prepare_scene_audio();
         }
         self.missing_speech_ui(ui);
+    }
+
+    pub(crate) fn keep_speech_fit(&mut self, lengths: BTreeMap<usize, u64>) {
+        let Some(script) = &self.script else { return };
+        let fitted = match motion_scene::event_edit::fit_speech(script, self.scene_index, &lengths)
+        {
+            // Everything fits: preparation failed for another reason.
+            Ok(None) => return,
+            Ok(Some(edited)) => motion_script::to_source_preserving(&edited, &self.source)
+                .map_err(|e| e.to_string()),
+            Err(error) => Err(error.to_string()),
+        };
+        self.speech_fit = Some(SpeechFit {
+            scene: self.scene_index,
+            source: self.source.clone(),
+            fitted,
+        });
+    }
+
+    fn current_fit(&self) -> Option<&Result<String, String>> {
+        self.speech_fit
+            .as_ref()
+            .filter(|fit| fit.scene == self.scene_index && fit.source == self.source)
+            .map(|fit| &fit.fitted)
+    }
+
+    /// After a failed preparation: say that the fit is offered, if it is.
+    pub(crate) fn explain_speech_fit(&mut self) {
+        if matches!(self.current_fit(), Some(Ok(_))) {
+            self.set_error(format!("{FIT_MESSAGE} Painike on Vienti-vaiheessa."));
+            if let Some((_, message)) = &mut self.speech_failed {
+                *message = FIT_MESSAGE.into();
+            }
+        }
+    }
+
+    fn speech_fit_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(fitted) = self.current_fit().cloned() else {
+            return;
+        };
+        let source = match fitted {
+            Ok(source) => source,
+            Err(error) => {
+                ui.colored_label(
+                    settings::error_color(ui.visuals()),
+                    format!("Ajoitusta ei voitu sovittaa automaattisesti, siirrä repliikkejä aikajanalla: {error}"),
+                );
+                return;
+            }
+        };
+        ui.colored_label(ui.visuals().warn_fg_color, FIT_MESSAGE);
+        let idle = self.editing_idle() && !self.setup_busy;
+        if ui
+            .add_enabled(idle, egui::Button::new(FIT_BUTTON))
+            .on_hover_text("Pidentää ajoitusta mitattujen puheiden mukaan yhtenä muutoksena ja valmistelee äänen uudelleen")
+            .clicked()
+        {
+            self.apply_structure(Ok(source.clone()));
+            if self.source == source {
+                self.prepare_scene_audio();
+            }
+        }
     }
 
     /// For each line without a recording whose speech cannot be made: the
@@ -238,6 +316,10 @@ mod tests {
     }
 
     fn write_wav(path: &std::path::Path, sample_rate: u32) {
+        write_wav_seconds(path, sample_rate, 0.5);
+    }
+
+    fn write_wav_seconds(path: &std::path::Path, sample_rate: u32, seconds: f64) {
         let spec = hound::WavSpec {
             channels: 1,
             sample_rate,
@@ -245,7 +327,7 @@ mod tests {
             sample_format: hound::SampleFormat::Int,
         };
         let mut writer = hound::WavWriter::create(path, spec).unwrap();
-        for i in 0..sample_rate / 2 {
+        for i in 0..(f64::from(sample_rate) * seconds) as u32 {
             let tone = (i as f32 * 440.0 * std::f32::consts::TAU / sample_rate as f32).sin();
             writer.write_sample((tone * 8000.0) as i16).unwrap();
         }
@@ -329,6 +411,42 @@ mod tests {
         );
         assert_eq!(harness.studio.source, SCRIPT);
         assert!(harness.studio.line_audio_pending.is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_wav_longer_than_its_slot_is_fitted_in_one_undo_step() {
+        let dir = temp_dir("fit");
+        let wav = dir.join("long.wav");
+        // Three seconds of speech in a two second scene.
+        write_wav_seconds(&wav, 24_000, 3.0);
+        let mut harness = export_view(&dir.join("projects"), wav);
+        harness.click(IMPORT);
+        wait(&mut harness);
+        let attached = harness.studio.source.clone();
+        harness.click("Valmistele kohtauksen ääni");
+        wait(&mut harness);
+        assert!(!harness.studio.prepared_for_export());
+        assert!(
+            harness.studio.status.starts_with("Puhe on pidempi"),
+            "{}",
+            harness.studio.status
+        );
+
+        harness.click(FIT_BUTTON);
+        wait(&mut harness);
+        assert!(
+            harness.studio.prepared_for_export(),
+            "{}",
+            harness.studio.status
+        );
+        let preview = harness.studio.scene_preview.as_ref().unwrap();
+        let line = &preview.manifest.dialogue[0];
+        assert_eq!(line.duration_frames, 72_000, "nothing was cut");
+        assert!(line.start_frame + line.duration_frames <= preview.manifest.total_frames);
+
+        harness.studio.undo_edit(false);
+        assert_eq!(harness.studio.source, attached, "one undo step");
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

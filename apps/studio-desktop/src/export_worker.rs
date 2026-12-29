@@ -490,3 +490,245 @@ mod tests {
         assert_eq!(finished(&worker).unwrap().frame_count, 2);
     }
 }
+
+/// Episodes exactly as the line editor builds them ("Tee jakso" with estimated
+/// durations), taken through the real exporter.
+#[cfg(test)]
+mod episode_tests {
+    use motion_export::{ArtContext, Error};
+    use motion_script::{dialogue, story};
+    use motion_tts::CancellationToken;
+    use std::path::{Path, PathBuf};
+
+    pub(crate) fn episode(
+        speakers: &[&str],
+        scenes: usize,
+        lines: usize,
+        text: &str,
+    ) -> crate::story_import::Built {
+        let (characters, sets, _) = crate::story_import::choices(None, None);
+        let mut rows = Vec::new();
+        for scene in 0..scenes {
+            rows.push(dialogue::Row::Scene {
+                set: sets[scene % sets.len()].clone(),
+            });
+            rows.extend((0..lines).map(|line| dialogue::Row::Line {
+                speaker: speakers[line % speakers.len()].into(),
+                text: text.into(),
+                emotion: None,
+            }));
+        }
+        let planned = dialogue::plan(&rows, "Jakso", "fi", &sets[0], &characters, &sets).unwrap();
+        let text = dialogue::story_text(&planned.story).unwrap();
+        assert!(text.len() <= story::MAX_STORY_BYTES);
+        crate::story_import::build(&text, None).unwrap()
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let path =
+            std::env::temp_dir().join(format!("koeta-episode-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&path);
+        path
+    }
+
+    /// Runs every preflight and renders the first frames, then cancels: the
+    /// export was accepted if it ends as cancelled rather than invalid.
+    fn accepted(built: &crate::story_import::Built, scene: usize, png: bool, output: &Path) {
+        let script = &built.compilation.script;
+        let rendered = motion_voice::export::render_scene(
+            &script.scenes[scene].id,
+            script.scenes[scene].duration,
+            &[],
+        )
+        .unwrap();
+        let art = ArtContext {
+            document: built.document.art.clone(),
+            ..Default::default()
+        };
+        let cancel = CancellationToken::new();
+        let export = if png {
+            motion_export::export_png_scene_with_art_captions
+        } else {
+            motion_export::export_scene_with_art_captions
+        };
+        let result = export(
+            script,
+            scene,
+            &rendered,
+            &art,
+            output,
+            &cancel,
+            |progress: motion_export::Progress| {
+                if progress.completed_frames > 0 {
+                    cancel.cancel();
+                }
+            },
+            Default::default(),
+        );
+        assert!(
+            matches!(result, Err(Error::Cancelled)),
+            "scene {} of {:.1} s: {result:?}",
+            scene,
+            script.scenes[scene].duration
+        );
+        assert!(!output.exists());
+    }
+
+    const LINE: &str = "Kuka söi viimeisen palan mustikkapiirakkaa?";
+
+    #[test]
+    fn a_ten_line_episode_passes_export_preflight() {
+        let built = episode(&["VEIKKO", "SISU"], 1, 10, LINE);
+        assert!(built.compilation.duration > 20.0);
+        for png in [false, true] {
+            accepted(&built, 0, png, &temp("ten"));
+        }
+    }
+
+    #[test]
+    fn the_longest_scene_the_line_editor_allows_passes_export_preflight() {
+        // 48 lines of six speakers, just under the 180 s scene limit.
+        let built = episode(
+            &["VEIKKO", "SISU", "PASMA", "VEIKKO", "SISU", "PASMA"],
+            1,
+            48,
+            LINE,
+        );
+        assert!(built.compilation.duration > 120.0);
+        for png in [false, true] {
+            accepted(&built, 0, png, &temp("max"));
+        }
+    }
+
+    #[test]
+    fn a_long_episode_passes_whole_project_export_preflight() {
+        // Twelve scenes (the most a story has), about five minutes in all.
+        let built = episode(&["VEIKKO", "SISU"], 12, 8, LINE);
+        let script = &built.compilation.script;
+        assert!(built.compilation.duration > 250.0);
+        let rendered: Vec<_> = script
+            .scenes
+            .iter()
+            .map(|scene| {
+                motion_voice::export::render_scene(&scene.id, scene.duration, &[]).unwrap()
+            })
+            .collect();
+        let art = ArtContext {
+            document: built.document.art.clone(),
+            ..Default::default()
+        };
+        for svg in [false, true] {
+            let output = temp("project");
+            let cancel = CancellationToken::new();
+            let export = if svg {
+                motion_export::export_svg_sequence
+            } else {
+                motion_export::export_png_sequence
+            };
+            let result = export(
+                script,
+                &rendered,
+                Some(&art),
+                &output,
+                &cancel,
+                |progress: motion_export::Progress| {
+                    if progress.completed_frames > 0 {
+                        cancel.cancel();
+                    }
+                },
+            );
+            assert!(matches!(result, Err(Error::Cancelled)), "{result:?}");
+            assert!(!output.exists());
+        }
+    }
+
+    #[test]
+    #[ignore = "measurement: run with --release and KOETA_EPISODE=lines,scenes,format"]
+    fn measure_episode_export() {
+        let spec = std::env::var("KOETA_EPISODE").unwrap_or_else(|_| "10,1,png".into());
+        let mut parts = spec.split(',');
+        let lines = parts.next().unwrap().parse().unwrap();
+        let scenes: usize = parts.next().unwrap().parse().unwrap();
+        let format = parts.next().unwrap();
+        let built = episode(&["VEIKKO", "SISU"], scenes, lines, LINE);
+        let script = &built.compilation.script;
+        let art = ArtContext {
+            document: built.document.art.clone(),
+            ..Default::default()
+        };
+        let output = temp("measure");
+        let cancel = CancellationToken::new();
+        let rendered: Vec<_> = script
+            .scenes
+            .iter()
+            .map(|scene| {
+                motion_voice::export::render_scene(&scene.id, scene.duration, &[]).unwrap()
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let report = match format {
+            "svg" => motion_export::export_scene_with_art_captions(
+                script,
+                0,
+                &rendered[0],
+                &art,
+                &output,
+                &cancel,
+                |_| {},
+                Default::default(),
+            ),
+            "png" => motion_export::export_png_scene_with_art_captions(
+                script,
+                0,
+                &rendered[0],
+                &art,
+                &output,
+                &cancel,
+                |_| {},
+                Default::default(),
+            ),
+            "mp4" => motion_export::export_mp4_scene_with_art_captions(
+                script,
+                0,
+                &rendered[0],
+                &art,
+                &output,
+                Path::new("/opt/homebrew/bin/ffmpeg"),
+                &cancel,
+                |_| {},
+                Default::default(),
+            ),
+            "project-png" => motion_export::export_png_sequence(
+                script,
+                &rendered,
+                Some(&art),
+                &output,
+                &cancel,
+                |_| {},
+            ),
+            "project-mp4" => motion_export::export_mp4_sequence(
+                script,
+                &rendered,
+                Some(&art),
+                &output,
+                Path::new("/opt/homebrew/bin/ffmpeg"),
+                &cancel,
+                |_| {},
+            ),
+            other => panic!("unknown format {other}"),
+        };
+        let elapsed = started.elapsed().as_secs_f64();
+        let report = report.unwrap_or_else(|e| panic!("{spec}: {e}"));
+        let bytes: u64 = std::fs::read_dir(&output)
+            .unwrap()
+            .map(|entry| entry.unwrap().metadata().unwrap().len())
+            .sum();
+        println!(
+            "{spec}: {:.1} s of video, {} frames, {elapsed:.1} s, {:.1} MiB on disk",
+            built.compilation.duration,
+            report.frame_count,
+            bytes as f64 / 1048576.0
+        );
+        std::fs::remove_dir_all(output).unwrap();
+    }
+}

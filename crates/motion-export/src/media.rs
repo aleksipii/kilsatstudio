@@ -281,7 +281,7 @@ fn encode_files(
     check(cancel)?;
     let directory = fs::canonicalize(destination)?;
     let used = directory_bytes(&directory)?;
-    let remaining = MAX_BYTES.saturating_sub(used);
+    let remaining = MAX_OUTPUT_BYTES.saturating_sub(used);
     if remaining < 1024 {
         return Err(invalid("insufficient remaining video byte budget"));
     }
@@ -346,7 +346,7 @@ fn encode_files(
     manifest["video_codec"] = "h264".into();
     manifest["audio_codec"] = "aac".into();
     let bytes = bounded_json(&manifest, 8 * 1024 * 1024)?;
-    if used + length + bytes.len() as u64 > MAX_BYTES {
+    if used + length + bytes.len() as u64 > MAX_OUTPUT_BYTES {
         return Err(invalid("video export exceeds byte budget"));
     }
     fs::write(path, bytes)?;

@@ -818,14 +818,15 @@ mod tests {
         ))
     }
     #[test]
-    fn explicit_profile_accepts_full_hd_without_weakening_legacy_work_guards() {
+    fn explicit_profile_accepts_full_hd_and_keeps_its_own_limits() {
         let (script, rendered) = fixture(30.0, 1920, 1080, 24);
         let profile = StreamingProfile::full_hd_24();
         let (_, frames, working) =
             preflight(&script, &rendered, None, &profile, CaptionMode::Follow).unwrap();
         assert_eq!(frames, 720);
         assert!(working < MAX_BYTES);
-        assert!(sequence::preflight(&script, &rendered, None, true, CaptionMode::Follow).is_err());
+        // The PNG sequence accepts an ordinary half-minute Full HD scene too.
+        assert!(sequence::preflight(&script, &rendered, None, true, CaptionMode::Follow).is_ok());
         let (mut script, rendered) = fixture(60.0, 1920, 1080, 24);
         assert_eq!(
             preflight(&script, &rendered, None, &profile, CaptionMode::Follow)

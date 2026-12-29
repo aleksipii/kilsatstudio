@@ -187,6 +187,19 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
 - **Ei tarkistettu:** työnkulkua ei ole ajettu GitHubissa. Vaiheita 2–5 (fmt, clippy, test,
   `validate_library`) ei ajettu paikallisesti, koska raskaat cargo-buildit oli rajattu pois.
 
+**Jaksojen vientirajat ja puheeseen sovitus — 29.12.2026**, haara `fix/export-limit-speech-fit`.
+
+- Tavallinen "Tee jakso" -jakso kaatui vientiin (`keyframe/live-clip evaluation exceeds one
+  million work units`, noin 20 s kahdella hahmolla). Ruutusarjan työ-, pikseli- ja
+  levyrajat on mitoitettu rivieditorin pituuksille (`crates/motion-export`); muistirajat ja
+  live-kerrosten raja ennallaan. Koko projektin viennissä kuvituksen työ lasketaan
+  kohtauksittain. Mittaukset: [frame-export.md](../frame-export.md).
+- "dialogue exceeds scene": Vienti-näkymän "Sovita ajoitus puheeseen" siirtää ajoitusta
+  mitatun puheen mukaan yhtenä kumottavana muutoksena
+  (`motion_scene::event_edit::fit_speech`, sama sääntö kuin `retext_line`).
+- Ei tarkistettu: fyysisen ikkunan käyttö, oikea Kokoro/Piper-synteesi sovituksessa,
+  kymmenen minuutin projekti ja kuuden hahmon mittaus.
+
 ## Tarkistukset
 
 ```sh
