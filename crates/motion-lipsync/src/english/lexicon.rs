@@ -4,7 +4,13 @@ use flate2::read::GzDecoder;
 use std::io::Read;
 use std::sync::OnceLock;
 
+#[cfg(not(koeta_exclude_cmudict))]
 static DATA: &[u8] = include_bytes!("../../data/cmudict.txt.gz");
+/// Built without CMUdict: an empty gzip stream, so every word takes the fallback rules.
+#[cfg(koeta_exclude_cmudict)]
+static DATA: &[u8] = &[
+    0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+];
 
 /// Letter names and a few words CMUdict lacks, used only when CMUdict has no entry.
 const SUPPLEMENT: &[(&str, &str)] = &[

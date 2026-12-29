@@ -33,3 +33,7 @@ required-features = ["gpu"]
 [[example]]
 name = "gpu_scene_probe"
 required-features = ["gpu"]
+
+# Set by scripts/build_release_app.sh to build without the asset (licence exclusion).
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(koeta_exclude_anton)"] }

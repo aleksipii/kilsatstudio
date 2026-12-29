@@ -7,6 +7,7 @@ Contents/Resources/speech so Kokoro, Piper and Rhubarb work without any download
 """
 import hashlib
 import argparse
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -32,6 +33,14 @@ def app_icon():
     # ic09 is the standard 512-by-512 PNG representation in an ICNS container.
     entry = b'ic09' + struct.pack('>I', len(png) + 8) + png
     return b'icns' + struct.pack('>I', len(entry) + 8) + entry
+
+
+def license_record():
+    """The adjacent licence record checker (scripts are not an importable package)."""
+    spec = importlib.util.spec_from_file_location('license_record', Path(__file__).with_name('license_record.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def bundle_info():
@@ -85,9 +94,15 @@ def build_info(commit, arch, profile, speech=None):
     contents = ('No model weights, voice assets, Python runtime or Python dependencies included.\n'
                 if speech is None else
                 f'Bundled speech {speech[0]}: Python runtime, Kokoro model and English voices, '
-                f'Piper with the Finnish harri voice and Rhubarb; descriptor sha256 {speech[1]}.\n')
+                f'{"" if "-without-piper" in speech[0] else "Piper with the Finnish harri voice "}'
+                f'and Rhubarb; descriptor sha256 {speech[1]}.\n')
     return (f'Commit: {commit}\nArchitecture: {arch}\nProfile: {profile}\n'
             f'Koeta Studio {VERSION}; ad-hoc signed, not notarized.\n' + contents)
+
+
+def shipped_name(relative):
+    """Where a required repository file lands under Contents/Resources."""
+    return relative.replace('licenses/speech/', 'licenses/', 1) if relative.startswith('licenses/speech/') else relative
 
 
 def stage_bundle(repo, binary, destination, commit, arch, profile, gpu_probe=None, head_pose=None,
@@ -128,6 +143,9 @@ def stage_bundle(repo, binary, destination, commit, arch, profile, gpu_probe=Non
         source = repo / relative
         if not source.exists() or source.is_symlink():
             raise ValueError(f'missing or unsafe resource: {relative}')
+    if speech is not None:
+        # Licence texts that the bundled speech packages do not carry themselves.
+        required += license_record().supplied_files(repo)
     resources = destination / 'Contents/Resources'
     executable = destination / 'Contents/MacOS/studio-desktop'
     executable.parent.mkdir(parents=True)
@@ -140,7 +158,7 @@ def stage_bundle(repo, binary, destination, commit, arch, profile, gpu_probe=Non
         (resources / 'bin').mkdir(exist_ok=True)
         shutil.copy2(head_pose, resources / 'bin/head_pose')
     for relative in required:
-        source, target = repo / relative, resources / relative
+        source, target = repo / relative, resources / shipped_name(relative)
         target.parent.mkdir(parents=True, exist_ok=True)
         if source.is_dir():
             # Only small screenplay files: never accidentally bundle downloaded models.
@@ -178,6 +196,8 @@ def main():
     parser.add_argument('--head-pose', type=Path, help='Optional native local camera pose helper')
     parser.add_argument('--speech-bundle', type=Path,
                         help='Directory built by scripts/build_speech_bundle.py to ship inside the app')
+    parser.add_argument('--exclude-embedded', action='append', default=[],
+                        help='Asset the binary was built without (anton, cmudict); verified in the executables')
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--arch', choices=['arm64', 'x86_64', 'universal'], required=True)
@@ -188,6 +208,13 @@ def main():
     output = args.output.absolute()
     if output.suffix != '.zip' or output.exists():
         parser.error('output must be a new .zip file; existing output is never overwritten')
+    record = license_record().check(args.repo, args.speech_bundle,
+                                    [p for p in (args.binary, args.gpu_probe) if p is not None],
+                                    args.exclude_embedded)
+    if record['errors']:
+        parser.error('licence record check failed (scripts/license_record.py):\n  ' + '\n  '.join(record['errors']))
+    print(f"Licence record: {len(record['gaps'])} known notice gaps, {len(record['open_items'])} open owner "
+          'decisions; not approved for distribution.')
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='kilsat-package-') as temporary:
         bundle = stage_distribution(args.repo, args.binary, temporary,
