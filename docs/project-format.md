@@ -58,3 +58,16 @@ A project with an approved shot that stores a content digest
 is saved with `format_version: 5`, so a build without approval digests rejects
 it by version. Approvals made before digests existed have none, keep their old
 version and are never flagged as changed.
+
+A project with a locked scene camera (`composition.camera_lock: true`) is saved
+with `format_version: 6`, so a build without camera locks rejects it by version
+instead of rebuilding or reframing the scene. Unlocking every scene returns the
+project to its previous version.
+
+A lock covers the whole camera track of one scene, so all of its shots. While
+it is on, shot buttons and the composition editor do not change the camera, rule
+cameras are reported as suppressed, and a new story build keeps the locked track
+for the scene with the same id. A build that lacks that scene, or makes it
+shorter than the last locked key, is refused and the project stays unchanged.
+Locking writes current rule camera keys into the track so the picture does not
+change. Editing the screenplay text by hand can still change or remove the lock.

@@ -55,6 +55,7 @@ fn status_words(status: &Status) -> (String, bool) {
                 "Ei käytössä: käsin tehty kamera-avain kohdassa {} voittaa",
                 fmt_ui::sec(*at, 2)
             ),
+            Suppression::CameraLocked => "Ei käytössä: kohtauksen kamera on lukittu".into(),
             Suppression::AuthoredClipId { id } => {
                 format!("Ei käytössä: käsin tehty katkelma {id} voittaa")
             }

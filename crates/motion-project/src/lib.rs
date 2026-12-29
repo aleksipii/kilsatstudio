@@ -30,9 +30,12 @@ pub const RULE_PRECEDENCE_FORMAT_VERSION: u32 = 4;
 /// Saved when a shot record stores an approval digest, so that a build without
 /// approval digests rejects the file by version.
 pub const APPROVAL_FORMAT_VERSION: u32 = 5;
+/// Saved when a scene has a locked camera (`composition.camera_lock`), so
+/// that a build without the lock rejects the file by version.
+pub const CAMERA_LOCK_FORMAT_VERSION: u32 = 6;
 /// Saved when the screenplay holds caption edits (`project.speaker_names` or
 /// `composition.subtitles`), so that a build without them rejects the file by
-/// version. 6 is left for the camera lock.
+/// version.
 pub const SUBTITLE_EDITS_FORMAT_VERSION: u32 = 7;
 /// Most builder recipes one project may keep.
 pub const MAX_CHARACTER_RECIPES: usize = 256;
@@ -142,7 +145,9 @@ pub enum Error {
     Script(#[from] motion_script::Error),
     #[error("Project validation: {0}")]
     Validation(String),
-    #[error("Unsupported project format version {0}; supported versions are 1, 2, 3, 4, 5 and 7")]
+    #[error(
+        "Unsupported project format version {0}; supported versions are 1, 2, 3, 4, 5, 6 and 7"
+    )]
     UnsupportedVersion(u32),
 }
 
@@ -167,6 +172,7 @@ impl ProjectDocument {
     /// The format version this document is saved as:
     /// [`SUBTITLE_EDITS_FORMAT_VERSION`] when the screenplay has caption edits,
     /// else
+    /// [`CAMERA_LOCK_FORMAT_VERSION`] when a scene's camera is locked, else
     /// [`APPROVAL_FORMAT_VERSION`] when a shot record has an approval digest,
     /// else
     /// [`RULE_PRECEDENCE_FORMAT_VERSION`] when a screenplay rule uses
@@ -178,8 +184,15 @@ impl ProjectDocument {
         let precedence = script
             .as_ref()
             .is_some_and(|script| script.rules.values().any(|r| r.uses_precedence_keys()));
-        if script.is_some_and(|script| script.has_subtitle_edits()) {
+        let subtitles = script
+            .as_ref()
+            .is_some_and(|script| script.has_subtitle_edits());
+        let camera_lock =
+            script.is_some_and(|script| script.scenes.iter().any(|s| s.composition.camera_lock));
+        if subtitles {
             SUBTITLE_EDITS_FORMAT_VERSION
+        } else if camera_lock {
+            CAMERA_LOCK_FORMAT_VERSION
         } else if self.production.has_approval_digests() {
             APPROVAL_FORMAT_VERSION
         } else if precedence {
@@ -456,6 +469,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         || version == u64::from(BONE_LAYERS_FORMAT_VERSION)
         || version == u64::from(RULE_PRECEDENCE_FORMAT_VERSION)
         || version == u64::from(APPROVAL_FORMAT_VERSION)
+        || version == u64::from(CAMERA_LOCK_FORMAT_VERSION)
         || version == u64::from(SUBTITLE_EDITS_FORMAT_VERSION)
     {
         let mut document: ProjectDocument = serde_json::from_slice(bytes)?;
@@ -472,7 +486,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         return Err(match u32::try_from(version) {
             Ok(v) => Error::UnsupportedVersion(v),
             Err(_) => Error::Validation(format!(
-                "unsupported project format version {version}; supported versions are 1, 2, 3, 4, 5 and 7"
+                "unsupported project format version {version}; supported versions are 1, 2, 3, 4, 5, 6 and 7"
             )),
         });
     };
@@ -720,10 +734,10 @@ mod tests {
         let decoded = decode(&encode(&doc).unwrap()).unwrap();
         assert_eq!(decoded.source, SOURCE);
         assert_eq!(decoded.assets, doc.assets);
-        assert!(decode(br#"{"format_version":6,"future_field":true}"#)
+        assert!(decode(br#"{"format_version":8,"future_field":true}"#)
             .unwrap_err()
             .to_string()
-            .contains("version 6"));
+            .contains("version 8"));
         assert!(decode(&vec![b' '; MAX_DOCUMENT_BYTES + 1]).is_err());
         assert!(ProjectDocument::new("invalid yaml: [").is_err());
     }
