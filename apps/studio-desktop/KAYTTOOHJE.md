@@ -399,6 +399,11 @@ Jos se puuttuu, sovellus kertoo siitä ja arviopainikkeet ovat poissa käytöst�
 ei asenneta. Puheen valmistelu toimii silti. Muokkaa tällöin suun muotoja käsin
 aikajanan Suu-riveillä, kun kohtauksen ääni on valmisteltu.
 
+Suomenkielisessä repliikissä voit kirjoittaa numeroita, hintoja ja yleisiä yksiköitä ja
+lyhenteitä (`25 €`, `klo 14.30`, `3 kg`, `esim.`). Ääni lukee ne sanoina ja tekstitys
+säilyttää kirjoitetun muodon. Lukuja ei taivuteta eikä järjestyslukuja muodosteta:
+kirjoita esimerkiksi "kahdellakymmenellä viidellä" tai "ensimmäisestä" sanoina.
+
 ### Nimen ääntämisen korjaaminen
 
 Avaa vaiheen 3 Puhe-välilehdeltä Ääntäminen. Kirjoita sana tai nimi ja kohtaan

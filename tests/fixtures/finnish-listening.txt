@@ -1,0 +1,16 @@
+# K03 Finnish listening set. One sentence per line: id | focus | text
+N1 | nimet | Aino, Väinö ja Yrjö tulivat Jyväskylästä.
+N2 | nimet | Kyllikki soitti Pekka Hämäläiselle Seinäjoelle.
+N3 | nimet | Matti & Teppo tapasivat Søren Muñozin.
+U1 | numerot | Se maksaa 25 euroa.
+U2 | numerot | Lippu maksaa 12,50 € ja lapsilta 1 €.
+U3 | numerot | Olen syntynyt vuonna 1987, ja meitä oli 101.
+U4 | numerot ja aika | Nähdään klo 14.30, n. 5 min kuluttua.
+U5 | yksiköt | Ulkona on -5 °C, ja ajoimme 100 km/h.
+U6 | yksiköt ja lyhenteet | Osta esim. 3 kg perunoita, 2 l maitoa jne.
+U7 | rajatapaus | Hän sai sen 25:llä eurolla 1. kerroksesta.
+P1 | pitkät vokaalit | Tuli, tuuli ja tulli; sää on tyyni työmaalla.
+P2 | pitkät vokaalit | Hän tapaa isää, joka tappaa aikaa saareen soutaen.
+K1 | kaksoiskonsonantit | Kato, katto, kukka ja kuka; tapaamme Annan kanssa.
+K2 | kaksoiskonsonantit | Mummo ja pappa keittävät kahvia keittiössä.
+K3 | äng-äänne | Kengät jäivät Helsingin kenkäkauppaan.

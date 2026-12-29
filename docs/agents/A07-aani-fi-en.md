@@ -175,6 +175,21 @@ viseemikuvaus ja esimerkit.
   vanhentuneita käännösvirheitä (ratkesi koskemalla lähteisiin).
 - Seuraavaksi: käyttäjän katselmus oikeassa ikkunassa ja yhdistämislupa.
 
+### A07 / K03 suomen puhe — 29.12.2026
+- Tila: review (ihmisen kuuntelu auki)
+- Omistaja: A07
+- Tehty: haara `feat/koeta-k03-suomi-puhe`. Havaittu vika: rivi, jossa on numero,
+  jätti suun lepoon; paketin eSpeak luki `25 €`, `5 km`, `esim.` ja `25:llä` väärin.
+  `motion_lipsync::finnish_text::spoken_form` avaa numerot, yksiköt ja lyhenteet
+  sekä puheäänelle että suun arviolle; tekstitys säilyy. Ulkomaisten nimien kirjaimet
+  saavat suun muodon. Kuunteluaineisto `scripts/finnish_listening_kit.py`.
+- Tarkistettu (macOS, paikallisesti): fmt, check, clippy (0 varoitusta),
+  `cargo test --workspace` 2103 läpäisi, 0 epäonnistui, 18 ohitettu. Aineisto ajettu
+  asennetulla Piper Harri -paketilla: 15 WAVia, foneemit katsottu eSpeakista.
+- Tekemättä: kukaan ei ole kuunnellut WAVeja; Piperin valintaa ei kokeiltu
+  sovelluksen ikkunassa; suun ajoitusta ei mitattu; lukuja ei taivuteta eikä
+  järjestyslukuja muodosteta ([finnish-speech.md](../finnish-speech.md)).
+
 ## Tarkistukset
 
 ```sh

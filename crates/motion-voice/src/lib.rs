@@ -118,6 +118,20 @@ fn hound_reader(
     }
     Ok(r)
 }
+/// What a voice reads for a written line: the project's respellings, and for
+/// Finnish the numbers, units and abbreviations as words. Captions keep `text`.
+pub fn spoken_text(
+    pronunciations: &std::collections::BTreeMap<String, String>,
+    text: &str,
+    language: &str,
+) -> String {
+    let text = motion_script::respell(pronunciations, text);
+    if language == "fi-fi" {
+        motion_script::finnish_spoken_form(&text)
+    } else {
+        text
+    }
+}
 /// Deterministic IDs follow scene/event order; imported paths resolve against project root.
 pub fn dialogue_jobs(
     script: &Script,
@@ -153,8 +167,11 @@ pub fn dialogue_jobs(
                 actor: actor.clone(),
                 at: *at,
                 request: SpeechRequest {
-                    // What the voice reads; captions keep the written text.
-                    text: motion_script::respell(&script.pronunciations, text),
+                    // Imported audio keeps the text its saved timings are bound to.
+                    text: match audio {
+                        Some(_) => motion_script::respell(&script.pronunciations, text),
+                        None => spoken_text(&script.pronunciations, text, &settings.language),
+                    },
                     voice: settings,
                 },
                 imported_audio: audio.as_ref().map(|p| root.join(p)),
@@ -174,6 +191,23 @@ mod tests {
         assert_eq!(jobs[0].request.voice.preset, "af_heart");
         assert_eq!(jobs[1].at, 5.0);
         assert_eq!(jobs[0].request.voice.style.as_deref(), Some("happy"));
+    }
+    #[test]
+    fn finnish_voice_reads_words_and_the_screenplay_keeps_the_written_form() {
+        let script = motion_script::parse(
+            "characters:\n  AINO: {asset: a, voice: {provider: piper, preset: piper_harri, language: fi-fi, speed: 1.0}}\n  EMMA: {asset: b, voice: {provider: kokoro, preset: af_heart, language: en-us, speed: 1.0}}\nscenes:\n  - id: scene\n    duration: 20.0\n    events:\n      - {type: speak, at: 0.0, actor: AINO, text: \"Se maksaa 25 €.\"}\n      - {type: speak, at: 5.0, actor: EMMA, text: \"It is 25 €.\"}\n      - {type: speak, at: 10.0, actor: AINO, text: \"25 €\", audio: a.wav}\n",
+        )
+        .unwrap();
+        let jobs = dialogue_jobs(&script, std::path::Path::new(".")).unwrap();
+        let texts: Vec<_> = jobs.iter().map(|job| job.request.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            ["Se maksaa kaksikymmentäviisi euroa.", "It is 25 €.", "25 €"]
+        );
+        let Event::Speak { text, .. } = &script.scenes[0].events[0] else {
+            panic!("expected speech");
+        };
+        assert_eq!(text, "Se maksaa 25 €.");
     }
 }
 
