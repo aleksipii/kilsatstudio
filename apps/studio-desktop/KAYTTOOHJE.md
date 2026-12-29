@@ -348,6 +348,22 @@ vielä takaa ammattitason taiteellista lopputulosta tai viiden minuutin tuotanto
 Käsikirjoituksen YAML-avainsanat ovat englanniksi, vuorosanat voivat olla suomea
 tai englantia.
 
+### Sääntöjen ehdotukset ja niiden poistaminen
+
+Jos käsikirjoituksessa on animaatiosääntöjä (`rules:`), vaiheen 3 Muokkaa-välilehdellä
+näkyy **Sääntöjen ehdotukset**: valitun kohtauksen jokainen säännön tekemä lisäys, sen
+aika, lähtösääntö ja käynnistävä tapahtuma. Jos lisäys ei ole käytössä, syy näkyy
+(esimerkiksi käsin tehty kamera-avain voittaa). Aikajanan tapahtumat ovat
+käsikirjoituksen omia eivätkä näy tässä luettelossa.
+
+**Näytä** siirtää toistopään lisäyksen kohtaan. **Poista käytöstä** kytkee säännön pois
+(`enabled: false`), ja **Ota käyttöön** palauttaa sen. **Poista sääntö** poistaa sen
+kokonaan. Nämä koskevat säännön kaikkia lisäyksiä koko käsikirjoituksessa; yksittäistä
+lisäystä ei voi vielä poistaa. Kukin toiminto on yksi Kumoa-askel. Valinta tallentuu
+käsikirjoitukseen, joten se säilyy tarkistuksessa, viennissä ja yhden kohtauksen
+automaattiohjauksessa, joka lisää kohtauksia vanhojen perään. **Tee jakso** korvaa
+projektin kokonaan, joten se ei säilytä aiempia sääntöjä eikä käsin tehtyjä muutoksia.
+
 ## 7. Puhe ja suomenkielinen ääni
 
 Valitse hahmon puheääni vaiheessa 2 Hahmot ja paikat (tai vaiheen 3 Puhe-välilehdellä). Suomen puhe käyttää Piperiä ja
@@ -442,6 +458,10 @@ Punainen virheilmoitus kertoo, mikä vaihe epäonnistui.
 
 Muokkaus estyy toiston tai taustatyön aikana: keskeytä toisto tai odota työn
 valmistumista. MotionScript-muokkauksen jälkeen paina Tarkista.
+Kun kirjoitat MotionScript-tekstiä, näyttämö näyttää viimeksi tarkistetun version,
+merkittynä **Esikatselu on vanhentunut**. Vienti, toisto ja muokkaus ovat pois
+käytöstä, kunnes Tarkista onnistuu, joten vanhaa versiota ei voi viedä vahingossa.
+Jos tarkistus epäonnistuu, vanha kuva jää näkyviin. Toisen projektin avaaminen poistaa sen.
 
 MotionScript-näkymän (asiantuntijatyökalut) **Muotoile** kirjoittaa YAMLin yhtenäiseen muotoon:
 osiot omille riveilleen ja lyhyet avainkehykset, pisteet ja värit yhdelle

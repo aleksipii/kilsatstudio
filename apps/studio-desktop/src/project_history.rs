@@ -151,6 +151,7 @@ pub(crate) struct History {
     undo: VecDeque<Entry>,
     redo: VecDeque<Entry>,
     bytes: usize,
+    epoch: u64,
 }
 impl History {
     pub fn new(_initial: &str) -> Self {
@@ -158,12 +159,18 @@ impl History {
             undo: VecDeque::new(),
             redo: VecDeque::new(),
             bytes: 0,
+            epoch: 0,
         }
     }
     pub fn reset(&mut self, _source: &str) {
         self.undo.clear();
         self.redo.clear();
         self.bytes = 0;
+        self.epoch += 1;
+    }
+    /// Changes whenever another project replaces this one.
+    pub fn epoch(&self) -> u64 {
+        self.epoch
     }
     pub fn record(&mut self, before: Snapshot, after: Snapshot) {
         if before == after {
