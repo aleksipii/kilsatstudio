@@ -7,8 +7,9 @@
 //! rounded down so they never fall after the frame they name.
 //!
 //! The text is the screenplay's, not the drawn form: it is not upper-cased or
-//! line-wrapped and is not limited to the bundled caption font. Speaker names are
-//! the character ids. Writing a sidecar is an explicit request, so it does not
+//! line-wrapped and is not limited to the bundled caption font, but authored line
+//! breaks are kept. Speakers are named by `project.speaker_names`, else by
+//! character id; sound captions have no speaker. Writing a sidecar is an explicit request, so it does not
 //! depend on `project.captions` or [`CaptionMode`].
 use super::*;
 use motion_scene::SequenceTimeline;
@@ -63,10 +64,16 @@ fn place(
     out: &mut Vec<Placed>,
 ) {
     for cue in captions::cues_for_scene(script, scene_index, manifest) {
+        let speaker = script
+            .project
+            .speaker_names
+            .get(&cue.speaker)
+            .cloned()
+            .unwrap_or(cue.speaker);
         let start = first_sample(cue.start).min(scene_samples);
         let end = first_sample(cue.end).min(scene_samples);
         out.push(Placed {
-            speaker: cue.speaker,
+            speaker,
             text: cue.text,
             start: scene_start + start,
             end: scene_start + end,
@@ -156,27 +163,51 @@ fn format_cues(mut cues: Vec<Placed>, fps: u32, format: SubtitleFormat) -> Subti
         }
         cue_count += 1;
         estimated_count += usize::from(cue.estimated);
-        let (speaker, line) = (one_line(&cue.speaker), one_line(&cue.text));
+        let speaker = one_line(&cue.speaker);
+        // Authored breaks stay; blank lines, which would end a cue, are dropped.
+        let lines: Vec<String> = cue
+            .text
+            .lines()
+            .map(one_line)
+            .filter(|line| !line.is_empty())
+            .collect();
+        let escape: fn(&str) -> String = match format {
+            SubtitleFormat::Srt => escape_srt,
+            SubtitleFormat::WebVtt => escape_vtt,
+        };
+        let line = lines
+            .iter()
+            .map(|line| escape(line))
+            .collect::<Vec<_>>()
+            .join("\n");
         match format {
             SubtitleFormat::Srt => {
                 if cue_count > 1 {
                     text.push('\n');
                 }
+                let name = if speaker.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}: ", escape_srt(&speaker))
+                };
                 text.push_str(&format!(
-                    "{cue_count}\n{} --> {}\n{}: {}\n",
+                    "{cue_count}\n{} --> {}\n{name}{line}\n",
                     timestamp(start, ','),
                     timestamp(end, ','),
-                    escape_srt(&speaker),
-                    escape_srt(&line)
                 ));
             }
-            SubtitleFormat::WebVtt => text.push_str(&format!(
-                "\n{} --> {}\n<v {}>{}</v>\n",
-                timestamp(start, '.'),
-                timestamp(end, '.'),
-                escape_vtt(&speaker),
-                escape_vtt(&line)
-            )),
+            SubtitleFormat::WebVtt => {
+                let body = if speaker.is_empty() {
+                    line
+                } else {
+                    format!("<v {}>{line}</v>", escape_vtt(&speaker))
+                };
+                text.push_str(&format!(
+                    "\n{} --> {}\n{body}\n",
+                    timestamp(start, '.'),
+                    timestamp(end, '.'),
+                ));
+            }
         }
     }
     Subtitles {

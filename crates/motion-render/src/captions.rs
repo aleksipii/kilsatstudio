@@ -95,27 +95,35 @@ pub fn text_width(text: &str, font_size: f64) -> f64 {
         .sum()
 }
 
-/// Deterministic greedy word wrap. A single word wider than `max_width` is an
-/// error: it is never split or clipped.
+/// Deterministic greedy word wrap. A newline is an authored line break and is
+/// kept. A single word wider than `max_width` is an error: it is never split or
+/// clipped.
 pub fn wrap_caption(
     style: &CaptionStyle,
     text: &str,
     max_width: f64,
 ) -> Result<Vec<String>, Error> {
-    let display = caption_display_text(style, text)?;
     let mut lines: Vec<String> = Vec::new();
-    for word in display.split(' ').filter(|w| !w.is_empty()) {
-        if text_width(word, style.font_size) > max_width {
-            return Err(caption_error(format!(
-                "caption word {word:?} is wider than the maximum line width; reduce font_size or increase max_width"
-            )));
-        }
-        match lines.last_mut() {
-            Some(line) if text_width(&format!("{line} {word}"), style.font_size) <= max_width => {
-                line.push(' ');
-                line.push_str(word);
+    for authored in text.split('\n') {
+        let display = caption_display_text(style, authored)?;
+        let first = lines.len();
+        for word in display.split(' ').filter(|w| !w.is_empty()) {
+            if text_width(word, style.font_size) > max_width {
+                return Err(caption_error(format!(
+                    "caption word {word:?} is wider than the maximum line width; reduce font_size or increase max_width"
+                )));
             }
-            _ => lines.push(word.to_owned()),
+            let continues = lines.len() > first;
+            match lines.last_mut() {
+                Some(line)
+                    if continues
+                        && text_width(&format!("{line} {word}"), style.font_size) <= max_width =>
+                {
+                    line.push(' ');
+                    line.push_str(word);
+                }
+                _ => lines.push(word.to_owned()),
+            }
         }
     }
     if lines.len() > MAX_LINES {
@@ -354,6 +362,13 @@ mod tests {
             let next = pair[1].split(' ').next().unwrap();
             assert!(text_width(&format!("{} {next}", pair[0]), s.font_size) > max);
         }
+        assert_eq!(
+            wrap_caption(&s, "hey stan\nwhat", 100_000.0).unwrap(),
+            ["HEY STAN", "WHAT"]
+        );
+        let broken = wrap_caption(&s, &format!("hey\n{text}"), max).unwrap();
+        assert_eq!(broken[0], "HEY");
+        assert_eq!(broken[1..], lines[..]);
         let error = wrap_caption(&s, "supercalifragilistic", 100.0).unwrap_err();
         assert!(error.to_string().contains("wider than"));
     }

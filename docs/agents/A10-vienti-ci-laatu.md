@@ -200,6 +200,15 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
 - Ei tarkistettu: fyysisen ikkunan käyttö, oikea Kokoro/Piper-synteesi sovituksessa,
   kymmenen minuutin projekti ja kuuden hahmon mittaus.
 
+**K23 tekstitysten muokkaus — 29.12.2026**, haara `feat/koeta-k23-tekstityseditori`.
+
+- Vienti-vaiheen "Muokkaa tekstityksiä": rivinvaihdot, puhujien näyttönimet (SRT/WebVTT)
+  ja äänikuvaukset, yksi kumousaskel. Sama repliikkisuunnitelma videon tekstityksille ja
+  tiedostoille; `.kilsat`-versio 7 vain kun muokkauksia on ([captions.md](../captions.md)).
+- Tarkistettu: työtilan testit; FFmpeg luki testin SRT- ja WebVTT-tiedostot.
+- Avoin: tiedostoja ei ole avattu mediasoittimessa eikä näkymää kokeiltu ikkunassa, joten
+  K23:n hyväksymisehto ei ole vielä täyttynyt.
+
 ## Tarkistukset
 
 ```sh

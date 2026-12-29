@@ -30,6 +30,10 @@ pub const RULE_PRECEDENCE_FORMAT_VERSION: u32 = 4;
 /// Saved when a shot record stores an approval digest, so that a build without
 /// approval digests rejects the file by version.
 pub const APPROVAL_FORMAT_VERSION: u32 = 5;
+/// Saved when the screenplay holds caption edits (`project.speaker_names` or
+/// `composition.subtitles`), so that a build without them rejects the file by
+/// version. 6 is left for the camera lock.
+pub const SUBTITLE_EDITS_FORMAT_VERSION: u32 = 7;
 /// Most builder recipes one project may keep.
 pub const MAX_CHARACTER_RECIPES: usize = 256;
 pub const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
@@ -138,7 +142,7 @@ pub enum Error {
     Script(#[from] motion_script::Error),
     #[error("Project validation: {0}")]
     Validation(String),
-    #[error("Unsupported project format version {0}; supported versions are 1, 2, 3, 4 and 5")]
+    #[error("Unsupported project format version {0}; supported versions are 1, 2, 3, 4, 5 and 7")]
     UnsupportedVersion(u32),
 }
 
@@ -161,6 +165,8 @@ impl ProjectDocument {
         Ok(document)
     }
     /// The format version this document is saved as:
+    /// [`SUBTITLE_EDITS_FORMAT_VERSION`] when the screenplay has caption edits,
+    /// else
     /// [`APPROVAL_FORMAT_VERSION`] when a shot record has an approval digest,
     /// else
     /// [`RULE_PRECEDENCE_FORMAT_VERSION`] when a screenplay rule uses
@@ -168,9 +174,13 @@ impl ProjectDocument {
     /// [`BONE_LAYERS_FORMAT_VERSION`] when it has recipes or bone layers,
     /// otherwise [`FORMAT_VERSION`].
     pub fn saved_format_version(&self) -> u32 {
-        let precedence = motion_script::parse(&self.source)
-            .is_ok_and(|script| script.rules.values().any(|r| r.uses_precedence_keys()));
-        if self.production.has_approval_digests() {
+        let script = motion_script::parse(&self.source).ok();
+        let precedence = script
+            .as_ref()
+            .is_some_and(|script| script.rules.values().any(|r| r.uses_precedence_keys()));
+        if script.is_some_and(|script| script.has_subtitle_edits()) {
+            SUBTITLE_EDITS_FORMAT_VERSION
+        } else if self.production.has_approval_digests() {
             APPROVAL_FORMAT_VERSION
         } else if precedence {
             RULE_PRECEDENCE_FORMAT_VERSION
@@ -446,6 +456,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         || version == u64::from(BONE_LAYERS_FORMAT_VERSION)
         || version == u64::from(RULE_PRECEDENCE_FORMAT_VERSION)
         || version == u64::from(APPROVAL_FORMAT_VERSION)
+        || version == u64::from(SUBTITLE_EDITS_FORMAT_VERSION)
     {
         let mut document: ProjectDocument = serde_json::from_slice(bytes)?;
         if version == u64::from(FORMAT_VERSION)
@@ -461,7 +472,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         return Err(match u32::try_from(version) {
             Ok(v) => Error::UnsupportedVersion(v),
             Err(_) => Error::Validation(format!(
-                "unsupported project format version {version}; supported versions are 1, 2, 3, 4 and 5"
+                "unsupported project format version {version}; supported versions are 1, 2, 3, 4, 5 and 7"
             )),
         });
     };

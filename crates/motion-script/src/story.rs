@@ -1359,6 +1359,7 @@ pub fn compile_story(
             width: STORY_WIDTH,
             height: STORY_HEIGHT,
             captions,
+            speaker_names: BTreeMap::new(),
         },
         characters,
         scenes,
