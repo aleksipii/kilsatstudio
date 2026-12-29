@@ -541,7 +541,11 @@ pub(crate) fn build_with(
     project: &ProjectContent,
 ) -> Result<Built, Vec<StoryIssue>> {
     let library = library(project).map_err(catalog_error)?;
-    let compilation = story::compile_story(text, &library.catalog, measured)?;
+    let mut compilation = story::compile_story(text, &library.catalog, measured)?;
+    // The story format has no pronunciations: keep the open project's own.
+    if let Some(script) = &project.script {
+        compilation.script.pronunciations = script.pronunciations.clone();
+    }
     let source =
         motion_script::to_source(&compilation.script).map_err(|e| catalog_error(e.to_string()))?;
     if source.len() > MAX_SOURCE_BYTES {

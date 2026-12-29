@@ -303,6 +303,7 @@ impl Studio {
                         self.set_expert(true);
                     }
                 }
+                self.pronunciation_ui(ui);
                 egui::CollapsingHeader::new("Valitun repliikin ääni ja aaltomuoto").show(
                     ui,
                     |ui| {
