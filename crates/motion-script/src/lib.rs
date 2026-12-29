@@ -2,6 +2,7 @@
 mod acting;
 mod audio_mix;
 pub mod auto_direction;
+mod camera_lock;
 mod camera_presets;
 pub mod compiler;
 mod continuity;
@@ -36,6 +37,7 @@ pub use acting::{
 pub use audio_mix::{
     apply_audio_mix, AudioMix, AudioTrack, Ducking, TrackSettings, MAX_DUCK_RAMP_SECONDS,
 };
+pub use camera_lock::{keep_locked_cameras, set_camera_lock, LockedCameraError};
 pub use camera_presets::{apply_camera_preset, camera_preset_keys, CameraPreset};
 pub use continuity::{
     check_continuity, ContinuityCheck, ContinuityNote, ContinuityRules, ContinuitySeverity,
@@ -260,6 +262,10 @@ pub struct Composition {
     pub background_color: String,
     pub background_keys: Vec<BackgroundKey>,
     pub camera: Vec<CameraKey>,
+    /// The scene's camera is locked: shot buttons, camera edits, rule cameras
+    /// and a new story build keep `camera` as it is (see `camera_lock`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub camera_lock: bool,
     pub layers: BTreeMap<String, Layer>,
     /// Draw actors on the same `layers.z` by depth: the one standing lower
     /// on screen (nearer the camera) is painted in front. Off by default, so
@@ -417,6 +423,7 @@ impl Default for Composition {
             background_color: "#181f2c".into(),
             background_keys: vec![],
             camera: vec![],
+            camera_lock: false,
             layers: BTreeMap::new(),
             depth_sort: false,
             actor_tracks: BTreeMap::new(),
@@ -1074,6 +1081,7 @@ pub fn apply_scene_settings_with_composition(
             .scenes
             .get_mut(scene_index)
             .ok_or_else(missing_event)?;
+        camera_lock::guard(&scene.id, &scene.composition, &composition)?;
         scene.id = scene_id.into();
         scene.duration = duration_seconds;
         scene.composition = composition;
@@ -1090,11 +1098,12 @@ pub fn apply_composition(
     composition: Composition,
 ) -> Result<String, Error> {
     edit_source(source, |candidate| {
-        candidate
+        let scene = candidate
             .scenes
             .get_mut(scene_index)
-            .ok_or_else(missing_event)?
-            .composition = composition;
+            .ok_or_else(missing_event)?;
+        camera_lock::guard(&scene.id, &scene.composition, &composition)?;
+        scene.composition = composition;
         Ok(())
     })
 }

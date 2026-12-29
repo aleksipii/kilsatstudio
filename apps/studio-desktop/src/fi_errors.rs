@@ -283,6 +283,10 @@ const TEMPLATES: &[(&str, &str)] = &[
 
 /// (English phrase, Finnish replacement), matched case-sensitively in order.
 const PHRASES: &[(&str, &str)] = &[
+    (
+        "the camera is locked; unlock it before changing the camera",
+        "kamera on lukittu; avaa lukitus ennen kameran muuttamista",
+    ),
     ("must be finite", "täytyy olla äärellinen luku"),
     ("must be positive", "täytyy olla positiivinen"),
     ("must not be empty", "ei saa olla tyhjä"),

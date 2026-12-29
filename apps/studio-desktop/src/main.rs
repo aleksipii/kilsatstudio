@@ -3062,7 +3062,9 @@ impl Studio {
                         self.story_issues = issues;
                     }
                     Ok(built) => match purpose {
-                        story_worker::StoryPurpose::Draft => self.apply_story(*built),
+                        story_worker::StoryPurpose::Draft => {
+                            self.apply_story(*built);
+                        }
                         story_worker::StoryPurpose::SpeechCheck => {
                             self.story_issues.clear();
                             self.submit_story_speech();
@@ -3073,9 +3075,17 @@ impl Studio {
             }
         }
     }
-    fn apply_story(&mut self, built: story_import::Built) {
+    /// `false` when a camera lock blocked the build; nothing was changed.
+    fn apply_story(&mut self, built: story_import::Built) -> bool {
         self.story_issues.clear();
         let mut document = built.document;
+        let kept = match camera_framing::keep_locks(&self.source, &mut document) {
+            Ok(kept) => kept,
+            Err(error) => {
+                self.set_error(error);
+                return false;
+            }
+        };
         let compilation = built.compilation;
         self.story_review = Some(
             compilation
@@ -3122,11 +3132,14 @@ impl Studio {
             motion_script::story::StoryTiming::Estimated => "Repliikkien kestot ovat tekstistä arvioituja: valmistele puhe ja tarkista ajoitus ennen vientiä.",
             motion_script::story::StoryTiming::Supplied => "Jokainen repliikki on ajoitettu oikean puheen mitatun keston mukaan ja käyttää omaa WAV-tiedostoaan. Tallenna projekti samaan projektikansioon.",
         };
-        let notes = if compilation.notes.is_empty() {
+        let mut notes = if compilation.notes.is_empty() {
             String::new()
         } else {
             format!(" Huomiot: {}", compilation.notes.join("; "))
         };
+        if let Some(kept) = kept {
+            notes = format!(" {kept}{notes}");
+        }
         self.status = format!(
             "Animaatio luotu käsikirjoituksesta: {} kohtausta, {} otosta, {} repliikkiä, {:.1} s. {timing} Kumoa palauttaa edellisen projektin.{notes}",
             compilation.script.scenes.len(),
@@ -3134,6 +3147,7 @@ impl Studio {
             compilation.lines.len(),
             fmt_ui::Num(compilation.duration)
         );
+        true
     }
     fn story_project(&self) -> story_import::ProjectContent {
         story_import::ProjectContent::new(
@@ -3968,8 +3982,13 @@ impl Studio {
         ui.separator();
         ui.label(egui::RichText::new("Kamera ja kuvakoko").strong());
         let enabled = self.editing_idle() && !self.setup_busy && !self.scene_playing();
+        let locked = self
+            .script
+            .as_ref()
+            .and_then(|script| script.scenes.get(self.scene_index))
+            .is_some_and(|scene| scene.composition.camera_lock);
         let mut selected = None;
-        ui.add_enabled_ui(enabled, |ui| {
+        ui.add_enabled_ui(enabled && !locked, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for shot in camera_framing::Shot::ALL {
                     if ui.button(shot.label()).on_hover_text(shot.hint()).clicked() {
@@ -3982,6 +4001,21 @@ impl Studio {
         if let Some(shot) = selected {
             self.apply_camera_shot(shot);
         }
+        if let Some(lock) = camera_framing::lock_ui(ui, locked, enabled) {
+            self.set_camera_lock(lock);
+        }
+    }
+    fn set_camera_lock(&mut self, locked: bool) {
+        let result = motion_script::set_camera_lock(&self.source, self.scene_index, locked)
+            .map_err(|error| error.to_string());
+        self.apply_artist_source(
+            result,
+            if locked {
+                "Kamera lukittu tässä kohtauksessa. Kumoa peruu."
+            } else {
+                "Kameran lukitus avattu. Kumoa peruu."
+            },
+        );
     }
 
     fn head_controls_ui(&mut self, ui: &mut egui::Ui) {
@@ -4677,7 +4711,9 @@ impl Studio {
                     match result {
                         Ok(ready) => {
                             let elapsed = ready.elapsed.as_secs_f64();
-                            self.apply_story(ready.built);
+                            if !self.apply_story(ready.built) {
+                                continue;
+                            }
                             self.status = format!(
                                 "{} Puheen valmistelu {:.1} s.",
                                 self.status,
@@ -5403,7 +5439,10 @@ impl Studio {
         self.voices = speech.kokoro_voices.to_string_lossy().into_owned();
         self.cache = speech.kokoro_cache.to_string_lossy().into_owned();
         self.revision = speech.kokoro_revision.clone();
-        self.piper_config_path = speech.piper_profile.to_string_lossy().into_owned();
+        // A bundle without Piper keeps whatever local profile the user has chosen.
+        if let Some(path) = &speech.piper_profile {
+            self.piper_config_path = path.to_string_lossy().into_owned();
+        }
         self.native_alignment.use_executable(&speech.rhubarb);
         if let Some((ffmpeg, _)) = &speech.ffmpeg {
             if self.ffmpeg_path.trim().is_empty() {
@@ -5419,10 +5458,10 @@ impl Studio {
             cache: speech.kokoro_cache.clone(),
             revision: speech.kokoro_revision.clone(),
         });
-        self.setup_status = if speech.ffmpeg.is_some() {
-            "Puhe ja vienti ovat valmiina: Kokoro (englanti), Piper (suomi), Rhubarb ja FFmpeg tulevat sovelluksen mukana. Mitään ei tarvitse ladata."
-        } else {
-            "Puhe on valmiina: Kokoro (englanti), Piper (suomi) ja Rhubarb tulevat sovelluksen mukana. Mitään ei tarvitse ladata."
+        self.setup_status = match (speech.piper_profile.is_some(), speech.ffmpeg.is_some()) {
+            (true, true) => "Puhe ja vienti ovat valmiina: Kokoro (englanti), Piper (suomi), Rhubarb ja FFmpeg tulevat sovelluksen mukana. Mitään ei tarvitse ladata.",
+            (true, false) => "Puhe on valmiina: Kokoro (englanti), Piper (suomi) ja Rhubarb tulevat sovelluksen mukana. Mitään ei tarvitse ladata.",
+            (false, _) => "Englanninkielinen puhe on valmiina: Kokoro ja Rhubarb tulevat sovelluksen mukana. Suomen puheääni ei ole tässä paketissa.",
         }
         .into();
         self.bundled_speech = Some(speech);
@@ -5430,7 +5469,11 @@ impl Studio {
     fn kokoro_setup_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(speech) = &self.bundled_speech {
             ui.heading("Puhe · valmiina sovelluksessa");
-            ui.label("Kokoro (englanti), Piper ja harri-ääni (suomi) sekä Rhubarb-suuajoitus tulevat sovelluksen mukana. Asennusta tai latauksia ei tarvita; kaikki toimii paikallisesti ilman verkkoa.");
+            ui.label(if speech.piper_profile.is_some() {
+                "Kokoro (englanti), Piper ja harri-ääni (suomi) sekä Rhubarb-suuajoitus tulevat sovelluksen mukana. Asennusta tai latauksia ei tarvita; kaikki toimii paikallisesti ilman verkkoa."
+            } else {
+                "Kokoro (englanti) ja Rhubarb-suuajoitus tulevat sovelluksen mukana. Suomen puheääni ei ole tässä paketissa."
+            });
             ui.weak(match &speech.ffmpeg {
                 Some((_, version)) => format!(
                     "Paketti {} · Rhubarb {} · FFmpeg {version}",
@@ -11038,7 +11081,7 @@ mod scene_preview_tests {
             kokoro_voices: "/App/speech/kokoro/voices".into(),
             kokoro_revision: "rev:freeze".into(),
             kokoro_cache: "/Support/kokoro-cache".into(),
-            piper_profile: "/Support/piper-profile.json".into(),
+            piper_profile: Some("/Support/piper-profile.json".into()),
             rhubarb: "/App/speech/rhubarb/rhubarb".into(),
             rhubarb_version: "1.14.0".into(),
             ffmpeg: Some(("/App/speech/ffmpeg/bin/ffmpeg".into(), "9.0.2".into())),
@@ -13543,6 +13586,26 @@ mod hand_prop_workflow_tests {
         studio.apply_artist_source(Ok("x".repeat(MAX_SOURCE_BYTES + 1)), "must not succeed");
         assert_eq!(studio.snapshot(), before);
         assert!(!studio.history.can_undo());
+    }
+    #[test]
+    fn locking_and_unlocking_the_camera_are_one_undo_step_each() {
+        let mut studio = studio();
+        let before = studio.snapshot();
+        studio.set_camera_lock(true);
+        let locked = studio.snapshot();
+        assert_ne!(locked, before, "{}", studio.status);
+        studio.apply_camera_shot(camera_framing::Shot::Wide);
+        assert_eq!(studio.snapshot(), locked, "a locked camera moved");
+        assert!(studio.status.contains("lukittu"), "{}", studio.status);
+        studio.undo_edit(false);
+        assert_eq!(studio.snapshot(), before);
+        assert!(!studio.history.can_undo());
+        studio.undo_edit(true);
+        assert_eq!(studio.snapshot(), locked);
+        studio.set_camera_lock(false);
+        assert!(!studio.source.contains("camera_lock"));
+        studio.undo_edit(false);
+        assert_eq!(studio.snapshot(), locked);
     }
     #[test]
     fn camera_button_creates_one_native_key_and_preserves_artist_context() {

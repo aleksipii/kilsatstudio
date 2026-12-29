@@ -29,6 +29,9 @@ class PackageTests(unittest.TestCase):
             target = self.repo / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text('fixture')
+        (self.repo / 'licenses').mkdir()
+        (self.repo / 'licenses/shipped-components.json').write_text(
+            '{"schema_version": 1, "distribution_approved": false, "components": []}')
         self.binary = self.root / 'studio-desktop'
         self.binary.write_text('executable fixture')
         self.binary.chmod(0o755)
@@ -109,6 +112,19 @@ class PackageTests(unittest.TestCase):
                 patch('builtins.print'):
             package.main()
         self.assertEqual([command[0] for command in commands], ['codesign', 'codesign', 'ditto'])
+
+    def test_packaging_refuses_without_a_licence_record(self):
+        (self.repo / 'licenses/shipped-components.json').unlink()
+        arguments = ['package_macos.py', '--repo', str(self.repo), '--binary', str(self.binary),
+                     '--output', str(self.root / 'preview.zip'), '--commit', 'abc123', '--arch', 'arm64']
+        with patch.object(package.sys, 'platform', 'darwin'), \
+                patch.object(package.sys, 'argv', arguments), \
+                patch.object(package.subprocess, 'run') as run, \
+                patch.object(package.sys, 'stderr'):
+            with self.assertRaises(SystemExit):
+                package.main()
+        run.assert_not_called()
+        self.assertFalse((self.root / 'preview.zip').exists())
 
     def test_optional_gpu_helper_and_legacy_absence(self):
         self.stage()

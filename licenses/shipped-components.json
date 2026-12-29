@@ -1,0 +1,828 @@
+{
+ "schema_version": 1,
+ "distribution_approved": false,
+ "rust_report": "docs/third-party-license-report.md",
+ "components": [
+  {
+   "id": "koeta",
+   "name": "Koeta Studio source, examples, helpers and bundle glue",
+   "revision": "the packaged Git commit (BUILD-INFO.txt)",
+   "terms": "MIT",
+   "source": "this repository",
+   "notices": [
+    {
+     "file": "LICENSE"
+    }
+   ],
+   "bundle": [
+    "speech-bundle.json",
+    "evidence/"
+   ]
+  },
+  {
+   "id": "rust-crates",
+   "name": "Compiled third-party Rust crates and egui default fonts",
+   "revision": "Cargo.lock of the packaged commit",
+   "terms": "per crate, see docs/third-party-license-report.md",
+   "source": "crates.io",
+   "notices": [
+    {
+     "file": "THIRD-PARTY-LICENSES.txt",
+     "contains": "Koeta Studio: third-party licences of compiled Rust crates"
+    }
+   ]
+  },
+  {
+   "id": "anton",
+   "name": "Anton caption font (embedded in the binary)",
+   "revision": "sha256 a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab",
+   "terms": "SIL OFL 1.1",
+   "source": "https://github.com/google/fonts/tree/main/ofl/anton",
+   "notices": [
+    {
+     "file": "NOTICE",
+     "contains": "SIL OPEN FONT LICENSE Version 1.1"
+    }
+   ],
+   "embedded": "crates/motion-render/assets/fonts/Anton-Regular.ttf",
+   "pins": [
+    {
+     "file": "NOTICE",
+     "contains": "a4ba3a92350ebb031da0cb47630ac49eb265082ca1bc0450442f4a83ab947cab"
+    }
+   ]
+  },
+  {
+   "id": "cmudict",
+   "name": "CMU Pronouncing Dictionary (embedded in the binary)",
+   "revision": "sha256 d6720bda8bb67a01d320fdd8e84ecfe7a719892c89f927fa212a81755835a061 (packed data)",
+   "terms": "BSD-2-Clause",
+   "source": "https://github.com/cmusphinx/cmudict",
+   "notices": [
+    {
+     "file": "NOTICE",
+     "contains": "Copyright (C) 1993-2015 Carnegie Mellon University"
+    }
+   ],
+   "embedded": "crates/motion-lipsync/data/cmudict.txt.gz",
+   "pins": [
+    {
+     "file": "NOTICE",
+     "contains": "d6720bda8bb67a01d320fdd8e84ecfe7a719892c89f927fa212a81755835a061"
+    }
+   ]
+  },
+  {
+   "id": "cpython",
+   "name": "CPython (python-build-standalone) and its native libraries",
+   "revision": "3.12.16 release 20261026, sha256 353d5f1b4fd2715e7053f12f068435d5bbad16b91e057006b5d01e0925709a7e",
+   "terms": "PSF-2.0 and CNRI-Python; bundled libraries per the supplied texts",
+   "source": "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.12.16%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz",
+   "bundle": [
+    "python/"
+   ],
+   "notices": [
+    {
+     "bundle": "python/lib/python3.12/LICENSE.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.bdb.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.bzip2.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.cpython.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.expat.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.libX11.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.libXau.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.libedit.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.libffi.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.liblzma.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.libuuid.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.libxcb.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.mpdecimal.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.ncurses.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.openssl-3.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.sqlite.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.tcl.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.tix.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.zlib-ng.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.zlib.txt"
+    },
+    {
+     "file": "licenses/speech/python-build-standalone/LICENSE.zstd.txt"
+    }
+   ],
+   "pins": [
+    {
+     "file": "services/speech-bundle/manifest.json",
+     "contains": "353d5f1b4fd2715e7053f12f068435d5bbad16b91e057006b5d01e0925709a7e"
+    }
+   ]
+  },
+  {
+   "id": "kokoro-model",
+   "name": "Kokoro-82M model, configuration and English voice tensors",
+   "revision": "f3ff3571791e39611d31c381e3a41a3af07b4987",
+   "terms": "Apache-2.0 (model card licence tag at the pinned revision)",
+   "source": "https://huggingface.co/hexgrad/Kokoro-82M",
+   "bundle": [
+    "kokoro/"
+   ],
+   "notices": [
+    {
+     "file": "NOTICE",
+     "contains": "Koniwa"
+    },
+    {
+     "file": "NOTICE",
+     "contains": "SIWIS"
+    },
+    {
+     "file": "licenses/speech/kernels-LICENSE",
+     "contains": "Apache License"
+    }
+   ],
+   "pins": [
+    {
+     "file": "services/kokoro-runtime/setup-manifest.json",
+     "contains": "f3ff3571791e39611d31c381e3a41a3af07b4987"
+    },
+    {
+     "file": "services/kokoro-runtime/english-voices.json",
+     "contains": "f3ff3571791e39611d31c381e3a41a3af07b4987"
+    }
+   ],
+   "file_pins": [
+    "services/kokoro-runtime/setup-manifest.json",
+    "services/kokoro-runtime/english-voices.json"
+   ]
+  },
+  {
+   "id": "piper-harri",
+   "name": "Piper wrapper and Finnish voice fi_FI-harri-medium",
+   "revision": "b4e358ffcb232591bf73a540e70f7de528e4174a",
+   "terms": "piper-voices repository tagged MIT; voice card names a CC0 dataset, finetuned from the en_US lessac voice; wrapper is Koeta MIT",
+   "source": "https://huggingface.co/rhasspy/piper-voices",
+   "bundle": [
+    "piper/",
+    "bin/"
+   ],
+   "notices": [
+    {
+     "bundle": "piper/MODEL_CARD"
+    },
+    {
+     "file": "NOTICE",
+     "contains": "fi_FI-harri-medium"
+    }
+   ],
+   "pins": [
+    {
+     "file": "services/speech-bundle/manifest.json",
+     "contains": "b4e358ffcb232591bf73a540e70f7de528e4174a"
+    }
+   ],
+   "file_pins": [
+    "services/speech-bundle/manifest.json"
+   ]
+  },
+  {
+   "id": "espeak-ng",
+   "name": "eSpeak NG data copies (library ships inside espeakng-loader and piper-tts)",
+   "revision": "1.52.0 (library file name); source commit not recorded",
+   "terms": "GPL-3.0-or-later",
+   "source": "https://github.com/espeak-ng/espeak-ng",
+   "bundle": [
+    "espeak/"
+   ],
+   "notices": [
+    {
+     "file": "licenses/speech/GPL-3.0.txt",
+     "contains": "GNU GENERAL PUBLIC LICENSE"
+    }
+   ]
+  },
+  {
+   "id": "rhubarb",
+   "name": "Rhubarb Lip Sync and PocketSphinx models",
+   "revision": "1.14.0, archive sha256 f991deacac6c973a14a4431a16a58b842f436531e120cfaea142c87c0d3ab4c5",
+   "terms": "MIT; third-party parts MIT/BSD/Boost per LICENSE.md",
+   "source": "https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-macOS.zip",
+   "bundle": [
+    "rhubarb/"
+   ],
+   "notices": [
+    {
+     "bundle": "rhubarb/LICENSE.md"
+    }
+   ],
+   "descriptor": {
+    "rhubarb.version": "1.14.0"
+   },
+   "pins": [
+    {
+     "file": "services/speech-bundle/manifest.json",
+     "contains": "f991deacac6c973a14a4431a16a58b842f436531e120cfaea142c87c0d3ab4c5"
+    }
+   ]
+  },
+  {
+   "id": "ffmpeg",
+   "name": "FFmpeg with x264, libvpx and Opus (optional add-on)",
+   "revision": "9.0.2, x264 b35605ace3ddf7c1a5d67a2eb553f034aef41d55, libvpx 1.17.0, Opus 1.6.1",
+   "terms": "GPL-2.0-or-later as configured",
+   "source": "https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz",
+   "bundle": [
+    "ffmpeg/"
+   ],
+   "notices": [
+    {
+     "bundle": "ffmpeg/SOURCES.txt"
+    },
+    {
+     "bundle": "ffmpeg/licenses/FFmpeg-COPYING.GPLv2"
+    },
+    {
+     "bundle": "ffmpeg/licenses/FFmpeg-LICENSE.md"
+    },
+    {
+     "bundle": "ffmpeg/licenses/x264-COPYING"
+    },
+    {
+     "bundle": "ffmpeg/licenses/libvpx-LICENSE"
+    },
+    {
+     "bundle": "ffmpeg/licenses/libvpx-PATENTS"
+    },
+    {
+     "bundle": "ffmpeg/licenses/opus-COPYING"
+    }
+   ],
+   "descriptor": {
+    "ffmpeg.version": "9.0.2",
+    "ffmpeg.x264_commit": "b35605ace3ddf7c1a5d67a2eb553f034aef41d55"
+   },
+   "pins": [
+    {
+     "file": "scripts/build_ffmpeg_bundle.sh",
+     "contains": "FFMPEG_VERSION=9.0.2"
+    },
+    {
+     "file": "scripts/build_ffmpeg_bundle.sh",
+     "contains": "X264_COMMIT=b35605ace3ddf7c1a5d67a2eb553f034aef41d55"
+    },
+    {
+     "file": "scripts/build_ffmpeg_bundle.sh",
+     "contains": "LIBVPX_VERSION=1.17.0"
+    },
+    {
+     "file": "scripts/build_ffmpeg_bundle.sh",
+     "contains": "OPUS_VERSION=1.6.1"
+    }
+   ]
+  }
+ ],
+ "python_distributions": {
+  "addict": {
+   "version": "2.4.0",
+   "terms": "MIT License (package classifier)"
+  },
+  "annotated-doc": {
+   "version": "0.0.7",
+   "terms": "MIT (package metadata)"
+  },
+  "annotated-types": {
+   "version": "0.9.0",
+   "terms": "MIT (package metadata)"
+  },
+  "anyio": {
+   "version": "4.16.0",
+   "terms": "MIT (package metadata)"
+  },
+  "attrs": {
+   "version": "26.1.0",
+   "terms": "MIT (package metadata)"
+  },
+  "babel": {
+   "version": "2.19.0",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "blis": {
+   "version": "0.7.11",
+   "terms": "BSD (package metadata)"
+  },
+  "catalogue": {
+   "version": "2.0.10",
+   "terms": "MIT (package metadata)"
+  },
+  "certifi": {
+   "version": "2026.11.20",
+   "terms": "MPL-2.0 (package metadata)"
+  },
+  "charset-normalizer": {
+   "version": "3.5.3",
+   "terms": "MIT (package metadata)"
+  },
+  "click": {
+   "version": "8.5.1",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "cloudpathlib": {
+   "version": "0.26.0",
+   "terms": "MIT License (package classifier)"
+  },
+  "cloudpickle": {
+   "version": "3.1.3",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "confection": {
+   "version": "0.1.5",
+   "terms": "MIT (package metadata)"
+  },
+  "csvw": {
+   "version": "4.2.0",
+   "terms": "Apache 2.0 (package metadata)"
+  },
+  "curated-tokenizers": {
+   "version": "0.0.10",
+   "terms": "MIT (package metadata)"
+  },
+  "curated-transformers": {
+   "version": "0.1.1",
+   "terms": "MIT (package metadata)"
+  },
+  "cymem": {
+   "version": "2.0.16",
+   "terms": "MIT (package metadata)"
+  },
+  "dlinfo": {
+   "version": "2.0.0",
+   "terms": "MIT (package metadata)"
+  },
+  "en-core-web-sm": {
+   "version": "3.7.1",
+   "terms": "MIT (package metadata)"
+  },
+  "espeakng-loader": {
+   "version": "0.2.4",
+   "terms": "MIT (upstream repository LICENSE, loader code only); the bundled libespeak-ng 1.52.0 library and data are GPL-3.0-or-later (eSpeak NG)",
+   "supplied": [
+    "licenses/speech/espeakng-loader-LICENSE",
+    "licenses/speech/GPL-3.0.txt"
+   ]
+  },
+  "filelock": {
+   "version": "4.7.0",
+   "terms": "MIT (package metadata)"
+  },
+  "flatbuffers": {
+   "version": "26.12.11",
+   "terms": "Apache 2.0 (package metadata)"
+  },
+  "fsspec": {
+   "version": "2026.9.0",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "h11": {
+   "version": "0.16.0",
+   "terms": "MIT (package metadata)"
+  },
+  "hf-xet": {
+   "version": "1.8.2",
+   "terms": "Apache-2.0 (package metadata)"
+  },
+  "httpcore2": {
+   "version": "2.18.2",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "httpx2": {
+   "version": "2.18.2",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "huggingface-hub": {
+   "version": "2.8.0",
+   "terms": "Apache-2.0 (package metadata)"
+  },
+  "idna": {
+   "version": "3.22",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "isodate": {
+   "version": "0.7.2",
+   "terms": "BSD (package classifier)"
+  },
+  "jinja2": {
+   "version": "3.1.6",
+   "terms": "BSD License (package classifier)"
+  },
+  "joblib": {
+   "version": "1.6.0",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "jsonschema": {
+   "version": "4.26.0",
+   "terms": "MIT (package metadata)"
+  },
+  "jsonschema-specifications": {
+   "version": "2025.9.1",
+   "terms": "MIT (package metadata)"
+  },
+  "kernels": {
+   "version": "0.19.3",
+   "terms": "Apache-2.0 (package metadata)",
+   "supplied": [
+    "licenses/speech/kernels-LICENSE"
+   ]
+  },
+  "kokoro": {
+   "version": "0.9.4",
+   "terms": "Apache-2.0 (package metadata)"
+  },
+  "langcodes": {
+   "version": "3.5.2",
+   "terms": "MIT License (package classifier)"
+  },
+  "language-tags": {
+   "version": "1.3.2",
+   "terms": "MIT (package metadata)"
+  },
+  "loguru": {
+   "version": "0.8.0",
+   "terms": "MIT License (package classifier)"
+  },
+  "markdown-it-py": {
+   "version": "4.4.0",
+   "terms": "MIT License (package classifier)"
+  },
+  "markupsafe": {
+   "version": "3.0.4",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "mdurl": {
+   "version": "0.1.2",
+   "terms": "MIT License (package classifier)"
+  },
+  "misaki": {
+   "version": "0.9.4",
+   "terms": "Apache-2.0 (package metadata)"
+  },
+  "mpmath": {
+   "version": "1.3.0",
+   "terms": "BSD (package metadata)"
+  },
+  "murmurhash": {
+   "version": "1.0.16",
+   "terms": "MIT (package metadata)"
+  },
+  "networkx": {
+   "version": "3.7",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "num2words": {
+   "version": "0.5.6",
+   "terms": "LGPL-2.1-or-later (installed source headers; metadata says LGPL)",
+   "supplied": [
+    "licenses/speech/num2words-COPYING"
+   ]
+  },
+  "numpy": {
+   "version": "1.26.4",
+   "terms": "BSD-3-Clause (package classifier: BSD); wheel LICENSE.txt also lists bundled native libraries"
+  },
+  "onnxruntime": {
+   "version": "1.32.0",
+   "terms": "MIT License (package metadata)",
+   "supplied": [
+    "licenses/speech/onnxruntime-LICENSE",
+    "licenses/speech/onnxruntime-ThirdPartyNotices.txt"
+   ]
+  },
+  "packaging": {
+   "version": "26.4",
+   "terms": "Apache-2.0 OR BSD-2-Clause (package metadata)"
+  },
+  "pathvalidate": {
+   "version": "3.3.1",
+   "terms": "MIT License (package metadata)"
+  },
+  "phonemizer-fork": {
+   "version": "3.3.2",
+   "terms": "GPL-3.0-or-later (package classifier)",
+   "supplied": [
+    "licenses/speech/GPL-3.0.txt"
+   ]
+  },
+  "pip": {
+   "version": "26.2.2",
+   "terms": "MIT (package metadata)"
+  },
+  "piper-tts": {
+   "version": "1.8.0",
+   "terms": "GPL-3.0-or-later (package metadata)"
+  },
+  "preshed": {
+   "version": "3.0.13",
+   "terms": "MIT (package metadata)"
+  },
+  "protobuf": {
+   "version": "7.37.1",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "pydantic": {
+   "version": "2.14.4",
+   "terms": "MIT (package metadata)"
+  },
+  "pydantic-core": {
+   "version": "2.50.5",
+   "terms": "MIT (package metadata)"
+  },
+  "pygments": {
+   "version": "2.21.1",
+   "terms": "BSD-2-Clause (package metadata)"
+  },
+  "pyparsing": {
+   "version": "3.3.4",
+   "terms": "MIT (package metadata)"
+  },
+  "python-dateutil": {
+   "version": "4.0.0",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "pyyaml": {
+   "version": "6.0.5",
+   "terms": "MIT (package metadata)"
+  },
+  "rdflib": {
+   "version": "7.6.0",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "referencing": {
+   "version": "0.37.0",
+   "terms": "MIT (package metadata)"
+  },
+  "regex": {
+   "version": "2026.12.31",
+   "terms": "Apache-2.0 AND CNRI-Python (package metadata)"
+  },
+  "requests": {
+   "version": "2.34.2",
+   "terms": "Apache-2.0 (package metadata)"
+  },
+  "rfc3986": {
+   "version": "1.5.0",
+   "terms": "Apache 2.0 (package metadata)"
+  },
+  "rich": {
+   "version": "15.0.0",
+   "terms": "MIT (package metadata)"
+  },
+  "rpds-py": {
+   "version": "2026.12.2",
+   "terms": "MIT (package metadata)"
+  },
+  "safetensors": {
+   "version": "0.8.0",
+   "terms": "Apache Software License (package classifier)"
+  },
+  "segments": {
+   "version": "2.4.0",
+   "terms": "Apache 2.0 (package metadata)"
+  },
+  "setuptools": {
+   "version": "84.2.1",
+   "terms": "MIT (package metadata)"
+  },
+  "shellingham": {
+   "version": "1.5.4",
+   "terms": "ISC License (package metadata)"
+  },
+  "smart-open": {
+   "version": "7.7.1",
+   "terms": "MIT License (package classifier)"
+  },
+  "spacy": {
+   "version": "3.7.5",
+   "terms": "MIT (package metadata)"
+  },
+  "spacy-curated-transformers": {
+   "version": "0.3.1",
+   "terms": "MIT (package metadata)"
+  },
+  "spacy-legacy": {
+   "version": "3.0.12",
+   "terms": "MIT (package metadata)"
+  },
+  "spacy-loggers": {
+   "version": "1.0.5",
+   "terms": "MIT (package metadata)"
+  },
+  "srsly": {
+   "version": "2.5.6",
+   "terms": "MIT (package metadata)"
+  },
+  "sympy": {
+   "version": "1.13.1",
+   "terms": "BSD (package metadata)"
+  },
+  "termcolor": {
+   "version": "3.4.0",
+   "terms": "MIT (package metadata)"
+  },
+  "thinc": {
+   "version": "8.2.5",
+   "terms": "MIT (package metadata)"
+  },
+  "tokenizers": {
+   "version": "0.23.3",
+   "terms": "Apache Software License (package classifier)",
+   "supplied": [
+    "licenses/speech/tokenizers-LICENSE"
+   ]
+  },
+  "tomlkit": {
+   "version": "0.15.3",
+   "terms": "MIT (package metadata)"
+  },
+  "torch": {
+   "version": "2.6.0",
+   "terms": "BSD-3-Clause (package metadata)"
+  },
+  "tqdm": {
+   "version": "4.70.2",
+   "terms": "MPL-2.0 AND MIT (package metadata)"
+  },
+  "transformers": {
+   "version": "5.27.1",
+   "terms": "Apache 2.0 License (package metadata)"
+  },
+  "truststore": {
+   "version": "0.10.5",
+   "terms": "MIT (package metadata)"
+  },
+  "typer": {
+   "version": "0.30.1",
+   "terms": "MIT (package metadata)"
+  },
+  "typer-slim": {
+   "version": "0.24.0",
+   "terms": "MIT (package metadata)"
+  },
+  "typing-extensions": {
+   "version": "4.16.0",
+   "terms": "PSF-2.0 (package metadata)"
+  },
+  "typing-inspection": {
+   "version": "0.4.5",
+   "terms": "MIT (package metadata)"
+  },
+  "tzdata": {
+   "version": "2026.6",
+   "terms": "Apache-2.0 (package metadata)"
+  },
+  "uritemplate": {
+   "version": "4.2.0",
+   "terms": "BSD 3-Clause OR Apache-2.0 (package metadata)"
+  },
+  "urllib3": {
+   "version": "2.8.1",
+   "terms": "MIT (package metadata)"
+  },
+  "wasabi": {
+   "version": "1.1.3",
+   "terms": "MIT (package metadata)"
+  },
+  "weasel": {
+   "version": "0.4.3",
+   "terms": "MIT (package metadata)"
+  },
+  "wrapt": {
+   "version": "2.5.2",
+   "terms": "BSD-2-Clause (package metadata)"
+  }
+ },
+ "gaps": [
+  {
+   "component": "rust:block 0.1.6",
+   "missing": "notice",
+   "reason": "Declared MIT; neither the crate nor its upstream repository has a licence text."
+  },
+  {
+   "component": "rust:dispatch 0.2.0",
+   "missing": "notice",
+   "reason": "Declared MIT; neither the crate nor its upstream repository has a licence text."
+  },
+  {
+   "component": "python:hf-xet",
+   "missing": "notice",
+   "reason": "The compiled Rust extension statically links crates whose licence texts the wheel does not carry and we have not collected."
+  },
+  {
+   "component": "python:kernels",
+   "missing": "notice",
+   "reason": "The compiled Rust extension statically links crates whose licence texts the wheel does not carry and we have not collected."
+  },
+  {
+   "component": "python:pydantic-core",
+   "missing": "notice",
+   "reason": "The compiled Rust extension statically links crates whose licence texts the wheel does not carry and we have not collected."
+  },
+  {
+   "component": "python:rpds-py",
+   "missing": "notice",
+   "reason": "The compiled Rust extension statically links crates whose licence texts the wheel does not carry and we have not collected."
+  },
+  {
+   "component": "python:safetensors",
+   "missing": "notice",
+   "reason": "The compiled Rust extension statically links crates whose licence texts the wheel does not carry and we have not collected."
+  },
+  {
+   "component": "python:tokenizers",
+   "missing": "notice",
+   "reason": "The compiled Rust extension statically links crates whose licence texts the wheel does not carry and we have not collected."
+  },
+  {
+   "component": "python:torch",
+   "missing": "notice",
+   "reason": "torch/lib/libomp.dylib (OpenMP runtime) has no licence text in the wheel LICENSE or NOTICE."
+  }
+ ],
+ "open_items": [
+  {
+   "id": "kokoro-voice-rights",
+   "title": "Kokoro per-voice rights",
+   "status": "owner-decision",
+   "exclude": "omit the speech bundle (no --speech-bundle)"
+  },
+  {
+   "id": "piper-source",
+   "title": "Piper GPL-3.0 corresponding source and Finnish voice provenance",
+   "status": "owner-decision",
+   "exclude": "license_record.py prune --exclude piper"
+  },
+  {
+   "id": "espeak-ng",
+   "title": "eSpeak NG (GPL-3.0-or-later)",
+   "status": "owner-decision",
+   "exclude": "omit the speech bundle; prune --exclude piper removes only the Piper copy"
+  },
+  {
+   "id": "ffmpeg",
+   "title": "FFmpeg binary licence and build configuration",
+   "status": "owner-decision",
+   "exclude": "do not run add_ffmpeg_to_speech_bundle.py, or prune --exclude ffmpeg"
+  },
+  {
+   "id": "wheel-native-libraries",
+   "title": "Native libraries inside Python wheels",
+   "status": "owner-decision",
+   "exclude": "omit the speech bundle"
+  },
+  {
+   "id": "anton-cmudict",
+   "title": "Anton font and CMUdict approval",
+   "status": "owner-decision",
+   "exclude": "KOETA_EXCLUDE=\"anton cmudict\" scripts/build_release_app.sh ..."
+  },
+  {
+   "id": "transitive-audit",
+   "title": "Transitive dependency audit",
+   "status": "owner-decision",
+   "exclude": "omit the speech bundle removes the Python graph; the Rust crates cannot be excluded"
+  }
+ ]
+}

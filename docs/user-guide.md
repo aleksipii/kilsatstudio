@@ -92,6 +92,10 @@ Paketti- ja mallilisenssit on tarkistamatta jakelua varten ([release-checklist.m
   muutoksista; Dockin valikkoa, Cmd+Q:ta, uloskirjautumista ja sammutusta ei ole kokeiltu käsin.
 - **Kumoa / Tee uudelleen** toimii muokkauksissa; Esc peruu vahvistusikkunat.
 
+### Kameran lukitus
+
+"Lukitse kamera" (kohdassa Kamera ja kuvakoko) säilyttää valitun kohtauksen kaikkien otosten rajauksen. Kuvakokopainikkeet, automaattiset kamerasäännöt ja uuden animaation luonti käsikirjoituksesta eivät muuta sitä. Jos uudessa käsikirjoituksessa ei ole samaa kohtausta tai kohtaus on liian lyhyt lukituille avaimille, animaatiota ei oteta käyttöön ja saat syyn näkyviin. "Avaa kameran lukitus" palauttaa muokkauksen, ja Kumoa peruu kummankin. Lukittu projekti ei aukea sovelluksen vanhemmalla versiolla.
+
 ## 6. Vienti
 
 Valitse **Vie video** -välilehti.

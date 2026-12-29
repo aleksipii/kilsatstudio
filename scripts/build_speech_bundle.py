@@ -29,6 +29,8 @@ import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
 MANIFEST = REPO / 'services/speech-bundle/manifest.json'
+# Transitive versions recorded in the licence record.
+CONSTRAINTS = REPO / 'services/speech-bundle/constraints.txt'
 DESCRIPTOR = 'speech-bundle.json'
 PYTHON_BIN = 'python/bin/python3.12'
 PIPER_WRAPPER = '''#!/bin/sh
@@ -306,7 +308,7 @@ def build(output, cache):
         shutil.copy2(wheel, named_wheel)
         print('Installing pinned packages into the bundled Python', flush=True)
         run([str(python), '-I', '-m', 'pip', 'install', '--only-binary=:all:', '--no-warn-script-location',
-             '--index-url', 'https://pypi.org/simple', *kokoro['packages'], *manifest['packages'],
+             '--index-url', 'https://pypi.org/simple', '--constraint', str(CONSTRAINTS), *kokoro['packages'], *manifest['packages'],
              str(named_wheel)])
         named_wheel.unlink()
         # Precompiled, hash-checked bytecode: the signed app never needs to write .pyc files.

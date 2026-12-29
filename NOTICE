@@ -115,6 +115,49 @@ FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
 -----------------------------------------------------------------------------
+CMU Pronouncing Dictionary (CMUdict)
+-----------------------------------------------------------------------------
+File:    crates/motion-lipsync/data/cmudict.txt.gz (embedded in the
+         motion-lipsync crate; English pronunciation lookup)
+Source:  https://github.com/cmusphinx/cmudict
+SHA-256: d6720bda8bb67a01d320fdd8e84ecfe7a719892c89f927fa212a81755835a061
+Licence: BSD-2-Clause (text below)
+
+Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+   The contents of this file are deemed to be source code.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the
+   distribution.
+
+This work was supported in part by funding from the Defense Advanced
+Research Projects Agency, the Office of Naval Research and the National
+Science Foundation of the United States of America, and by member
+companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+the contributions of many volunteers to the expansion and improvement of
+this dictionary.
+
+THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+-----------------------------------------------------------------------------
 Bundled speech engines (only in apps packaged with --speech-bundle)
 -----------------------------------------------------------------------------
 An app built with scripts/build_speech_bundle.py ships these unmodified
@@ -123,12 +166,21 @@ process. Exact pins are in services/speech-bundle/manifest.json; the installed
 Python distributions and their license files are recorded in
 speech/evidence/freeze.txt and speech/evidence/distributions.json.
 
-- CPython 3.12 (python-build-standalone): PSF License 2.0 and bundled
-  third-party notices, speech/python/lib/python3.12/LICENSE.txt.
+- CPython 3.12 (python-build-standalone): PSF License 2.0,
+  speech/python/lib/python3.12/LICENSE.txt. The licence texts of the native
+  libraries in that build (OpenSSL, SQLite, Tcl/Tk and others) are in
+  licenses/python-build-standalone/.
 - Kokoro-82M model and English voices (hexgrad/Kokoro-82M, revision
   f3ff3571791e39611d31c381e3a41a3af07b4987): Apache-2.0 per the model card.
   The kokoro, misaki, torch, numpy, spaCy and en_core_web_sm packages keep
-  their own licenses in their installed dist-info folders.
+  their own licenses in their installed dist-info folders. Licence texts that
+  an installed package lacks are in licenses/.
+  The model card names this CC BY audio as part of the training data:
+  Koniwa `tnc` (https://github.com/koniwa/koniwa), CC BY 3.0, and SIWIS
+  (https://datashare.ed.ac.uk/handle/10283/2353), CC BY 4.0.
+- eSpeak NG (GPL-3.0-or-later) is used by both speech engines: the library in
+  espeakng-loader (Kokoro, with phonemizer-fork, GPL-3.0-or-later) and the one
+  embedded in Piper. License text: licenses/GPL-3.0.txt.
 - Piper (piper-tts 1.8.0, https://github.com/OHF-voice/piper1-gpl):
   GPL-3.0-or-later, embedding eSpeak NG (GPL-3.0-or-later). License text:
   piper_tts-1.8.0.data/data/COPYING in the installed package. Corresponding
