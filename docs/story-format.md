@@ -122,7 +122,16 @@ Tuntemattomat kentät, hahmot, lavasteet ja arvot hylätään (ei arvata, ei ohi
   repliikki `medium` puhujaan, voimakas tunne (angry, surprised, sad) `close_up`,
   saman puhujan jatkorepliikki ei leikkaa, kävely `wide`, `reaction` leikkaa kuulijaan.
   Yli 1,5 s otoksissa on hidas 2,5 %:n zoomaus. Rajaus pysyy maalatun taustan sisällä.
-- **Näyttely:** kuulijat kääntävät katseensa puhujaan 0,2 s repliikin alun jälkeen;
+- **Kuuntelu (K15):** kuulijat liikauttavat päätään repliikin keskellä (vähintään 1,6 s
+  repliikki) ja tauolla (`pause` tai `hold` vähintään 0,7 s; vähintään 2,5 s tauolla kaksi
+  kertaa). Liike on kallistus puhujaan tai poispäin, nojaus, leuan nosto, yksi pieni
+  nyökkäys tai pelkkä katse; kuulija ei toista kahden edellisen vuoronsa liikettä, ja
+  nyökkäys palaa aikaisintaan viidennellä vuorolla. Valinta on laskettu nimistä ja
+  vuoroista (ei satunnaisuutta). Liikkeet ovat tavallisia `composition.joint_tracks`-
+  pään avaimia, joita voi muokata. Kuulija ei reagoi kävellessään, eleen aikana,
+  maatessaan eikä kirjoitetun `reaction`-pidon aikana. Aiemmin tallennetut projektit
+  toistuvat ennallaan; liikkeet tulevat vain uudelleen käännettyyn tarinaan.
+- **Näyttely:** kuulijat kääntävät katseensa puhujaan 0,15–0,4 s repliikin alun jälkeen;
   puhuja katsoo `look`-hahmoa, edellistä puhujaa tai lähintä hahmoa. Ele alkaa 0,15 s
   repliikin jälkeen ja kestää 0,8–1,6 s. Kävely kääntää hahmon profiiliin kulkusuuntaan ja
   palauttaa aiemman suunnan perillä.

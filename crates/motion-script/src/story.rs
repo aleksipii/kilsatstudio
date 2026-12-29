@@ -13,6 +13,7 @@
 //! supplies measured ones, and the result says which ([`StoryTiming`]).
 //! Every problem is reported with a path such as `scenes[1].beats[3].gesture`,
 //! all at once, so the list can be handed back to the author for correction.
+use crate::listener;
 use crate::{
     ActorKey, CameraKey, CaptionStyle, Character, Composition, Event, GazeKey, HeldProp, Layer,
     Project, Scene, Script, VoiceConfig, CAMERA_ANGLES, FACINGS,
@@ -85,8 +86,15 @@ const REACTION_SECONDS: f64 = 1.0;
 const ACTION_SECONDS: f64 = 1.0;
 /// Hard cut: the outgoing framing holds until this long before the cut frame.
 const CUT_EPSILON: f64 = 0.001;
-/// Listeners turn their eyes to a new speaker slightly after the line starts.
-const LISTENER_DELAY: f64 = 0.2;
+/// Listeners turn their eyes to a new speaker slightly after the line starts,
+/// each a little differently from turn to turn.
+const LISTENER_DELAY: f64 = 0.15;
+const LISTENER_DELAY_SPREAD: f64 = 0.25;
+/// Shortest line a listener reacts to partway through.
+const LISTENING_LINE_SECONDS: f64 = 1.6;
+/// Shortest pause a listener reacts to, and the one long enough for two.
+const LISTENING_PAUSE_SECONDS: f64 = 0.7;
+const LONG_PAUSE_SECONDS: f64 = 2.5;
 /// Actor scale on stage; the stick-studio rigs are drawn for this size at 1080p.
 const ACTOR_SCALE: f64 = 1.6;
 /// Walking speeds in project pixels per second.
@@ -1460,6 +1468,8 @@ struct Builder<'a> {
     shots: usize,
     furniture: Vec<Furniture>,
     review: Vec<ReviewNote>,
+    /// Each listener's movements so far, so they do not repeat across scenes.
+    listened: BTreeMap<String, Vec<listener::Move>>,
 }
 
 /// One move on stage: start and end time, start and end x, speed profile.
@@ -1482,6 +1492,15 @@ struct Blocking<'a> {
 }
 
 /// Actor positions over one scene: a start offset plus sequential moves.
+/// What a listener reaction must stay clear of.
+struct Listening<'a> {
+    scene: &'a StoryScene,
+    stage: &'a Stage,
+    events: &'a [Event],
+    posed: &'a BTreeMap<String, String>,
+    speaker: Option<&'a str>,
+}
+
 struct Stage {
     start: BTreeMap<String, f64>,
     moves: BTreeMap<String, Vec<StageMove>>,
@@ -1547,6 +1566,7 @@ impl<'a> Builder<'a> {
             shots: 0,
             furniture: Vec::new(),
             review: Vec::new(),
+            listened: BTreeMap::new(),
         }
     }
 
@@ -1755,6 +1775,7 @@ impl<'a> Builder<'a> {
         };
         let mut events: Vec<Event> = Vec::new();
         let mut gaze: BTreeMap<String, Vec<GazeKey>> = BTreeMap::new();
+        let mut listening: BTreeMap<String, BTreeMap<String, Vec<ActorKey>>> = BTreeMap::new();
         let mut cuts: Vec<Shot> = Vec::new();
         let mut content_end: f64 = 0.0;
         let mut facing: BTreeMap<String, String> = BTreeMap::new();
@@ -1864,6 +1885,14 @@ impl<'a> Builder<'a> {
                         beat.camera.as_ref(),
                     );
                 }
+                let busy = Listening {
+                    scene,
+                    stage: &stage,
+                    events: &events,
+                    posed: &posed,
+                    speaker: previous_speaker.as_deref(),
+                };
+                self.listen_to_pause(&mut listening, &busy, t, pause);
                 t += pause;
                 content_end = content_end.max(t);
                 t += GAP;
@@ -1947,7 +1976,9 @@ impl<'a> Builder<'a> {
                     }
                 }
                 for listener in stage.start.keys().filter(|l| **l != actor) {
-                    look(&mut gaze, listener, t + LISTENER_DELAY, &actor);
+                    let turn = listener::seed(listener, self.next_line);
+                    let delay = LISTENER_DELAY + LISTENER_DELAY_SPREAD * listener::unit(turn, 0);
+                    look(&mut gaze, listener, t + delay.min(seconds * 0.5), &actor);
                 }
                 if let Some(gesture) = &beat.gesture {
                     let start = frame_ceil(t + 0.15);
@@ -2013,6 +2044,21 @@ impl<'a> Builder<'a> {
                     line_end + beat.hold.unwrap_or(0.0)
                 };
                 end = spoken_end.max(walk_end);
+                let busy = Listening {
+                    scene,
+                    stage: &stage,
+                    events: &events,
+                    posed: &posed,
+                    speaker: Some(&actor),
+                };
+                if seconds >= LISTENING_LINE_SECONDS {
+                    self.listen(&mut listening, &busy, t, seconds);
+                }
+                // An authored reaction owns the time after its line.
+                if beat.reaction.is_none() {
+                    let hold = beat.hold.unwrap_or(0.0);
+                    self.listen_to_pause(&mut listening, &busy, line_end, hold);
+                }
                 previous_speaker = Some(actor.clone());
             } else {
                 // Action beat.
@@ -2235,6 +2281,7 @@ impl<'a> Builder<'a> {
                 })
                 .collect(),
             gaze_tracks: gaze,
+            joint_tracks: listening,
             ..Composition::default()
         };
         Ok(Scene {
@@ -2244,6 +2291,95 @@ impl<'a> Builder<'a> {
             duration,
             events,
         })
+    }
+
+    /// Head reactions for everyone free to listen during `start..start + seconds`.
+    /// Each listener begins at its own point, never with the turn itself.
+    fn listen(
+        &mut self,
+        keys: &mut BTreeMap<String, BTreeMap<String, Vec<ActorKey>>>,
+        now: &Listening,
+        start: f64,
+        seconds: f64,
+    ) {
+        self.react(keys, now, start, seconds, false);
+    }
+
+    /// A pause long enough to notice gets a reaction, a long one gets two.
+    fn listen_to_pause(
+        &mut self,
+        keys: &mut BTreeMap<String, BTreeMap<String, Vec<ActorKey>>>,
+        now: &Listening,
+        start: f64,
+        seconds: f64,
+    ) {
+        if seconds < LISTENING_PAUSE_SECONDS {
+            return;
+        }
+        let parts = if seconds >= LONG_PAUSE_SECONDS { 2 } else { 1 };
+        let part = seconds / f64::from(parts);
+        for index in 0..parts {
+            self.react(keys, now, start + part * f64::from(index), part, true);
+        }
+    }
+
+    fn react(
+        &mut self,
+        keys: &mut BTreeMap<String, BTreeMap<String, Vec<ActorKey>>>,
+        now: &Listening,
+        start: f64,
+        seconds: f64,
+        pause: bool,
+    ) {
+        for actor in now.stage.start.keys() {
+            if now.speaker == Some(actor.as_str()) {
+                continue;
+            }
+            let rig = self.catalog.characters[actor].character.rig.as_ref();
+            let Some(head) =
+                rig.and_then(|r| r.joints.iter().find(|j| j.id.eq_ignore_ascii_case("head")))
+            else {
+                continue;
+            };
+            let history = self.listened.entry(actor.clone()).or_default();
+            let seed = listener::seed(&format!("{}/{actor}", now.scene.id), history.len());
+            // Somewhere inside the window: early in a pause, later in a line.
+            let (from, spread) = if pause { (0.05, 0.25) } else { (0.3, 0.3) };
+            let at = start + seconds * (from + spread * listener::unit(seed, 1));
+            let length = (0.7 + 0.7 * listener::unit(seed, 2)).min(start + seconds - at);
+            let moving = now
+                .stage
+                .moves
+                .get(actor)
+                .into_iter()
+                .flatten()
+                .any(|&(t0, t1, ..)| t0 < at + length && t1 > at);
+            let gesturing = now.events.iter().any(|event| {
+                matches!(event, Event::Gesture { at: g, actor: a, duration, .. }
+                    if a == actor && *g < at + length && g + duration > at)
+            });
+            if length < 0.4
+                || moving
+                || gesturing
+                || !now.stage.on_screen(actor, at)
+                || now.posed.get(actor).is_some_and(|pose| pose == "lie")
+            {
+                continue;
+            }
+            let movement = listener::pick(history, seed, pause);
+            let toward = match now.speaker {
+                Some(speaker) if now.stage.x(speaker, at) < now.stage.x(actor, at) => -1.0,
+                _ => 1.0,
+            };
+            let added = listener::keys(movement, seed, toward, at, length);
+            if !added.is_empty() {
+                keys.entry(actor.clone())
+                    .or_default()
+                    .entry(head.id.clone())
+                    .or_default()
+                    .extend(added);
+            }
+        }
     }
 
     /// Moving needs a standing actor.
