@@ -208,6 +208,46 @@ fn prepare_scene_common(
     })
 }
 
+/// The real length of every spoken line of one scene, keyed by the line's event
+/// index, in 24 kHz samples: imported WAVs are read and the rest synthesized
+/// (the provider's cache is used). Nothing is placed or mixed, so a line that is
+/// too long for the scene is measured too.
+pub fn measure_lines(
+    script: &Script,
+    scene_index: usize,
+    project_root: &Path,
+    provider: &dyn SpeechProvider,
+    cancel: &CancellationToken,
+) -> Result<BTreeMap<usize, u64>, SpeechError> {
+    let scene = script
+        .scenes
+        .get(scene_index)
+        .ok_or_else(|| SpeechError(format!("scene index {scene_index} does not exist")))?;
+    let events = scene
+        .events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| matches!(event, motion_script::Event::Speak { .. }))
+        .map(|(index, _)| index);
+    let jobs = dialogue_jobs(script, project_root)?
+        .into_iter()
+        .filter(|job| job.scene == scene.id);
+    let mut lengths = BTreeMap::new();
+    for (event, job) in events.zip(jobs) {
+        cancel.check()?;
+        let result = match &job.imported_audio {
+            Some(path) => super::imported(path)?,
+            None => {
+                let made = provider.synthesize_cancellable(job.request.clone(), cancel)?;
+                // The file, not the provider's metadata, says how long it is.
+                super::imported(&made.audio_path)?
+            }
+        };
+        lengths.insert(event, result.sample_count);
+    }
+    Ok(lengths)
+}
+
 /// Derives the text-estimated mouth track for `clip` (a no-op when a higher-precedence
 /// alignment exists). Failures are non-fatal diagnostics: the mouth stays at rest.
 pub fn derive_text_mouths(

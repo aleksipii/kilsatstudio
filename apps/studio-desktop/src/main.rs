@@ -368,6 +368,8 @@ struct Studio {
     line_audio_pending: Option<line_audio::PendingLine>,
     /// Scene id and message of the last failed scene preparation.
     speech_failed: Option<(String, String)>,
+    /// Real line lengths from a failed preparation; see `line_audio`.
+    speech_fit: Option<line_audio::SpeechFit>,
     asset_id: String,
     asset_path: String,
     asset_kind: usize,
@@ -596,6 +598,7 @@ impl Default for Studio {
             asset_pending: None,
             line_audio_pending: None,
             speech_failed: None,
+            speech_fit: None,
             asset_id: String::new(),
             asset_path: String::new(),
             asset_kind: 0,
@@ -4791,6 +4794,7 @@ impl Studio {
         self.scene_preview = None;
         self.preview = None;
         self.speech_failed = None;
+        self.speech_fit = None;
         let Some(script) = self.script.clone() else {
             return;
         };
@@ -5001,6 +5005,7 @@ impl Studio {
                         p.completed, p.total, p.dialogue_id, p.actor
                     )
                 }
+                scene_worker::Update::SpeechLengths(lengths) => self.keep_speech_fit(lengths),
                 scene_worker::Update::Finished(result) => {
                     self.busy = false;
                     if self.active_cancel.take().is_some_and(|c| c.is_cancelled()) {
@@ -5052,6 +5057,7 @@ impl Studio {
                                 .and_then(|s| s.scenes.get(self.scene_index))
                                 .map(|scene| (scene.id.clone(), fi_errors::localize(&error)));
                             self.set_error(format!("Kohtauksen ääni: {error}"));
+                            self.explain_speech_fit();
                         }
                     }
                 }

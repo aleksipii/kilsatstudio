@@ -440,6 +440,12 @@ Jos repliikin puheääntä ei voi käyttää, näkymä kertoo syyn ja tarjoaa pa
 Tuo WAV… (24 kHz, mono, 16-bittinen). Äänite kopioidaan projektiin ja liitetään
 repliikkiin; Kumoa poistaa liitoksen. Äänetön liike näkyy näyttämöllä ilman valmistelua.
 
+Jos puhe (tehty tai tuotu WAV) on pidempi kuin sille varattu aika, valmistelu pysähtyy
+ja Vienti-näkymä tarjoaa painikkeen Sovita ajoitus puheeseen. Se pidentää kohtauksen
+ajoitusta puheen mitatun keston mukaan: myöhemmät repliikit, liikkeet ja kamerat
+siirtyvät yhtenä muutoksena, puhetta ei leikata ja Kumoa palauttaa ajoituksen. Koko
+jakson viennissä sovitus tehdään kohtaus kerrallaan.
+
 Avaa vaihe 4 Vienti, valitse MP4 ja paina Vie kohtaus. Sovellus etsii FFmpegin
 itse; jos sitä ei löydy, se sanoo niin, ja voit valita ohjelman tai käyttää
 PNG- tai SVG-kuvasarjaa. Ohjelma ei lataa videokooderia. Vienti menee uuteen

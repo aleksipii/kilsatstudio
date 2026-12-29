@@ -115,6 +115,9 @@ fn namespace_svg(svg: &str, prefix: &str) -> String {
     out
 }
 
+/// Ten minutes at 24 fps: the sequence audio limit.
+const MAX_SEQUENCE_FRAMES: u64 = 600 * 24;
+
 const MAX_SVG_FRAME_BYTES: usize = 64 * 1024 * 1024;
 
 #[allow(clippy::too_many_arguments)]
@@ -225,13 +228,13 @@ pub(super) fn preflight(
         / u64::from(SAMPLE_RATE);
     let pixels = u64::from(script.project.width) * u64::from(script.project.height);
     if total == 0
-        || (export && total > MAX_FRAMES)
+        || (export && total > MAX_SEQUENCE_FRAMES)
         || pixels > 16_000_000
         || (export
             && pixels
                 .checked_mul(total)
                 .and_then(|n| n.checked_mul(2))
-                .is_none_or(|n| n > 1_000_000_000))
+                .is_none_or(|n| n > 2 * 1920 * 1080 * MAX_SEQUENCE_FRAMES))
     {
         return Err(invalid("sequence frame or pixel-work budget exceeded"));
     }
@@ -277,7 +280,9 @@ pub(super) fn preflight(
             return Err(invalid("sequence group working set exceeds 256 MiB"));
         }
         let embedded = embedded_image_budget(a, 32 * 1024 * 1024)?;
-        let mut geometry = 0u64;
+        // Each scene draws only its own layers and lights, so work is that
+        // scene's geometry times its own frames.
+        let mut per_scene = std::collections::BTreeMap::<&str, u64>::new();
         for layer in &a.document.layers {
             let scene = script
                 .scenes
@@ -292,19 +297,20 @@ pub(super) fn preflight(
                     .validate_scene_duration(scene.duration)
                     .map_err(|error| invalid(error.to_string()))?;
             }
-            geometry = geometry
+            let geometry = per_scene.entry(scene.id.as_str()).or_default();
+            *geometry = geometry
                 .checked_add(match &layer.content {
                     motion_art::Content::Stroke { points, .. } => points.len() as u64,
                     _ => 1,
                 })
                 .ok_or_else(|| invalid("art geometry overflow"))?;
             if let Some(shape) = &layer.clip_shape {
-                geometry = geometry
+                *geometry = geometry
                     .checked_add(shape.motion_search_cost())
                     .ok_or_else(|| invalid("mask geometry overflow"))?;
             }
             if let Some(motion_art::ClipShape::Polygon { points, .. }) = &layer.clip_shape {
-                geometry = geometry
+                *geometry = geometry
                     .checked_add(points.len() as u64)
                     .ok_or_else(|| invalid("mask geometry overflow"))?;
             }
@@ -314,7 +320,7 @@ pub(super) fn preflight(
                     .map(|stroke| stroke.render_cost() as u64)
                     .sum::<u64>()
                     + 1;
-                geometry = geometry
+                *geometry = geometry
                     .checked_add(work)
                     .ok_or_else(|| invalid("mask geometry overflow"))?;
             }
@@ -323,7 +329,7 @@ pub(super) fn preflight(
                 | motion_art::ClipShape::Image { .. }),
             ) = &layer.clip_shape
             {
-                geometry = geometry
+                *geometry = geometry
                     .checked_add(
                         u64::from(usize::BITS - shape.key_count().max(1).leading_zeros()) + 8,
                     )
@@ -346,14 +352,25 @@ pub(super) fn preflight(
             light
                 .validate_scene_duration(scene.duration)
                 .map_err(|e| invalid(e.to_string()))?;
-            geometry = geometry
+            let geometry = per_scene.entry(scene.id.as_str()).or_default();
+            *geometry = geometry
                 .checked_add(motion_art::LIGHT_FRAME_COST)
                 .ok_or_else(|| invalid("light geometry overflow"))?;
         }
-        if geometry
-            .checked_mul(if export { total } else { 1 })
-            .is_none_or(|n| n > 4_000_000)
-        {
+        let visits = script.scenes.iter().try_fold(0u64, |sum, scene| {
+            let frames = if export {
+                (scene.duration * f64::from(script.project.fps)).ceil() as u64
+            } else {
+                1
+            };
+            per_scene
+                .get(scene.id.as_str())
+                .copied()
+                .unwrap_or(0)
+                .checked_mul(frames)
+                .and_then(|n| sum.checked_add(n))
+        });
+        if visits.is_none_or(|n| n > 4_000_000) {
             return Err(invalid("artwork frame-work budget exceeded"));
         }
         let bytes = a.images.values().try_fold(0usize, |n, i| {
@@ -796,7 +813,7 @@ fn export_project_sequence(
                     .ok_or_else(|| invalid("audio size overflow"))?,
             )
             .ok_or_else(|| invalid("audio size overflow"))?;
-        if used > MAX_BYTES {
+        if used > MAX_OUTPUT_BYTES {
             return Err(invalid("sequence output byte budget exceeded"));
         }
         motion_audio::write_wav(destination.join("audio.wav"), &audio)
@@ -837,7 +854,7 @@ fn export_project_sequence(
             used = used
                 .checked_add(bytes.len() as u64)
                 .ok_or_else(|| invalid("output byte overflow"))?;
-            if used > MAX_BYTES {
+            if used > MAX_OUTPUT_BYTES {
                 return Err(invalid("sequence output byte budget exceeded"));
             }
             let file = format!("frame-{frame:06}.{}", if svg { "svg" } else { "png" });
@@ -881,7 +898,7 @@ fn export_project_sequence(
         )?;
         if used
             .checked_add(manifest.len() as u64)
-            .is_none_or(|n| n > MAX_BYTES)
+            .is_none_or(|n| n > MAX_OUTPUT_BYTES)
         {
             return Err(invalid("sequence output byte budget exceeded"));
         }
@@ -1310,10 +1327,10 @@ mod tests {
         script.project.width = 1920;
         script.project.height = 1080;
         script.project.fps = 30;
-        script.scenes[0].duration = 30.0;
+        script.scenes[0].duration = 490.0; // 14700 frames: over the export frame budget
         let rendered = Arc::new(vec![motion_voice::export::render_scene(
             &script.scenes[0].id,
-            30.0,
+            490.0,
             &[],
         )
         .unwrap()]);
@@ -1330,13 +1347,13 @@ mod tests {
         .unwrap();
         // Repeated rendering uses immutable validated data, with no export-wide
         // resource scan or first-frame rasterization of unrelated scenes.
-        for sample in [0, 24_000, 719_999] {
+        for sample in [0, 24_000, 11_759_999] {
             let frame = preview.render_frame(sample, 320, &cancel).unwrap();
             assert_eq!((frame.width, frame.height), (320, 180));
             assert_eq!(frame.rgba.len(), 320 * 180 * 4);
         }
         assert!(render_sequence_frame(&script, &rendered, None, 0, 320, &cancel).is_ok());
-        assert!(preview.render_frame(720_000, 320, &cancel).is_err());
+        assert!(preview.render_frame(11_760_000, 320, &cancel).is_err());
         cancel.cancel();
         assert!(matches!(
             preview.render_frame(0, 320, &cancel),

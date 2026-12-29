@@ -3,7 +3,7 @@ use motion_lipsync::cache::{AlignmentCache, AlignmentInput, AlignmentStatus};
 use motion_script::Script;
 use motion_tts::{CancellationToken, KokoroConfig};
 use motion_voice::scene_audio::{
-    prepare_scene_with_alignment_inputs, PreparedScene, SceneProgress,
+    measure_lines, prepare_scene_with_alignment_inputs, PreparedScene, SceneProgress,
 };
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc};
 
@@ -27,6 +27,9 @@ pub struct Ready {
 #[allow(clippy::large_enum_variant)] // short-lived channel messages
 pub enum Update {
     Progress(SceneProgress),
+    /// Sent before a failed `Finished` when every line's speech exists: its real
+    /// length in samples by event index, for fitting the timing to it.
+    SpeechLengths(BTreeMap<usize, u64>),
     Finished(Result<Ready, String>),
 }
 pub struct Worker {
@@ -64,7 +67,18 @@ impl Worker {
                             let _ = updates.try_send(Update::Progress(progress));
                         },
                     )
-                    .map_err(|e| e.to_string())?;
+                    .map_err(|e| {
+                        if let Ok(lengths) = measure_lines(
+                            &request.script,
+                            request.index,
+                            &request.root,
+                            provider.as_ref(),
+                            &request.cancel,
+                        ) {
+                            let _ = updates.send(Update::SpeechLengths(lengths));
+                        }
+                        e.to_string()
+                    })?;
                     request.cancel.check().map_err(|e| e.to_string())?;
                     let alignment_statuses = prepared.alignment_statuses;
                     let prepared = prepared.prepared;

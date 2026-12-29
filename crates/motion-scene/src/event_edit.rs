@@ -5,7 +5,8 @@
 //! everywhere. Nothing here changes a document: callers apply the returned
 //! event with `motion_script::apply_event` or `insert_event`, which validate the
 //! whole screenplay.
-use motion_script::{story::estimate_line_seconds, Event, Script};
+use motion_script::{story::estimate_line_seconds, Event, Scene, Script};
+use std::collections::BTreeMap;
 
 /// Why an event edit was refused.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -292,6 +293,8 @@ pub fn duplicate_at(
 /// Silence kept between a retexted line and the next one, matching the story
 /// compiler's gap.
 const LINE_GAP_SECONDS: f64 = 0.3;
+/// The dialogue sample clock (`motion_audio::clock::DIALOGUE_SAMPLE_RATE`).
+const SPEECH_RATE: f64 = 24_000.0;
 
 /// Replace the words of one spoken line and move everything after it by the
 /// change in its estimated length, in one edit.
@@ -341,13 +344,6 @@ pub fn retext_line(
             "Lines overlap too closely to retime automatically",
         ));
     }
-    let shift = |time: &mut f64| {
-        if *time >= start + old {
-            *time += new - old;
-        } else if *time > start {
-            *time = start + (*time - start) * new / old;
-        }
-    };
     if let Some(Event::Speak {
         text: words, audio, ..
     }) = scene.events.get_mut(event_index)
@@ -355,6 +351,24 @@ pub fn retext_line(
         *words = text.to_owned();
         *audio = None;
     }
+    ripple(scene, start, old, new);
+    edited
+        .validate()
+        .map_err(|error| EventEditError(error.to_string()))?;
+    Ok(edited)
+}
+
+/// The one retiming rule for a line whose length changes from `old` to `new`
+/// seconds: times up to `start` stay, times inside the old line are scaled into
+/// the new one, and later times and the scene's end shift together.
+fn ripple(scene: &mut Scene, start: f64, old: f64, new: f64) {
+    let shift = |time: &mut f64| {
+        if *time >= start + old {
+            *time += new - old;
+        } else if *time > start {
+            *time = start + (*time - start) * new / old;
+        }
+    };
     for event in &mut scene.events {
         shift(self::start(event));
     }
@@ -410,10 +424,89 @@ pub fn retext_line(
         .flat_map(|track| &mut track.keys)
         .for_each(|k| shift(&mut k.at));
     scene.duration += new - old;
+}
+
+/// Lengthen the scene's timing so that every spoken line fits its real speech.
+///
+/// `speech` maps a speak event's index to the length of its audio in 24 kHz
+/// samples. Lines are handled in time order with the same rule as
+/// [`retext_line`]; audio, text and gain stay, and nothing is cut or removed.
+/// A line is lengthened only when its speech runs past the scene's end or into
+/// a following line. A following line by another character that was already
+/// placed inside this line's estimated length is a deliberate interruption and
+/// stays one. Returns `None` when everything already fits.
+pub fn fit_speech(
+    script: &Script,
+    scene_index: usize,
+    speech: &BTreeMap<usize, u64>,
+) -> Result<Option<Script>, EventEditError> {
+    let mut edited = script.clone();
+    let rate = f64::from(script.project.fps);
+    let scene = edited
+        .scenes
+        .get_mut(scene_index)
+        .ok_or_else(|| EventEditError::new("Select an existing scene"))?;
+    let mut order: Vec<(f64, usize)> = scene
+        .events
+        .iter()
+        .enumerate()
+        .filter(|(index, event)| matches!(event, Event::Speak { .. }) && speech.contains_key(index))
+        .map(|(index, event)| (event.actor_time().0, index))
+        .collect();
+    order.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let mut changed = false;
+    for (_, index) in order {
+        let Event::Speak {
+            at: start,
+            actor,
+            text,
+            ..
+        } = &scene.events[index]
+        else {
+            continue;
+        };
+        let (start, estimate) = (*start, estimate_line_seconds(text));
+        let next = scene
+            .events
+            .iter()
+            .enumerate()
+            .filter_map(|(other, event)| match event {
+                Event::Speak { at, actor: by, .. }
+                    if other != index
+                        && *at >= start
+                        && (by == actor || *at - start >= estimate - 1e-6) =>
+                {
+                    Some(*at - start)
+                }
+                _ => None,
+            })
+            .fold(f64::INFINITY, f64::min);
+        let samples = speech[&index];
+        let room = next.min(scene.duration - start);
+        if samples as f64 <= (room * SPEECH_RATE).round() {
+            continue;
+        }
+        // One sample of margin, then up to the next video frame.
+        let new = ((samples + 1) as f64 / SPEECH_RATE * rate).ceil() / rate;
+        // The part of the old timing that is stretched: the line's estimated
+        // length, ending a gap before the next line and inside the scene.
+        let slot = (next - LINE_GAP_SECONDS).min(scene.duration - start);
+        let old = estimate.min(if slot > 0.0 { slot } else { room });
+        if old.is_nan() || old <= 0.0 {
+            return Err(EventEditError::new(
+                "Lines overlap too closely to retime automatically",
+            ));
+        }
+        ripple(scene, start, old, new);
+        changed = true;
+    }
+    if !changed {
+        return Ok(None);
+    }
     edited
         .validate()
         .map_err(|error| EventEditError(error.to_string()))?;
-    Ok(edited)
+    Ok(Some(edited))
 }
 
 #[cfg(test)]
@@ -685,5 +778,44 @@ mod tests {
         assert!(retext_line(&script, 1, 0, "x").is_err());
         assert!(retext_line(&script, 0, 0, "   ").is_err());
         assert_eq!(retext_line(&script, 0, 0, "Hei").unwrap(), script);
+    }
+
+    #[test]
+    fn longer_speech_moves_later_timing_and_keeps_the_audio() {
+        let before = spoken();
+        // Line 1 starts at 1.0, the next at 2.3: two seconds do not fit.
+        let after = fit_speech(&before, 0, &BTreeMap::from([(0, 48_000), (1, 24_000)]))
+            .unwrap()
+            .unwrap();
+        let scene = &after.scenes[0];
+        let next = scene.events[1].actor_time().0;
+        assert!(next >= 3.0 + LINE_GAP_SECONDS, "{next}");
+        assert!(matches!(&scene.events[0], Event::Speak { audio: Some(a), .. } if a == "a.wav"));
+        assert_eq!(scene.composition.camera[2].at, next);
+        assert!(scene.duration > before.scenes[0].duration);
+        // Fitting again has nothing to do.
+        let again = fit_speech(&after, 0, &BTreeMap::from([(0, 48_000), (1, 24_000)]));
+        assert_eq!(again.unwrap(), None);
+    }
+
+    #[test]
+    fn the_last_line_lengthens_the_scene_to_hold_every_sample() {
+        let before = spoken();
+        let samples = 24_000 * 10 + 7;
+        let after = fit_speech(&before, 0, &BTreeMap::from([(1, samples)]))
+            .unwrap()
+            .unwrap();
+        let scene = &after.scenes[0];
+        let start = (2.3 * SPEECH_RATE).round() as u64;
+        assert_eq!(scene.events[1].actor_time().0, 2.3);
+        assert!((scene.duration * SPEECH_RATE).round() as u64 >= start + samples);
+    }
+
+    #[test]
+    fn speech_that_fits_changes_nothing() {
+        let script = spoken();
+        let lengths = BTreeMap::from([(0, 12_000), (1, 24_000)]);
+        assert_eq!(fit_speech(&script, 0, &lengths).unwrap(), None);
+        assert!(fit_speech(&script, 3, &lengths).is_err());
     }
 }

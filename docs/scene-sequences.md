@@ -108,8 +108,9 @@ a shell or interactive stdin, and has a five minute timeout and remaining-output
 byte budget. Cancellation/error kills and reaps the encoder before removing
 owned partial output. No encoder is found through PATH or downloaded.
 
-Export is sequential with at most two opaque raster images, at most 10000 frames,
-16 million pixels per frame, one billion estimated pixel visits, 256 MiB output
+Export is sequential with at most two opaque raster images, at most 14400 frames
+(ten minutes at 24 fps), 16 million pixels per frame, 14400 Full HD frames' worth
+of estimated pixel visits, 4 GiB output
 and a conservative 256 MiB working-set estimate including retained source/mixed
 PCM and artwork. Existing scene/art/keyframe limits also apply. These estimates
 are not a process allocator cap; long/high-resolution work can require splitting.

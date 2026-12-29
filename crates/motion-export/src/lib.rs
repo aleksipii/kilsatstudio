@@ -144,7 +144,18 @@ impl ArtContext {
 }
 
 pub const MAX_FRAMES: u64 = 10_000;
+/// Memory: estimated working sets and encoded audio.
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
+/// Disk: everything one frame-sequence export writes. Frames are written as
+/// they finish, so this does not bound memory. A three-minute 1080p scene is
+/// well under it (measured in `docs/frame-export.md`).
+const MAX_OUTPUT_BYTES: u64 = 4 * 1024 * 1024 * 1024;
+/// CPU work of one scene, counted as visits (rig points, keys, events or
+/// visemes) over all frames: [`MAX_FRAMES`] frames of 10,000 visits each. A
+/// dialogue scene of the line editor with six rigged characters stays below.
+const MAX_FRAME_WORK: u64 = MAX_FRAMES * 10_000;
+/// Rasterized pixels of one scene: [`MAX_FRAMES`] Full HD frames.
+const MAX_RASTER_PIXELS: u64 = 1920 * 1080 * MAX_FRAMES;
 const MAX_SOURCE: usize = 1024 * 1024;
 const MAX_DIALOGUE: usize = 10_000;
 
@@ -437,7 +448,7 @@ fn validate_mode(
         || count
             .saturating_mul(events as u64)
             .saturating_mul(script.characters.len() as u64 + 1)
-            > 1_000_000
+            > MAX_FRAME_WORK
     {
         return Err(invalid("frame, actor or event work budget exceeded"));
     }
@@ -456,14 +467,13 @@ fn validate_mode(
             .map(Vec::len)
             .sum::<usize>();
     let rigid_work = rigid_frame_work(script);
-    if count.saturating_mul(
-        (keys as u64)
-            .saturating_add(live_clip_frame_work(script, index))
-            .saturating_add(rigid_work),
-    ) > 1_000_000
+    // Live layers keep their own tighter budget: every instance is visited for
+    // every actor. Keys and rig geometry grow with an ordinary episode.
+    if count.saturating_mul(live_clip_frame_work(script, index)) > 1_000_000
+        || count.saturating_mul((keys as u64).saturating_add(rigid_work)) > MAX_FRAME_WORK
     {
         return Err(invalid(
-            "keyframe/live-clip evaluation exceeds one million work units",
+            "keyframe/live-clip evaluation exceeds the scene work budget",
         ));
     }
     let expected_samples = (scene.duration * SAMPLE_RATE as f64).round() as u64;
@@ -547,7 +557,7 @@ fn validate_mode(
                 .push((clip.start_frame, end));
         }
     }
-    if count.saturating_mul((interval_count + m.dialogue.len()) as u64) > 1_000_000 {
+    if count.saturating_mul((interval_count + m.dialogue.len()) as u64) > MAX_FRAME_WORK {
         return Err(invalid("dialogue/viseme frame work budget exceeded"));
     }
     for track in tracks.values_mut() {
@@ -1004,11 +1014,9 @@ fn export_sequence(
         && u64::from(script.project.width)
             .saturating_mul(u64::from(script.project.height))
             .saturating_mul(total)
-            > 1_000_000_000
+            > MAX_RASTER_PIXELS
     {
-        return Err(invalid(
-            "raster sequence exceeds one billion pixel work budget",
-        ));
+        return Err(invalid("raster sequence exceeds the pixel work budget"));
     }
     let scene_json = bounded_json(&rendered.manifest, 8 * 1024 * 1024)?;
     let source = bounded_json(script, MAX_SOURCE)?;
@@ -1016,8 +1024,8 @@ fn export_sequence(
         .checked_mul(2)
         .and_then(|v| v.checked_add(44 + scene_json.len() as u64))
         .ok_or_else(|| invalid("byte budget overflow"))?;
-    if bytes > MAX_BYTES {
-        return Err(invalid("output exceeds 256 MiB byte budget"));
+    if bytes > MAX_OUTPUT_BYTES {
+        return Err(invalid("output exceeds 4 GiB byte budget"));
     }
     fs::create_dir(destination)?;
     let result = (|| {
@@ -1050,8 +1058,8 @@ fn export_sequence(
                 bytes = bytes
                     .checked_add(encoded.len() as u64)
                     .ok_or_else(|| invalid("byte budget overflow"))?;
-                if bytes > MAX_BYTES {
-                    return Err(invalid("output exceeds 256 MiB byte budget"));
+                if bytes > MAX_OUTPUT_BYTES {
+                    return Err(invalid("output exceeds 4 GiB byte budget"));
                 }
                 let extension = if png { "png" } else { "svg" };
                 let file = format!("frame_{i:06}.{extension}");
@@ -1093,8 +1101,8 @@ fn export_sequence(
         bytes = bytes
             .checked_add(manifest.len() as u64)
             .ok_or_else(|| invalid("manifest byte overflow"))?;
-        if bytes > MAX_BYTES {
-            return Err(invalid("output exceeds 256 MiB byte budget"));
+        if bytes > MAX_OUTPUT_BYTES {
+            return Err(invalid("output exceeds 4 GiB byte budget"));
         }
         write_new(&destination.join("scene.json"), &scene_json)?;
         // Directory is private to this invocation; reserve the WAV filename first.

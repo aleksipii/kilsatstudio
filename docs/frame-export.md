@@ -48,7 +48,7 @@ The command refuses existing output directories and validates the scene and firs
 render before creating output. Input is limited to 1 MiB of UTF-8 source and
 10,000 events across all scenes. A sequence is limited to 10,000 frames, 100,000
 actor-frame evaluations and 256 MiB including the JSON index. An additional work
-budget requires `frames × total_events × (character_count + 1) ≤ 1,000,000`;
+budget of this command requires `frames × total_events × (character_count + 1) ≤ 1,000,000`;
 events in other scenes count because evaluation validates the whole script.
 If writing fails,
 it attempts to remove only the output directory created by that invocation and
@@ -116,11 +116,13 @@ Keep each WAV with its original manifest and record listening evidence separatel
 
 The library requires a validated project no larger than 1 MiB when serialized,
 at most 10,000 frames, 10,000 events across all scenes, 256 characters, 100,000
-actor-frame evaluations and 1,000,000 event/frame/actor work units as above.
+actor-frame evaluations and 100,000,000 event/frame/actor work units.
 It also limits input to 10,000 dialogue clips and 100,000 viseme intervals,
-caps frame × (dialogue clips + viseme intervals) work at 1,000,000, and
-limits each output JSON manifest to 8 MiB. The complete output is capped at
-256 MiB. Scene audio must match the rounded scene
+caps frame × (dialogue clips + viseme intervals) work at 100,000,000, and
+limits each output JSON manifest to 8 MiB. Frames × (keys + rig points × 4) is
+capped at 100,000,000 and frames × live-clip layer work at 1,000,000. The
+complete output is capped at 4 GiB on disk. At most four frame workers run and
+finished frames are written in order, so memory does not grow with the length. Scene audio must match the rounded scene
 sample count and the existing one-hour scene limit. Renderer dimension limits
 still apply. The CLI additionally bounds source input to 1 MiB, scene-manifest
 JSON to 8 MiB and WAV input to 128 MiB before decoding.
@@ -153,3 +155,25 @@ audio. Cancellation removes partial output where possible while keeping the
 prepared scene audio available for another attempt. These steps describe the
 implemented controls; real Mac GUI, playback and perceptual sync acceptance still
 need their separately recorded checks.
+
+## Episode lengths the line editor allows
+
+The budgets above are sized for a dialogue scene of up to 180 s. Measured with
+`measure_episode_export` (`apps/studio-desktop/src/export_worker.rs`, ignored by
+default; `KOETA_EPISODE=lines,scenes,format`), release build, Apple A18 Pro 8 GB,
+macOS 27.2.1, 1920x1080 at 24 fps, silent sound, one run each on a machine that
+was also running other builds:
+
+| Export | Video | Frames | Wall time | Peak resident memory | Written |
+| --- | --- | --- | --- | --- | --- |
+| 2-line scene, PNG | 6.9 s | 166 | 7.5 s | 1.43 GB | 42 MiB |
+| 10-line scene, PNG | 30.6 s | 734 | 13.0 s | 1.48 GB | 186 MiB |
+| 10-line scene, MP4 | 30.6 s | 734 | 21.8 s | 1.52 GB | 188 MiB |
+| 48-line scene, SVG | 143.0 s | 3432 | 1.3 s | 48 MB | 250 MiB |
+| 48-line scene, PNG | 143.0 s | 3432 | 165 s | 1.38 GB | 871 MiB |
+| 48-line scene, MP4 | 143.0 s | 3432 | 141 s | 1.53 GB | 879 MiB |
+| 12 scenes, whole project PNG | 296 s | 7104 | 480 s | 1.40 GB | 1.9 GiB |
+
+Peak memory does not grow with the length (it is the same for a 7 s and a 143 s
+scene); time and disk do. A ten-minute project and six characters on stage were
+not measured.
