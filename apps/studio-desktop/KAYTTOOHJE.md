@@ -437,6 +437,19 @@ kuvataso ja valitse sille tuotu kuvatunnus.
 Resurssiviitteen poistaminen säilyttää alkuperäisen tiedoston. .kilsat-projektin
 kansio ja siihen suhteutetut resurssit on pidettävä yhdessä siirrettäessä.
 
+### Sama huone toisessa jaksossa
+
+1. Lavasta kohtaus (Lavastus ja vuorokaudenaika tai Taustarakentaja).
+2. Avaa saman paneelin kohta Huone toiseen jaksoon, paina Tallenna huone… ja
+   anna tiedostolle nimi.
+3. Avaa toinen jakso, valitse kohtaus, paina Tuo huone… ja valitse tiedosto.
+4. Valitse Vuorokaudenaika, esimerkiksi Ilta. Kalusteet pysyvät paikoillaan.
+
+Tuonti korvaa kohtauksen aiemman lavastuksen, ja yksi Kumoa palauttaa sen.
+Hahmoihin kiinnitetyt ja ajastetut tasot eivät kuulu huoneeseen. Jaksojen on
+oltava samankokoisia. Kuvatiedostoihin perustuvia tai ryhmiteltyjä tasoja
+huoneeseen ei voi vielä tallentaa.
+
 ## 9. Vie video tai kohtauskooste
 
 Kohtauksen vienti äänen kanssa tarvitsee valmistellun äänen. Paina vaiheen 4 Vienti
