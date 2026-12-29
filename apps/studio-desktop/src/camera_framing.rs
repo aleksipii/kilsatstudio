@@ -1,5 +1,6 @@
 //! Camera presets are ordinary, editable scene keys sampled by the shared evaluator.
 use crate::project_history::MAX_SOURCE_BYTES;
+use eframe::egui;
 use motion_scene::{ActorPose, Vec2};
 use motion_script::{CameraKey, Script};
 
@@ -233,6 +234,9 @@ pub(crate) fn apply(
         .scenes
         .get(scene_index)
         .ok_or("Valitse olemassa oleva kohtaus.")?;
+    if scene.composition.camera_lock {
+        return Err(LOCKED.into());
+    }
     if !at.is_finite() || at < 0.0 || at > scene.duration {
         return Err("Kuvakoon aika pitää sijoittaa kohtauksen sisälle.".into());
     }
@@ -329,6 +333,74 @@ pub(crate) fn apply(
         return Err("Kuvakoon lisääminen ylittäisi muokkaimen 256 KiB:n kokorajan.".into());
     }
     Ok(updated)
+}
+
+pub(crate) const LOCKED: &str =
+    "Kamera on lukittu. Avaa kameran lukitus, jos haluat muuttaa rajausta.";
+
+/// The lock button of the selected scene; `Some(state)` asks for a change.
+pub(crate) fn lock_ui(ui: &mut egui::Ui, locked: bool, enabled: bool) -> Option<bool> {
+    let (label, hint) = if locked {
+        (
+            "Avaa kameran lukitus",
+            "Kuvakoot ja kameraliikkeet saavat taas muuttaa tämän kohtauksen kameraa",
+        )
+    } else {
+        (
+            "Lukitse kamera",
+            "Säilyttää tämän kohtauksen kaikkien otosten rajauksen: kuvakoot, säännöt ja uusi animaatio eivät muuta sitä",
+        )
+    };
+    let clicked = ui
+        .add_enabled(enabled, egui::Button::new(label))
+        .on_hover_text(hint)
+        .clicked();
+    if locked {
+        ui.small(LOCKED);
+    }
+    clicked.then_some(!locked)
+}
+
+/// Carry the locked cameras of `previous` into a newly built project. Returns
+/// a status note; on error the build must not replace the current project.
+pub(crate) fn keep_locks(
+    previous: &str,
+    document: &mut motion_project::ProjectDocument,
+) -> Result<Option<String>, String> {
+    use motion_script::LockedCameraError as Locked;
+    let blocked = |reason: String| {
+        format!("Uutta animaatiota ei otettu käyttöön, projektia ei muutettu: {reason}")
+    };
+    let (source, kept) = motion_script::keep_locked_cameras(previous, &document.source)
+        .map_err(|error| {
+            blocked(match error {
+                Locked::PreviousUnreadable(_) => {
+                    "nykyisessä käsikirjoituksessa on kameran lukitus, mutta sitä ei voi lukea. Korjaa käsikirjoitus ensin.".into()
+                }
+                Locked::SceneMissing { scene } => format!(
+                    "kohtauksen {scene} kamera on lukittu, eikä uudessa käsikirjoituksessa ole sitä kohtausta. Avaa lukitus ensin."
+                ),
+                Locked::SceneShorter { scene, duration, last_key } => format!(
+                    "kohtauksen {scene} lukitussa kamerassa on avain kohdassa {}, mutta uusi kohtaus kestää vain {}. Pidennä kohtausta tai avaa lukitus.",
+                    crate::fmt_ui::sec(last_key, 2),
+                    crate::fmt_ui::sec(duration, 2)
+                ),
+                Locked::Invalid(error) => error.to_string(),
+            })
+        })?;
+    if kept.is_empty() {
+        return Ok(None);
+    }
+    document.source = source;
+    document.validate().map_err(|error| {
+        blocked(format!(
+            "lukittu kamera ei sovi uuteen projektiin ({error}). Avaa lukitus ensin."
+        ))
+    })?;
+    Ok(Some(format!(
+        "Lukittu kamera säilytettiin: {}.",
+        kept.join(", ")
+    )))
 }
 
 #[cfg(test)]
@@ -512,5 +584,46 @@ mod tests {
                 .len(),
             4096
         );
+    }
+
+    #[test]
+    fn a_locked_camera_refuses_every_shot_button_and_unlocks_again() {
+        let locked = motion_script::set_camera_lock(&source(), 0, true).unwrap();
+        let actor = motion_scene::evaluate(&motion_script::parse(&locked).unwrap(), 0, 0.0)
+            .unwrap()
+            .actors[0]
+            .id
+            .clone();
+        for shot in Shot::ALL {
+            assert_eq!(
+                apply(&locked, 0, Some(&actor), 0.0, shot),
+                Err(LOCKED.to_string()),
+                "{shot:?}"
+            );
+        }
+        let open = motion_script::set_camera_lock(&locked, 0, false).unwrap();
+        assert!(apply(&open, 0, Some(&actor), 0.0, Shot::Wide).is_ok());
+    }
+
+    #[test]
+    fn a_rebuild_keeps_a_locked_camera_or_leaves_the_project_alone() {
+        let previous = apply(&source(), 0, None, 1.0, Shot::TwoActors).unwrap();
+        let previous = motion_script::set_camera_lock(&previous, 0, true).unwrap();
+        let mut document = motion_project::ProjectDocument::new(source()).unwrap();
+        let note = keep_locks(&previous, &mut document).unwrap().unwrap();
+        assert!(note.starts_with("Lukittu kamera säilytettiin"), "{note}");
+        let keys = |source: &str| {
+            motion_script::parse(source).unwrap().scenes[0]
+                .composition
+                .camera
+                .clone()
+        };
+        assert_eq!(keys(&document.source), keys(&previous));
+
+        let other = "characters: {}\nscenes: [{id: muu, duration: 2, events: []}]\n";
+        let mut document = motion_project::ProjectDocument::new(other).unwrap();
+        let error = keep_locks(&previous, &mut document).unwrap_err();
+        assert!(error.contains("Avaa lukitus"), "{error}");
+        assert_eq!(document.source, other);
     }
 }

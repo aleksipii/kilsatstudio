@@ -389,6 +389,8 @@ pub enum Suppression {
     /// The camera span overlaps an applied output of this higher-ranked rule
     /// (or an earlier output of the same rule).
     Rule { name: String },
+    /// The scene's camera is locked (`composition.camera_lock`).
+    CameraLocked,
 }
 
 /// Whether an output is in the expanded script.
@@ -689,7 +691,11 @@ impl Script {
                             let other = camera_spans
                                 .iter()
                                 .find(|(s, e, _)| start <= *e && *s <= end);
-                            if let Some(at) = authored {
+                            if original.composition.camera_lock {
+                                status = Status::Suppressed {
+                                    by: Suppression::CameraLocked,
+                                };
+                            } else if let Some(at) = authored {
                                 status = Status::Suppressed {
                                     by: Suppression::AuthoredCameraKey { at },
                                 };

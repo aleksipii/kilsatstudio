@@ -173,6 +173,15 @@ Odotettu: renderöintisopimus, rajaussäännöt, testikohtaus, vertailukuvat has
   puhelimen alaosan ympärillä; puhelin peittää lippalakin lipan oikean reunan.
 - Tekemättä: GPU-ajo G2-kohtauksesta; havainnollinen taidekatselmointi.
 
+### K20 kameran lukitus — 29.12.2026, haara `feat/koeta-k20-kameralukko`
+- Tehty: `composition.camera_lock` (koko kohtauksen kameraraita), projektimuoto 6, kuvakoko- ja
+  asetusmuokkausten esto, sääntökameran ohitus, lukitun kameran säilytys uudessa
+  animaatiossa tai näkyvä kieltäytyminen, painikkeet "Lukitse kamera" / "Avaa kameran lukitus".
+  Yhteiset tyypit `motion-script`- ja `motion-project`-crateissa sekä `apps/studio-desktop`
+  muutettiin K20-toimeksiannon nojalla.
+- Tarkistettu: työtilan tarkistukset ja niiden lukumäärät on kirjattu PR:ään.
+- Tekemättä: otoskohtainen lukitus kohtauksen sisällä; painikkeiden kokeilu käsin käyttöliittymässä.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A08. Lue `AGENTS.md`, `docs/agents/README.md` ja
