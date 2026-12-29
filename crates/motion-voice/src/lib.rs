@@ -153,7 +153,8 @@ pub fn dialogue_jobs(
                 actor: actor.clone(),
                 at: *at,
                 request: SpeechRequest {
-                    text: text.clone(),
+                    // What the voice reads; captions keep the written text.
+                    text: motion_script::respell(&script.pronunciations, text),
                     voice: settings,
                 },
                 imported_audio: audio.as_ref().map(|p| root.join(p)),

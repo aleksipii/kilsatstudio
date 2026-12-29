@@ -208,8 +208,8 @@ impl Studio {
                 self.source_error = None;
                 if self.pending_text_edit.is_none() { self.pending_text_edit = Some(before); }
                 self.alignment.clear(); self.scene_alignment.clear();
-                self.stop_playback(); self.invalidate_scene(); self.jobs.clear(); self.preview = None;
-                self.status = "Käsikirjoitus muuttui; paina Tarkista ennen äänen valmistelua.".into();
+                self.stop_playback(); self.invalidate_keeping_preview(); self.jobs.clear(); self.preview = None;
+                self.status = "Käsikirjoitus muuttui ja esikatselu on vanhentunut; paina Tarkista ennen äänen valmistelua tai vientiä.".into();
             }
             if response.lost_focus() { self.flush_text_edit(); }
         });

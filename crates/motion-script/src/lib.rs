@@ -53,6 +53,7 @@ pub use motion_animation::{ClipWeights, HUMANOID_BONES};
 pub use motion_catalog::{
     check_named_motion, named_motion, MotionKind, NamedMotion, NAMED_MOTIONS,
 };
+pub use motion_lipsync::respell::{respell, respelling, valid_spoken, valid_word, SAY_PREFIX};
 pub use principles::{
     anticipation_fits, character_principles, gesture_principles, timed_gesture_principles,
     PrinciplesSpec,
@@ -857,7 +858,8 @@ pub struct Script {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub rules: Rules,
     /// Spoken-word overrides: lowercase word to space-separated ARPAbet phonemes
-    /// (for example `looksmaxxing: "L UH K S M AE K S IH NG"`). Used by lip-sync.
+    /// (for example `looksmaxxing: "L UH K S M AE K S IH NG"`), used by lip-sync,
+    /// or a respelling the voice reads instead (`aino: "say: Eye no"`).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub pronunciations: BTreeMap<String, String>,
     #[serde(default)]
@@ -1010,6 +1012,18 @@ pub fn apply_voice(source: &str, actor: &str, voice: Option<VoiceConfig>) -> Res
             .get_mut(actor)
             .ok_or_else(|| Error::Validation(format!("unknown actor {actor}")))?;
         character.voice = voice;
+        Ok(())
+    })
+}
+
+/// Set (`Some`) or remove (`None`) one `pronunciations:` entry as one validated
+/// edit, keeping the file header and section comments.
+pub fn apply_pronunciation(source: &str, word: &str, value: Option<&str>) -> Result<String, Error> {
+    edit_source(source, |candidate| {
+        match value {
+            Some(value) => candidate.pronunciations.insert(word.into(), value.into()),
+            None => candidate.pronunciations.remove(word),
+        };
         Ok(())
     })
 }
