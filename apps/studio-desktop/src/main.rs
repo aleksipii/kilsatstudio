@@ -1,4 +1,8 @@
 //! Native dialogue workbench. Audio assets are prepared on bounded background workers.
+/// Exports would otherwise hold over a gigabyte of freed frame layers on macOS.
+#[global_allocator]
+static ALLOCATOR: motion_export::ReleasingAllocator = motion_export::ReleasingAllocator;
+
 mod a11y;
 mod about;
 mod alignment_panel;

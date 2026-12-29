@@ -177,3 +177,45 @@ was also running other builds:
 Peak memory does not grow with the length (it is the same for a 7 s and a 143 s
 scene); time and disk do. A ten-minute project and six characters on stage were
 not measured.
+
+## Long exports: memory and sync (K26)
+
+The 1.3-1.5 GB peak above was not the export's working set. resvg draws the
+clipped scene group into a layer sized to everything the scene draws, which
+grows past the canvas and changes on every frame of a camera move. The macOS
+allocator kept the freed layers. `motion_export::ReleasingAllocator`, registered
+by the desktop application, maps blocks of 1 MiB and more directly and returns
+them when freed. This applies to the preview too.
+
+Apple A18 Pro 8 GB, macOS 27.2.1, release build, 1920x1080 at 24 fps, silent
+sound, one run each with other builds loading the machine, so wall times are
+not comparable between rows. "Before" is the same test binary without the
+allocator. Peak footprint is the exporter process (`/usr/bin/time -l`); the
+separate FFmpeg process is not included.
+
+| Export | Before | After | Wall before / after | Files compared |
+| --- | --- | --- | --- | --- |
+| 10-line scene, 30.6 s, PNG | 1.50 GB | 0.26 GB | 15.9 / 15.2 s | 737 identical |
+| 24-line scene, 72 s, MP4 | 1.51 GB | 0.26 GB | 90.9 / 67.7 s | 1732 identical, including `scene.mp4` |
+| 24-line scene, 72 s, streaming MP4 | not measured | 0.08 GB | - / 90.9 s | not compared |
+
+FFmpeg's peak resident size was about 670 MB (MP4) and 406 MB (streaming). The
+143 s and 296 s exports in the table above were not repeated.
+
+Sync and memory are checked by
+`crates/motion-export/tests/long_export.rs`; `Export QA` runs it on macOS. It
+exports 65 s through both MP4 paths with a white flash and a tone at 1 s and
+63 s, compares the stream start times and lengths with ffprobe, and decodes
+both streams to locate the markers. Measured here at 1920x1080 on both paths:
+video and audio 0.000-65.000 s, both markers 0.0 ms apart. The same file fails
+if a moving-camera layer sequence peaks at 200 MiB or more (104 MiB with the
+allocator, 1648 MiB without).
+
+```sh
+REAL_FFMPEG=/opt/homebrew/bin/ffmpeg KOETA_LONG=65,1920,1080 \
+    cargo test --release -p motion-export --test long_export -- --ignored --nocapture
+```
+
+Real dialogue episodes: `measure_episode_export` with
+`KOETA_EPISODE=24,1,mp4` (or `streaming`) under `/usr/bin/time -l`;
+`KOETA_KEEP=NEW_PATH` keeps the output for ffprobe.

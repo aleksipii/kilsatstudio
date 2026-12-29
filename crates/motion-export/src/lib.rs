@@ -28,6 +28,8 @@ mod lipsync_puppet_tests;
 #[cfg(test)]
 mod live_clip_tests;
 mod media;
+mod memory;
+pub use memory::{ReleasingAllocator, LARGE_BYTES};
 pub mod otio;
 mod preview_scene;
 mod prores;
