@@ -2098,6 +2098,7 @@ dependencies = [
 name = "motion-export"
 version = "1.0.0"
 dependencies = [
+ "libc",
  "motion-art",
  "motion-audio",
  "motion-jobs",

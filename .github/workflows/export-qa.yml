@@ -119,6 +119,13 @@ jobs:
       - name: Install FFmpeg (outside the sandbox)
         timeout-minutes: 15
         run: command -v ffmpeg && command -v ffprobe || brew install ffmpeg
+      - name: Export longer than a minute keeps memory bounded and picture and sound in sync (K26)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p motion-export --test long_export memory_stays -- --nocapture
+          REAL_FFMPEG="$(command -v ffmpeg)" \
+            cargo test --locked --release -p motion-export --test long_export -- --ignored --nocapture
       - name: Model-free G2 MP4 (sandbox allows only the export binary and FFmpeg)
         shell: bash
         run: |
