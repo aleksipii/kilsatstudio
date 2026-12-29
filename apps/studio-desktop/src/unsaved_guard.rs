@@ -62,7 +62,13 @@ pub(crate) fn same_dialogue(before: &str, after: &str) -> bool {
                         .characters
                         .get(event.actor_time().1)
                         .and_then(|character| character.voice.as_ref());
-                    lines.push(serde_json::to_value((&scene.id, event, voice)).ok()?);
+                    let spoken = match event {
+                        motion_script::Event::Speak { text, .. } => {
+                            motion_script::respell(&script.pronunciations, text)
+                        }
+                        _ => String::new(),
+                    };
+                    lines.push(serde_json::to_value((&scene.id, event, voice, spoken)).ok()?);
                 }
             }
         }

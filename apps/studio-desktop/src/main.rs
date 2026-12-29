@@ -57,6 +57,7 @@ mod playback;
 mod principle_hints;
 mod project_history;
 mod projects;
+mod pronunciation_ui;
 mod quick_start;
 mod quit_hook;
 mod recovery;
@@ -308,6 +309,7 @@ struct Studio {
     episode_title: String,
     quick_start: quick_start::Draft,
     line_editor: line_editor::State,
+    pronunciation: pronunciation_ui::State,
     controlled: controlled_actions::State,
     story_text: String,
     story_issues: Vec<motion_script::story::StoryIssue>,
@@ -652,6 +654,7 @@ impl Default for Studio {
             episode_title: "Uusi jakso".into(),
             quick_start: quick_start::Draft::default(),
             line_editor: Default::default(),
+            pronunciation: Default::default(),
             controlled: Default::default(),
             story_text: String::new(),
             story_issues: Vec::new(),

@@ -116,6 +116,16 @@ impl Pronunciations {
         }
         let mut out = BTreeMap::new();
         for (word, phones) in map {
+            // A respelling changes the spoken text instead (see `crate::respell`).
+            if let Some(spoken) = crate::respell::respelling(phones) {
+                if !crate::respell::valid_word(word) || !crate::respell::valid_spoken(spoken) {
+                    return Err(bad(format!(
+                        "pronunciation {word:?}: {phones:?} needs one lowercase word and 1..={} letters after say:",
+                        crate::respell::MAX_RESPELL_CHARS
+                    )));
+                }
+                continue;
+            }
             let ok_word = !word.is_empty()
                 && word.len() <= MAX_OVERRIDE_WORD
                 && word.bytes().all(|b| b.is_ascii_lowercase() || b == b'\'')

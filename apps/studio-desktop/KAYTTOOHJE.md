@@ -377,6 +377,23 @@ Jos se puuttuu, sovellus kertoo siitä ja arviopainikkeet ovat poissa käytöst�
 ei asenneta. Puheen valmistelu toimii silti. Muokkaa tällöin suun muotoja käsin
 aikajanan Suu-riveillä, kun kohtauksen ääni on valmisteltu.
 
+### Nimen ääntämisen korjaaminen
+
+Avaa vaiheen 3 Puhe-välilehdeltä Ääntäminen. Kirjoita sana tai nimi ja kohtaan
+Lausutaan näin se, miten äänen pitäisi lukea se (esimerkiksi `aino` ja `Eye no`
+englanninkieliselle äänelle). Paneeli kertoo ennen käyttöä, monenko repliikin puhe
+muuttuu. Paina Käytä ääntämistä ja valmistele kohtauksen ääni uudelleen. Muutos on yksi
+Kumoa-askel, ja tekstityksissä säilyy alkuperäinen kirjoitusasu.
+
+- Englanninkieliset Kokoro-repliikit, joiden teksti ei muuttunut, tulevat välimuistista.
+- Suomenkieliset äänet (Piper ja macOS:n ääni) tekevät puheen jokaisella valmistelulla
+  uudelleen; muiden repliikkien teksti ei muutu.
+- Vain koko sana vaihtuu. Lisää taivutusmuodot (esimerkiksi Ainon) erikseen.
+- Ääni saa vain muutetun tekstin, joten painotus voi silti poiketa toivotusta. Kuuntele.
+- Repliikki, jolla on oma äänite (myös puheohjauksen tallentama), ei muutu.
+- Käsikirjoituksen vanhat ARPAbet-äännemerkinnät eivät muuta puhetta, koska yksikään
+  puheääni ei lue niitä. Ne vaikuttavat vain englanninkielisen suun muotojen arvioon.
+
 Yläpalkin Ääniesimerkki käyttää synteettisiä testiääniä, ei oikeaa puhetta.
 Sen avulla voit kokeilla toistoa ja vientiä ilman mallin lataamista.
 
