@@ -34,8 +34,14 @@ Uusi käyttäjä kirjoittaa kaksi puheenvuoroa, tekee jakson, korjaa yhden sanan
 - Yksi koordinoija jakaa työn. Jatka ensin omaa keskeneräistä haaraa. Varaa uusi tehtävä omalla työpuulla ja haaralla `feat/koeta-kNN-kuvaus` tuoreesta origin/mainista. Tarkista muutkin haaranimet ja PR-kuvaukset. Älä vaihda käyttäjän työpuun haaraa. Jos edellinen ajo työskentelee edelleen, jätä sen työ rauhaan.
 - Sovi ennen rinnakkaistyötä tehtävät, tiedostot, rajapinnat ja hyväksymiskoe. Käytä enintään kahta toteuttajaa kerralla eri tiedostoissa. A09 kokoaa yhteiset main.rs-muutokset, A01 koordinoi projektimuodon, A10 koordinoi vientiä ja CI:tä. Aja raskaat työtilatestit peräkkäin.
 - Toista ongelma, tee pienin hyödyllinen korjaus ja lisää regressiotesti. Jos ominaisuus jo toimii, täydennä puuttuvaa näyttöä. Säilytä toimiva offline-polku ja käyttäjän käsin tekemät muutokset.
-- Tee rajattu commit, puske oma haara aleksipii/kilsatstudio-repoon ja avaa tai päivitä PR oletushaaraan. Otsikoi K-tunnuksella. Käyttäjä päättää yhdistämisestä. Ei automaattista yhdistämistä, pakotettua puskua, julkaisua tai suojausasetusten muutoksia.
-- Kirjaa PR:ään näyttö ja seuraava täsmällinen työ. Jos verkko estää, säilytä paikallinen commit ja kerro este. Kun käyttäjä on yhdistänyt työn, noudata repon seurantaohjetta. Vältä tyhjiä PR:iä ja samojen esteraporttien toistamista.
+- Tee rajattu commit, puske oma haara aleksipii/kilsatstudio-repoon ja avaa tai päivitä PR oletushaaraan. Otsikoi K-tunnuksella. Toteuttajat jättävät yhdistämisen erilliselle yhdistämisagentille. Ei pakotettua puskua, julkaisua tai suojausasetusten muutoksia.
+- Kirjaa PR:ään näyttö ja seuraava täsmällinen työ. Jos verkko estää, säilytä paikallinen commit ja kerro este. Noudata yhdistämisen jälkeen repon seurantaohjetta. Vältä tyhjiä PR:iä ja samojen esteraporttien toistamista.
+
+## Yhdistämisagentti
+
+Käyttäjän lupa koskee PR:iä #334–336 ja tämän kehitysohjelman omia K01–K40-töitä. Varmista tekijä, lähdehaara, kohde main, muutosten sisältö, riippuvuudet ja katselmoinnit. Odota korjauksia, jos PR on luonnos, ristiriitainen tai sisältää ratkaisemattomia muutospyyntöjä. Koodille vaaditaan onnistuneet tarkistukset nykyisellä commitilla. Jos pelkille Markdown-muutoksille ei käynnisty CI:tä, tarkista sisältö, linkit ja diff paikallisesti.
+
+Yhdistä yksi työ kerrallaan tarkistettuun head-tunnisteeseen sidottuna. Varmista tulos GitHubista ja seuraa mainin tarkistuksia. Jätä epäselvä työ käyttäjälle. Käyttäjä päättää julkaisuista.
 
 ## Mitä 10/10 tarkoittaa
 
