@@ -82,60 +82,67 @@ pub fn ui(
         ui.add(egui::DragValue::new(&mut value.fade_out).speed(0.1))
             .named("Häivytys ulos (s)");
     });
-    camera_presets_ui(ui, value, duration);
-    ui.small("Kamerasiirrot ovat pikseleitä keskipisteestä. Avainruutujen ajat ovat sekunteja.");
-    let mut remove = None;
-    for (index, key) in value.camera.iter_mut().enumerate() {
-        ui.push_id(index, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Aika");
-                ui.add(egui::DragValue::new(&mut key.at).speed(0.1))
-                    .named("Aika");
-                if ui.button("Poista avainruutu").clicked() {
-                    remove = Some(index);
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.label("X");
-                ui.add(egui::DragValue::new(&mut key.x)).named("X");
-                ui.label("Y");
-                ui.add(egui::DragValue::new(&mut key.y)).named("Y");
-                ui.label("Lähennys");
-                ui.add(egui::DragValue::new(&mut key.zoom).speed(0.05))
-                    .named("Lähennys");
-            });
-            let current = key.angle().to_string();
-            egui::ComboBox::from_label("Kuvakulma")
-                .selected_text(angle_label(&current))
-                .show_ui(ui, |ui| {
-                    for name in motion_scene::CAMERA_ANGLES {
-                        if ui
-                            .selectable_label(current == name, angle_label(name))
-                            .clicked()
-                        {
-                            key.angle = (name != "front").then(|| name.to_string());
-                        }
+    if value.camera_lock {
+        ui.small(crate::camera_framing::LOCKED);
+    }
+    ui.add_enabled_ui(!value.camera_lock, |ui| {
+        camera_presets_ui(ui, value, duration);
+        ui.small(
+            "Kamerasiirrot ovat pikseleitä keskipisteestä. Avainruutujen ajat ovat sekunteja.",
+        );
+        let mut remove = None;
+        for (index, key) in value.camera.iter_mut().enumerate() {
+            ui.push_id(index, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Aika");
+                    ui.add(egui::DragValue::new(&mut key.at).speed(0.1))
+                        .named("Aika");
+                    if ui.button("Poista avainruutu").clicked() {
+                        remove = Some(index);
                     }
                 });
-        });
-    }
-    if let Some(index) = remove {
-        value.camera.remove(index);
-    }
-    if value.camera.len() < 1024 && ui.button("Lisää kameran avainruutu").clicked() {
-        let at = value
-            .camera
-            .last()
-            .map(|k| (k.at + 1.0).min(duration))
-            .unwrap_or(0.0);
-        value.camera.push(CameraKey {
-            at,
-            x: 0.0,
-            y: 0.0,
-            zoom: 1.0,
-            angle: None,
-        });
-    }
+                ui.horizontal(|ui| {
+                    ui.label("X");
+                    ui.add(egui::DragValue::new(&mut key.x)).named("X");
+                    ui.label("Y");
+                    ui.add(egui::DragValue::new(&mut key.y)).named("Y");
+                    ui.label("Lähennys");
+                    ui.add(egui::DragValue::new(&mut key.zoom).speed(0.05))
+                        .named("Lähennys");
+                });
+                let current = key.angle().to_string();
+                egui::ComboBox::from_label("Kuvakulma")
+                    .selected_text(angle_label(&current))
+                    .show_ui(ui, |ui| {
+                        for name in motion_scene::CAMERA_ANGLES {
+                            if ui
+                                .selectable_label(current == name, angle_label(name))
+                                .clicked()
+                            {
+                                key.angle = (name != "front").then(|| name.to_string());
+                            }
+                        }
+                    });
+            });
+        }
+        if let Some(index) = remove {
+            value.camera.remove(index);
+        }
+        if value.camera.len() < 1024 && ui.button("Lisää kameran avainruutu").clicked() {
+            let at = value
+                .camera
+                .last()
+                .map(|k| (k.at + 1.0).min(duration))
+                .unwrap_or(0.0);
+            value.camera.push(CameraKey {
+                at,
+                x: 0.0,
+                y: 0.0,
+                zoom: 1.0,
+                angle: None,
+            });
+        }
+    });
     ui.small("Avainruutujen aikojen pitää olla erillisiä ja kasvavia. Muuta järjestystä muokkaamalla aikoja ennen käyttämistä.");
     for actor in actors {
         let mut layer = value.layers.get(actor).cloned().unwrap_or(Layer {

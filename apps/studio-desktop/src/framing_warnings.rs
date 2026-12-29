@@ -751,6 +751,25 @@ mod tests {
 
     const SPEAK: &str = "{type: speak, at: 1.0, actor: ANNA, text: Hi}";
 
+    #[test]
+    fn a_locked_camera_still_warns_and_its_keys_stay() {
+        let open = script(
+            [(960.0, 756.0), (4000.0, 756.0)],
+            SPEAK.replace("ANNA", "BERT").as_str(),
+        );
+        let source = serde_yaml::to_string(&open).unwrap();
+        let locked = motion_script::set_camera_lock(&source, 0, true).unwrap();
+        let locked_script = motion_script::parse(&locked).unwrap();
+        assert!(kinds(&locked_script)
+            .iter()
+            .any(|(actor, kind)| actor == "BERT" && *kind == Kind::SpeakerOutside));
+        assert_eq!(kinds(&locked_script), kinds(&open));
+        assert_eq!(
+            locked_script.scenes[0].composition.camera,
+            open.scenes[0].composition.camera
+        );
+    }
+
     /// The bundled example story (painted sets at 1920 × 1080).
     fn story() -> crate::story_import::Built {
         let text = include_str!("../../../examples/story/kahvitauko.yaml");
