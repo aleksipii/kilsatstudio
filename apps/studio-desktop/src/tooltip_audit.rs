@@ -69,7 +69,7 @@ const SECTION_HEADERS: &[&str] = &[
     "Luo animaatio käsikirjoituksesta (Claude / ChatGPT)",
     "Luo animaatio vuorosanoista",
     "Luo kohtaus toiminnoista (englanti)",
-    "Macin järjestelmä-äänet · vain yksityinen esikatselu",
+    "Macin järjestelmä-äänet",
     "Metal-laitteen tarkistus",
     "Näyttö: kuva tai video puhelimessa",
     "Otokset ja tilat",
@@ -108,7 +108,13 @@ fn silent_buttons(mut studio: Studio) -> Vec<String> {
     }
     let mut silent = Vec::new();
     for (label, at) in buttons(&output) {
-        if SECTION_HEADERS.contains(&label.as_str()) {
+        // Scrolled out below the inspector: still in the AccessKit tree, but
+        // the pointer cannot reach it.
+        let scrolled_away = studio
+            .last_rects
+            .and_then(|rects| rects.right)
+            .is_some_and(|panel| panel.x_range().contains(at.x) && at.y > panel.bottom());
+        if scrolled_away || SECTION_HEADERS.contains(&label.as_str()) {
             continue;
         }
         // Away first, so the previous button's tooltip closes.

@@ -44,8 +44,8 @@ impl Inventory {
             }
         }
         let mut selected = None;
-        egui::CollapsingHeader::new("Macin järjestelmä-äänet · vain yksityinen esikatselu").show(ui,|ui|{
-   ui.weak("Järjestelmä-ääniä ei hyväksytä sarjan julkaisuääniksi. Tuotantoon tarvitaan erikseen tarkistettu Piper-ääni tai oma WAV-äänite.");
+        egui::CollapsingHeader::new("Macin järjestelmä-äänet").show(ui,|ui|{
+   ui.weak("Vain yksityiseen esikatseluun. Järjestelmä-ääniä ei hyväksytä sarjan julkaisuääniksi. Tuotantoon tarvitaan erikseen tarkistettu Piper-ääni tai oma WAV-äänite.");
    if ui.add_enabled(self.receiver.is_none(),egui::Button::new("Hae asennetut suomenkieliset äänet")).clicked(){let(tx,rx)=mpsc::sync_channel(1);let cancel=CancellationToken::new();let worker_cancel=cancel.clone();std::thread::spawn(move||{let result=motion_tts::installed_system_voices(&worker_cancel).map_err(|e|e.to_string());let _=tx.send(result);});self.receiver=Some(rx);self.cancel=Some(cancel);}
    for voice in &self.voices{if ui.button(format!("Käytä ääntä {} esikatselussa",voice.preset)).clicked(){selected=Some(voice.preset.clone());}}
    ui.label(&self.status);

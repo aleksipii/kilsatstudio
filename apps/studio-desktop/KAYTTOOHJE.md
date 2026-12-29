@@ -75,7 +75,10 @@ projektista, kun valinnan ottaa pois.
 
 **Projektin asetukset** (ylärivin painike) sisältää Ei tekoälyä -tilan, kuvan
 koon ja ruutunopeuden, resurssit sekä kohtausten ja hahmojen lisäämisen,
-kopioimisen ja poistamisen.
+kopioimisen ja poistamisen. Kuvakoon voi valita painikkeella (16:9, 9:16, 1:1).
+Koon muutos ei siirrä hahmoja eikä lavastetta: jos lavaste loppuu kuvassa kesken,
+rajausvaroitus kertoo siitä ja **Jatka lattiaa kuvan alareunaan** venyttää leveät
+lattiapinnat (kumottavissa). MP4 vaatii parillisen leveyden ja korkeuden.
 
 **Uusi jakso** (vasemmalla) aloittaa uuden projektin mallipohjasta: Tyhjä,
 Yhden hahmon esittely tai Kahden hahmon keskustelu.

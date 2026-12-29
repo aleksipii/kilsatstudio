@@ -276,6 +276,15 @@ Tekemättä: nimien hahmovalitsin kuvineen, `direction:`-live-ohjaus (R4), esika
 edelleen MotionScript-tekstiä kirjoitettaessa Tarkista-painallukseen asti. Sovellusta ei
 käynnistetty eikä puhetta tuotettu oikealla mallilla. Tarkistukset ovat PR:n kuvauksessa.
 
+**Vienti, pystykuva ja kontrasti (2026-12-29):** koko projektin viennin muodot ja
+sivupaneelien rivit mahtuvat 290 pisteen paneeliin; aikajanan palkkien tekstit ovat
+vähintään 4,5:1; projektin asetuksissa on 16:9-, 9:16- ja 1:1-valinnat ja pariton
+MP4-koko ilmoitetaan suomeksi ennen vientiä; rajausvaroitus huomaa kesken loppuvan
+lavasteen ja sen alla seisovan hahmon, ja lattiaa voi jatkaa yhdellä kumottavalla
+muokkauksella. Tekemättä: automaattinen uudelleenrajaus (K30); vieritysalueiden
+nimettömät Tab-pysäkit (egui 0.31:n `ScrollArea` tekee sisällöstään ja
+vierityspalkeistaan kohdistettavia). Tarkistettu vain ikkunattomilla testeillä.
+
 Vanhentunut esikatselu ja sääntöjen lähteet (haara `feat/preview-and-rule-origins`): MotionScript-
 tekstin muokkaus pudottaa tarkistetun käsikirjoituksen kuten ennenkin, joten vienti, toisto,
 tallennuksen johdannaiset ja muokkaukset pysyvät estettyinä; erillinen kopio vain piirretään,
