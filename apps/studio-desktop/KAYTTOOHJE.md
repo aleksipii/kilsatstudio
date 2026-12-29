@@ -118,6 +118,9 @@ vielä palauttaa osiosta.
 
 Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
+Kun koko projekti korvataan (esim. Tee jakso, uusi jakso tai esimerkki), yksi
+Kumoa palauttaa myös otosten merkinnät, tekstitysvalinnan ja tallennuspolun.
+"Ei tekoälyä" -tila ei kytkeydy pois korvaamisen tai sen kumoamisen yhteydessä.
 
 Aikajana näppäimistöllä: siirry aikajanalle Tab-näppäimellä tai napsauta sitä.
 Kohdistettu aikajana saa korostusvärisen kehyksen. Vasen- ja oikeanuoli siirtää toistopäätä yhden
