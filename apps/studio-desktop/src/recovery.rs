@@ -216,6 +216,7 @@ impl Studio {
         self.script_path = copy.script_path;
         self.project_root = copy.project_root;
         self.shot_board.reset();
+        self.line_editor.forget_edits();
         self.art_editor.reset();
         self.document_changed();
         self.history.reset(&self.source);

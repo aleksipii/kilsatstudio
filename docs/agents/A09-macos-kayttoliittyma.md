@@ -131,6 +131,13 @@ raahausliitos, käynnistysohje ja kirjattu macOS-käynnistysnäyttö.
 
 ### Toteutunut lopputulema
 
+Tietojen häviäminen (haara `fix/replace-undo-data-loss`): projektin korvaaminen ja Kumoa/Tee
+uudelleen palauttavat nyt myös otosmerkinnät, tekstitysvalinnan, tallennuspolun ja -kansion,
+raahaukset, hahmoreseptit, suun ajoitukset ja keskeneräiset repliikkimuutokset (`Binding`,
+`project_history.rs`); "Ei tekoälyä" pysyy päällä. Repliikkimuutokset eivät siirry toiseen
+projektiin, ja repliikkiluonnos tallentuu myös editorista poistumisen jälkeen. Regressiotestit
+`line_editor.rs`:ssä; graafista käsikokeilua ei ole tehty.
+
 K20 (osa, PR #323): rajausvaroitukset (`framing_warnings.rs`): puhujan leikkautuvat tai peitetyt
 kasvot ja näkymätön liike tai ele. `fmt`, `check`, `clippy --all-targets` ja `test --workspace`
 läpi paikallisesti macOS:llä; graafista käsikokeilua ei ole tehty. Kameran lukitus on tekemättä.

@@ -1753,6 +1753,53 @@ impl Studio {
         });
         project_history::Snapshot::capture(source, document.as_ref())
     }
+    /// The state on either side of a project replacement.
+    fn replacement_snapshot(&self) -> project_history::Snapshot {
+        let mut snapshot = self.snapshot();
+        snapshot.replaced = Some(Box::new(project_history::Binding {
+            script_path: self.script_path.clone(),
+            project_root: self.project_root.clone(),
+            caption_mode: self.caption_mode,
+            model_policy: self.model_policy,
+            production: self.production.clone(),
+            event_log: self.drag_recorder.project_log(),
+            recipes: self.character_builder.recipes(),
+            alignment: self.alignment.clone(),
+            scene_alignment: self.scene_alignment.clone(),
+            asset_dirty: self.asset_dirty,
+            art_dirty: self.art_editor.dirty,
+            line_edits: self.line_editor.edits(),
+        }));
+        snapshot
+    }
+    /// Put back what a replacement dropped. "Ei tekoälyä" stays on if it is on.
+    fn restore_binding(&mut self, binding: project_history::Binding) {
+        let policy = if self.model_policy.is_strict() {
+            self.model_policy
+        } else {
+            binding.model_policy
+        };
+        if let Some(document) = self.project_document.as_mut() {
+            document.caption_mode = binding.caption_mode;
+            document.model_policy = policy;
+            document.production = binding.production.clone();
+            document.character_recipes = binding.recipes.clone();
+        }
+        self.script_path = binding.script_path;
+        self.project_root = binding.project_root;
+        self.caption_mode = binding.caption_mode;
+        self.set_model_policy(policy);
+        self.production = binding.production;
+        self.drag_recorder =
+            ui_levels::DragRecorder::from_project(binding.event_log).unwrap_or_default();
+        self.character_builder.set_recipes(binding.recipes);
+        self.shot_board.reset();
+        self.alignment = binding.alignment;
+        self.scene_alignment = binding.scene_alignment;
+        self.asset_dirty = binding.asset_dirty;
+        self.art_editor.dirty = binding.art_dirty;
+        self.line_editor.set_edits(binding.line_edits);
+    }
     /// Called only after the artwork editor reports an actual committed edit.
     fn record_art_transaction(&mut self) {
         let Some(before_art) = self.art_editor.take_transaction_before() else {
@@ -1800,11 +1847,17 @@ impl Studio {
             return;
         }
         self.flush_text_edit();
-        let current = self.snapshot();
+        let current = if self.history.crosses_replacement(redo) {
+            self.replacement_snapshot()
+        } else {
+            self.snapshot()
+        };
         // Undo changes the document, not where the user is looking.
         let kept_playhead = self.playhead;
         match self.history.navigate(current, redo) {
-            Ok(Some(snapshot)) if self.restore_viseme_only(&snapshot) => {
+            Ok(Some(snapshot))
+                if snapshot.replaced.is_none() && self.restore_viseme_only(&snapshot) =>
+            {
                 let action = if redo { "Tehty uudelleen" } else { "Kumottu" };
                 self.set_status(format!("{action}: suun muodot."), status::Severity::Info);
             }
@@ -1839,6 +1892,9 @@ impl Studio {
                 if let Some((line, scene)) = kept_timing {
                     self.alignment = line;
                     self.scene_alignment = scene;
+                }
+                if let Some(binding) = snapshot.replaced {
+                    self.restore_binding(*binding);
                 }
                 self.stop_playback();
                 self.invalidate_keeping_preview();
@@ -1992,6 +2048,7 @@ impl Studio {
                 self.character_builder.set_recipes(Default::default());
                 self.drag_recorder.clear();
                 self.shot_board.reset();
+                self.line_editor.forget_edits();
                 self.asset_dirty = false;
                 self.source = assets.source.clone();
                 self.document_changed();
@@ -2183,6 +2240,7 @@ impl Studio {
                     self.character_builder
                         .set_recipes(doc.character_recipes.clone());
                     self.shot_board.reset();
+                    self.line_editor.forget_edits();
                     self.set_model_policy(doc.model_policy);
                     self.load_event_log(&mut doc);
                     self.document_changed();
@@ -2235,6 +2293,7 @@ impl Studio {
                 self.production = Default::default();
                 self.character_builder.set_recipes(Default::default());
                 self.shot_board.reset();
+                self.line_editor.forget_edits();
                 self.asset_dirty = false;
                 // A plain screenplay has no recorded input. The model policy is kept,
                 // so a strict session never silently becomes model-enabled.
@@ -2824,8 +2883,9 @@ impl Studio {
     /// undo step restores the previous project.
     fn adopt_new_document(&mut self, source: String) {
         self.flush_text_edit();
-        let before = self.snapshot();
+        let before = self.replacement_snapshot();
         self.stop_playback();
+        self.line_editor.forget_edits();
         self.source = source;
         self.project_document = None;
         self.production = Default::default();
@@ -2844,7 +2904,7 @@ impl Studio {
         self.reset_scene();
         self.document_changed();
         self.validate();
-        self.history.record(before, self.snapshot());
+        self.history.record(before, self.replacement_snapshot());
     }
     fn load_stick_studio(&mut self) {
         if !self.editing_idle() {
@@ -2858,8 +2918,13 @@ impl Studio {
             }
         };
         self.flush_text_edit();
-        let before = self.snapshot();
+        let before = self.replacement_snapshot();
         self.stop_playback();
+        self.line_editor.forget_edits();
+        // A replacement never switches "Ei tekoälyä" off.
+        if self.model_policy.is_strict() {
+            document.model_policy = self.model_policy;
+        }
         self.source = document.source.clone();
         self.caption_mode = document.caption_mode;
         self.production = document.production.clone();
@@ -2886,7 +2951,7 @@ impl Studio {
         self.reset_scene();
         self.document_changed();
         self.validate();
-        self.history.record(before, self.snapshot());
+        self.history.record(before, self.replacement_snapshot());
         self.confirm_new_episode = false;
         self.status = "Tikku-ukkostudio avattu: kuusi nivelhahmoa, taustat ja esineet ovat muokattavia. Esimerkki on äänetön. Tallenna uutena .kilsat-tiedostona. Kumoa palauttaa edellisen projektin sisällön ja kuvituksen.".into();
     }
@@ -3014,8 +3079,13 @@ impl Studio {
                 .collect(),
         );
         self.flush_text_edit();
-        let before = self.snapshot();
+        let before = self.replacement_snapshot();
         self.stop_playback();
+        self.line_editor.forget_edits();
+        // A replacement never switches "Ei tekoälyä" off.
+        if self.model_policy.is_strict() {
+            document.model_policy = self.model_policy;
+        }
         self.source = document.source.clone();
         self.caption_mode = document.caption_mode;
         self.production = document.production.clone();
@@ -3040,7 +3110,7 @@ impl Studio {
         self.reset_scene();
         self.document_changed();
         self.validate();
-        self.history.record(before, self.snapshot());
+        self.history.record(before, self.replacement_snapshot());
         self.confirm_new_episode = false;
         let timing = match compilation.timing {
             motion_script::story::StoryTiming::Estimated => "Repliikkien kestot ovat tekstistä arvioituja: valmistele puhe ja tarkista ajoitus ennen vientiä.",
@@ -12741,7 +12811,7 @@ mod stick_studio_tests {
             studio.project_document.as_ref().unwrap().art.layers[0].id,
             "kept"
         );
-        assert!(studio.script_path.is_empty());
+        assert_eq!(studio.script_path, "existing.kilsat");
         assert!(!studio.history.can_undo());
         studio.undo_edit(true);
         assert_eq!(studio.snapshot(), starter);
