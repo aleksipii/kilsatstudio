@@ -14,6 +14,11 @@ license before staging the app. This declaration covers the project's original
 code; third-party components, model weights, voices and language data retain
 their own terms. It does not complete the dependency audit or approve distribution.
 
+## Shipped record
+
+[shipped-licenses.md](shipped-licenses.md) records what a package ships and enforces it at
+packaging time. The inventory below is the older, broader evidence collector.
+
 ## Completed evidence tooling
 
 - [x] Enumerate every Cargo.lock package with version, source and checksum.

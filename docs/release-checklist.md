@@ -36,6 +36,9 @@ Lähteet: [status-audit-2026-12-23.md](status-audit-2026-12-23.md), [dependency-
 
 ### Lisenssit: 7 avointa kohtaa
 `distribution_approved` on **`false`**; sitä ei saa muuttaa ennen katselmusta.
+
+Jaettavat versiot, ehdot ja ilmoitukset on kirjattu ja paketointi tarkistaa ne (K11,
+[shipped-licenses.md](shipped-licenses.md)). Kohdat alla odottavat omistajan päätöstä.
 - [ ] Kokoron per-ääni-oikeudet.
 - [ ] Piperin GPL-3.0 -lähdevelvoite.
 - [ ] eSpeak NG.

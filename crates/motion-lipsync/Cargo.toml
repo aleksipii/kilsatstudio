@@ -10,3 +10,7 @@ serde_json = "1"
 sha2 = "0.10.9"
 flate2 = "1.1"
 motion-audio = { path = "../motion-audio" }
+
+# Set by scripts/build_release_app.sh to build without the asset (licence exclusion).
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(koeta_exclude_cmudict)"] }

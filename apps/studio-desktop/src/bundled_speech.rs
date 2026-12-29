@@ -22,7 +22,9 @@ struct Descriptor {
     schema_version: u32,
     bundle_id: String,
     kokoro: KokoroEntry,
-    piper: PiperEntry,
+    /// Absent in a bundle pruned by `scripts/license_record.py prune --exclude piper`.
+    #[serde(default)]
+    piper: Option<PiperEntry>,
     rhubarb: RhubarbEntry,
     /// Optional: added by `scripts/add_ffmpeg_to_speech_bundle.py`.
     #[serde(default)]
@@ -67,7 +69,8 @@ pub struct BundledSpeech {
     pub kokoro_voices: PathBuf,
     pub kokoro_revision: String,
     pub kokoro_cache: PathBuf,
-    pub piper_profile: PathBuf,
+    /// `None` when the bundle ships without Piper (no bundled Finnish voice).
+    pub piper_profile: Option<PathBuf>,
     pub rhubarb: PathBuf,
     pub rhubarb_version: String,
     /// Bundled FFmpeg (with `ffprobe` beside it) and its version, when shipped.
@@ -210,14 +213,16 @@ fn resolve(root: &Path, data: &Path) -> Result<BundledSpeech, String> {
             d.schema_version
         ));
     }
-    let labels = [
-        &d.bundle_id,
-        &d.kokoro.revision,
-        &d.piper.model_version,
-        &d.piper.environment_identity,
-        &d.rhubarb.version,
-    ];
-    if labels.iter().any(|s| s.trim().is_empty() || s.len() > 4096) {
+    let labels = [&d.bundle_id, &d.kokoro.revision, &d.rhubarb.version];
+    let piper_labels = d
+        .piper
+        .iter()
+        .flat_map(|p| [&p.model_version, &p.environment_identity]);
+    if labels
+        .into_iter()
+        .chain(piper_labels)
+        .any(|s| s.trim().is_empty() || s.len() > 4096)
+    {
         return Err("Puhepaketin versiotiedot puuttuvat".into());
     }
     let ffmpeg = match &d.ffmpeg {
@@ -237,21 +242,27 @@ fn resolve(root: &Path, data: &Path) -> Result<BundledSpeech, String> {
     for directory in [&kokoro_cache, &piper_cache] {
         fs::create_dir_all(directory).map_err(|e| format!("{}: {e}", directory.display()))?;
     }
-    let profile = motion_tts::PiperConfig {
-        executable: inside(&root, &d.piper.executable, false)?,
-        model_path: inside(&root, &d.piper.model, false)?,
-        config_path: inside(&root, &d.piper.config, false)?,
-        cache_directory: piper_cache,
-        preset: d.piper.preset,
-        model_version: d.piper.model_version,
-        environment_identity: d.piper.environment_identity,
-        timeout_seconds: 180,
+    let piper_profile = match d.piper {
+        Some(piper) => {
+            let profile = motion_tts::PiperConfig {
+                executable: inside(&root, &piper.executable, false)?,
+                model_path: inside(&root, &piper.model, false)?,
+                config_path: inside(&root, &piper.config, false)?,
+                cache_directory: piper_cache,
+                preset: piper.preset,
+                model_version: piper.model_version,
+                environment_identity: piper.environment_identity,
+                timeout_seconds: 180,
+            };
+            let path = data.join("piper-profile.json");
+            write_if_changed(
+                &path,
+                &serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
+            )?;
+            Some(path)
+        }
+        None => None,
     };
-    let piper_profile = data.join("piper-profile.json");
-    write_if_changed(
-        &piper_profile,
-        &serde_json::to_vec_pretty(&profile).map_err(|e| e.to_string())?,
-    )?;
     Ok(BundledSpeech {
         bundle_id: d.bundle_id,
         python: inside(&root, &d.kokoro.python, false)?,
@@ -345,21 +356,39 @@ mod tests {
         assert_eq!(speech.rhubarb, root.join("rhubarb/rhubarb"));
         assert!(speech.kokoro_cache.is_dir());
         let profile: motion_tts::PiperConfig =
-            serde_json::from_slice(&fs::read(&speech.piper_profile).unwrap()).unwrap();
+            serde_json::from_slice(&fs::read(speech.piper_profile.as_ref().unwrap()).unwrap())
+                .unwrap();
         assert_eq!(profile.executable, root.join("bin/piper"));
         assert_eq!(profile.preset, "piper_harri");
         assert!(profile.cache_directory.starts_with(&data));
         // Loading again leaves an identical profile untouched.
-        let before = fs::metadata(&speech.piper_profile)
+        let before = fs::metadata(speech.piper_profile.as_ref().unwrap())
             .unwrap()
             .modified()
             .unwrap();
         resolve(&root, &data).unwrap();
-        let after = fs::metadata(&speech.piper_profile)
+        let after = fs::metadata(speech.piper_profile.as_ref().unwrap())
             .unwrap()
             .modified()
             .unwrap();
         assert_eq!(before, after);
+    }
+
+    #[test]
+    fn a_bundle_pruned_of_piper_still_loads() {
+        let temp = TempDir::new("no-piper");
+        let (root, data) = (temp.path().join("speech"), temp.path().join("data"));
+        fs::create_dir(&root).unwrap();
+        bundle(&root);
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(root.join(DESCRIPTOR)).unwrap()).unwrap();
+        value.as_object_mut().unwrap().remove("piper");
+        fs::write(root.join(DESCRIPTOR), value.to_string()).unwrap();
+        fs::remove_dir_all(root.join("piper")).unwrap();
+        fs::remove_dir_all(root.join("bin")).unwrap();
+        let speech = resolve(&root, &data).unwrap();
+        assert_eq!(speech.piper_profile, None);
+        assert!(!data.join("piper-profile.json").exists());
     }
 
     #[test]
