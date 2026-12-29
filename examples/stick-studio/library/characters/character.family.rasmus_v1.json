@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/rasmus.kilsat",
-    "sha256": "7f72a4ecedde6d2cad820978bae8ff9717e468f494b06137f68774b2f8c0c50f"
+    "sha256": "362949d5cc42ce167c9142024ff7992120a50b464da8af5ba8e990646ee3717a"
   },
   "character": {
     "id": "RASMUS",

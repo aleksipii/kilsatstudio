@@ -218,6 +218,12 @@ def _face():
         "points": [[-11, 23], [-6, 19], [0, 18], [6, 19], [11, 23], [6, 22], [0, 21], [-6, 22]],
         "smooth": 2,
     }
+    # Bared teeth: the angry mouth must not pass for the neutral line, also when
+    # headwear or a fringe covers the brows.
+    mouth["variants"]["grit"] = {
+        "points": [[-13, 24], [-9, 15], [9, 15], [13, 24]],
+        "color": PAPER.copy(), "outline": _outline(2.2),
+    }
     parts.append(mouth)
     return parts
 
@@ -434,7 +440,7 @@ def characters():
             "happy": [("brow_l", "happy"), ("brow_r", "happy"), ("mouth", "smile")],
             "sad": [("brow_l", "worried"), ("brow_r", "worried"), ("mouth", "frown")],
             "surprised": [("brow_l", "raised"), ("brow_r", "raised"), ("mouth", "o")],
-            "angry": [("brow_l", "angry"), ("brow_r", "angry"), ("mouth", "closed")],
+            "angry": [("brow_l", "angry"), ("brow_r", "angry"), ("mouth", "grit")],
         }
         result[identifier] = {
             "asset": "characters/" + identifier.lower() + "-stick-original",

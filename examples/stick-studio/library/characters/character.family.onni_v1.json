@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/onni.kilsat",
-    "sha256": "dd3bfd01f6d33d34ee1ba699c7a72a65889faa773759058421cb77268302bcb4"
+    "sha256": "41d08c51f3d46e220a9002c0cac29c387c483613943bf48c24bba575a065688c"
   },
   "character": {
     "id": "ONNI",

@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/aatu.kilsat",
-    "sha256": "60248fbd9951489e5b08cf40985c31d7cd4e9e0e472198d88a3444ae2f61c68d"
+    "sha256": "566e25c6791bd97850df8bc836edbf78d51db9e57525bbc712a3b03d6bc2a8a6"
   },
   "character": {
     "id": "AATU",

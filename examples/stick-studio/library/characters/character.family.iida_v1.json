@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/iida.kilsat",
-    "sha256": "faa00bb0668097acc2ab9b4fdd41afb876df5f175092766f97cd080dce30e8a2"
+    "sha256": "33dec57b2addf2d4959f64da16d44bccdbf35a6061cc7919238ad4ed5ffde352"
   },
   "character": {
     "id": "IIDA",

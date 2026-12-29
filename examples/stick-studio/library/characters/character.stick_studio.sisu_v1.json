@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "characters/sisu.kilsat",
-    "sha256": "404086c19f04c7e7ce5347371196e0fb83fc7bfbc51b3fd31b193e4f0b80cb30"
+    "sha256": "c33db483a3783aef5f074756c8c83c1f2c30127450f7f97a2ae7ee88937df8cd"
   },
   "character": {
     "id": "SISU",

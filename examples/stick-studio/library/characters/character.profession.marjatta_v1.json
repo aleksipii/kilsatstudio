@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/marjatta.kilsat",
-    "sha256": "3158b4dc2d044d2a212bcf607093f470baf36cb643b9d0170de1195d790956ea"
+    "sha256": "a2ff6b3b7b5ba8a0bd8a217dcf65d02d858b3e93e62bce089a2b8341226a4b53"
   },
   "character": {
     "id": "MARJATTA",

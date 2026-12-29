@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/ankkuri.kilsat",
-    "sha256": "aa12c0090ab067fc64f1db565f0b31663285b207b94a93da457248f32ccce3d8"
+    "sha256": "fbeefe91b02f79c72f25472ffdafb533ff47c19e1487afd0440a2300609c2da7"
   },
   "character": {
     "id": "ANKKURI",

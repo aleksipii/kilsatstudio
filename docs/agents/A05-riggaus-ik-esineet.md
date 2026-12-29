@@ -107,6 +107,14 @@ Alue: `motion-script/src/ik_tracks.rs` (+ `lib.rs`: kenttä, validointi, siivous
 - [x] Projektiin tallennus taaksepäin yhteensopivasti (kenttä puuttuu, kun tyhjä).
 - [ ] Graafinen kokeilu oikeassa ikkunassa (ei tehty; ks. Toteutunut lopputulema).
 
+### K17 — ilmeet erottuvat ilman ääntä (29.12.2026, haara `feat/koeta-k17-ilmeet`)
+
+- [x] Viiden tunteen kuvat renderöity ja katsottu; vihainen (tikku-ukot, rakentaja) sekä rigittömän
+      hahmon surullinen, vihainen ja yllättynyt korjattu.
+- [x] Erottuvuustesti `motion-export/tests/emotion_distinct.rs`; käyttöliittymän maininta siitä,
+      mikä muuttaa kuvaa ja mikä ääntä.
+- [ ] Ihmisten tunnistuskoe ([testilomake](../emotion-recognition-test.md)).
+
 ## Hyväksymisehdot
 
 - Raajat ja esine pysyvät kiinni hahmon liikkuessa ja kameran vaihtuessa (testit).

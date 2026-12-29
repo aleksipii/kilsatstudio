@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/kaisa.kilsat",
-    "sha256": "de2b17354f090a9ca1a6ef5ad867304d0a3de90ae1ce93ae0958afff35861467"
+    "sha256": "cc464f6d145f25757e98822353482f11a1a23169e1bd5dd8dc1d4e3feca990cf"
   },
   "character": {
     "id": "KAISA",

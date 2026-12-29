@@ -167,7 +167,9 @@ fn every_new_choice_builds_a_complete_acting_rig() {
         let mouth = rig.parts.iter().find(|p| p.id == "mouth").unwrap();
         assert_eq!(mouth.joint, "head");
         assert_eq!(rig.visemes.as_ref().unwrap().part, "mouth");
-        assert_eq!(mouth.variants.len(), VISEME_NAMES.len() - 1 + 2);
+        // Version 4 adds `grit`, the angry mouth, to smile and frown.
+        let drawn = if recipe.version >= 4 { 3 } else { 2 };
+        assert_eq!(mouth.variants.len(), VISEME_NAMES.len() - 1 + drawn);
         let prepared = rig.prepare().unwrap();
         for view in [
             FaceView::Front,

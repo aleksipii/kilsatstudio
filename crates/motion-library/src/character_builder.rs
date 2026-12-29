@@ -25,9 +25,10 @@ use std::collections::BTreeMap;
 /// Longest accepted character id.
 pub const MAX_BUILDER_ID: usize = 48;
 /// Current recipe schema version. Version 1 (no height, head size, eyes or
-/// accessories, no idle layer) and version 2 (no secondary motion) are still
-/// accepted and build exactly as before.
-pub const RECIPE_VERSION: u32 = 3;
+/// accessories, no idle layer), version 2 (no secondary motion) and version 3
+/// (an angry mouth that is a thin closed line) are still accepted and build
+/// exactly as before.
+pub const RECIPE_VERSION: u32 = 4;
 
 macro_rules! choice {
     ($(#[$doc:meta])* $name:ident { $($variant:ident => $label:literal),+ $(,)? }) => {
@@ -935,6 +936,22 @@ fn face(recipe: &Recipe) -> (Vec<RigidPartDefinition>, Vec<RigidPartDefinition>)
             [-6.0, 24.0],
         ]),
     );
+    // Bared teeth: the angry mouth must not pass for the neutral line, also
+    // when a hat or a fringe covers the brows.
+    if recipe.version >= 4 {
+        mouth.variants.insert(
+            "grit".into(),
+            PartVariantDefinition {
+                color: Some(WHITE),
+                outline: Some(OutlineDefinition {
+                    color: INK,
+                    width: 2.2,
+                    mode: OutlineMode::Behind,
+                }),
+                ..shape(&[[-13.0, 26.0], [-9.0, 17.0], [9.0, 17.0], [13.0, 26.0]])
+            },
+        );
+    }
     parts.push(mouth);
     parts.extend(glasses(recipe.glasses, style.eye[0]));
     (parts, brows)
@@ -1303,12 +1320,13 @@ fn add_dangles(rig: &mut RigDefinition, recipe: &Recipe) {
     }
 }
 
-fn expressions() -> BTreeMap<String, Vec<ExpressionVariant>> {
+fn expressions(version: u32) -> BTreeMap<String, Vec<ExpressionVariant>> {
+    let angry_mouth = if version >= 4 { "grit" } else { "closed" };
     [
         ("happy", "happy", "smile"),
         ("sad", "worried", "frown"),
         ("surprised", "raised", "o"),
-        ("angry", "angry", "closed"),
+        ("angry", "angry", angry_mouth),
     ]
     .into_iter()
     .map(|(emotion, brow, mouth)| {
@@ -1349,7 +1367,7 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
                 return Err(BuildError::NotInVersion1(choice));
             }
         }
-        2 | RECIPE_VERSION => {}
+        2 | 3 | RECIPE_VERSION => {}
         other => return Err(BuildError::UnsupportedVersion(other)),
     }
     let w = widths(recipe.body);
@@ -1394,7 +1412,7 @@ pub fn build_character(id: &str, recipe: &Recipe) -> Result<RigDefinition, Build
                 .map(|name| (name.to_string(), name.to_string()))
                 .collect(),
         }),
-        expressions: expressions(),
+        expressions: expressions(recipe.version),
         eyes: Some(EyesDefinition {
             pupils: vec!["pupil_l".into(), "pupil_r".into()],
             travel: 3.4,

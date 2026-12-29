@@ -130,7 +130,7 @@ impl Draft {
                 .named("Puheen nopeus");
             });
             ui.small("Valitun äänen tiedostojen pitää olla asennettuina paikallisesti. Tämä muokkain ei lataa malleja tai ääniä.");
-            ui.small("Hahmon ilmeet eivät muuta Kokoron puheääntä.");
+            ui.small(crate::event_editor::VOICE_NOTE);
         } else {
             ui.small("Voit poistaa puheäänen käytöstä, kun kaikilla hahmon repliikeillä on tuotu äänite.");
         }
