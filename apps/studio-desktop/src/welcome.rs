@@ -528,6 +528,13 @@ pub(crate) mod tests {
             "Ensimmäinen animaationi"
         );
         assert_eq!(harness.studio.tour.step(), Some(tour::Step::PickCharacter));
+        // A Finnish line typed here must not be read by an English voice, and
+        // the only scene must not be called "Kohtaus 2".
+        let script = harness.studio.script.as_ref().unwrap();
+        for character in script.characters.values() {
+            assert_eq!(character.voice.as_ref().unwrap().language, "fi-fi");
+        }
+        assert_eq!(script.scenes[0].id, "scene_1");
     }
 
     #[test]
