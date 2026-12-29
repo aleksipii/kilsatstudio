@@ -294,6 +294,11 @@ käsikirjoitusmuutos (`apply_rules`, yksi Kumoa-askel). Automaattiohjaus säilyt
 korvaa koko projektin eikä säilytä aiempia sääntöjä tai käsin tehtyjä muutoksia (ennallaan).
 Aikajana on edelleen tyhjä vanhentuneessa tilassa. Tarkistukset ovat PR:n kuvauksessa.
 
+**K08 ensikäyttö (haara `feat/koeta-k08-ensikaytto`):** käytettävyyskokeen paketti on
+tiedostossa [usability-trial.md](../usability-trial.md). Kokeita ei ole pidetty. Ikkunattomassa
+läpikäynnissä löytynyt vika korjattu: opastettu ja tyhjä uusi jakso saavat suomenkieliset äänet
+(Piper) ja kohtaus on "Kohtaus 1". Puhetta ei kuunneltu eikä sovellusta käynnistetty.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A09. Lue `AGENTS.md`, `docs/agents/README.md` ja
