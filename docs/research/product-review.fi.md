@@ -1,5 +1,7 @@
 # Koeta Studio – tuotearvio ja kehityssuunnitelma
 
+[Agenttien työjono ja hyväksymiskokeet K01–K40](../quality/README.md)
+
 [English](product-review.en.md) · 28.12.2026 · Vertailuversio `d27ef5c`
 
 ## Päätös ja ensimmäinen työ

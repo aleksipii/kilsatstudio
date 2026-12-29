@@ -1,5 +1,7 @@
 # Koeta Studio – product review and development plan
 
+[Agent assignments and acceptance tests for K01–K40 (Finnish)](../quality/README.md)
+
 [Suomi](product-review.fi.md) · 28 December 2026 · Baseline `d27ef5c`
 
 ## Recommendation and first task
