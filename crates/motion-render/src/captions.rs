@@ -17,7 +17,11 @@ pub const CAPTION_FONT_FAMILY: &str = "Anton";
 /// Maximum caption text length in bytes (before wrapping).
 pub const MAX_CAPTION_BYTES: usize = 1024;
 const MAX_LINES: usize = 12;
+#[cfg(not(koeta_exclude_anton))]
 const FONT_DATA: &[u8] = include_bytes!("../assets/fonts/Anton-Regular.ttf");
+/// Built without the Anton font: captions report an error instead of rendering.
+#[cfg(koeta_exclude_anton)]
+const FONT_DATA: &[u8] = &[];
 
 /// The bundled caption font file (OpenType/TrueType bytes).
 pub fn caption_font_data() -> &'static [u8] {
@@ -52,6 +56,11 @@ pub fn caption_display_text(style: &CaptionStyle, text: &str) -> Result<String, 
         return Err(caption_error(format!(
             "caption text exceeds {MAX_CAPTION_BYTES} bytes"
         )));
+    }
+    if FONT_DATA.is_empty() {
+        return Err(caption_error(
+            "this build has no caption font; turn captions off",
+        ));
     }
     let prepared: String = if style.uppercase {
         text.to_uppercase()

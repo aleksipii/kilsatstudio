@@ -200,6 +200,19 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
 - Ei tarkistettu: fyysisen ikkunan käyttö, oikea Kokoro/Piper-synteesi sovituksessa,
   kymmenen minuutin projekti ja kuuden hahmon mittaus.
 
+**K26, pitkä vienti — 29.12.2026**, haara `feat/koeta-k26-pitka-vienti`.
+
+- Syy 1,3–1,5 GB:n huippumuistiin: resvg piirtää rajatun kohtausryhmän kerrokselle, jonka
+  koko muuttuu kameraliikkeessä joka ruudulla, ja macOS:n allokaattori piti vapautetut
+  lohkot. `motion_export::ReleasingAllocator` palauttaa vähintään 1 MiB:n lohkot heti;
+  työpöytäsovellus ottaa sen käyttöön (`main.rs`, sovittava A09:n kanssa).
+- 10 repliikin PNG-vienti 1,50 → 0,26 GB ja 72 s:n MP4 1,51 → 0,26 GB; kaikki tiedostot
+  tavu tavulta samat. Mittaukset ja rajaus: [frame-export.md](../frame-export.md).
+- `tests/long_export.rs`: yli minuutin MP4 molemmilla poluilla, alku- ja loppumerkkien ero
+  0,0 ms; muistiraja 200 MiB (ilman korjausta 1648 MiB). `Export QA` ajaa sen.
+- Ei tarkistettu: kuuntelu tai katselu soittimessa, puhuttu vienti oikealla puheella,
+  keskeytys pitkän viennin aikana, 300 s ja Intel.
+
 **K23 tekstitysten muokkaus — 29.12.2026**, haara `feat/koeta-k23-tekstityseditori`.
 
 - Vienti-vaiheen "Muokkaa tekstityksiä": rivinvaihdot, puhujien näyttönimet (SRT/WebVTT)

@@ -194,6 +194,8 @@ def audit_package(archive, repo, commit, target, profile, speech_bundle=None):
             expected[RESOURCES + relative] = _source_identity(repo, relative)
         speech_files, speech_dirs, speech = {}, set(), None
         if speech_bundle is not None:
+            for relative in layout.license_record().supplied_files(repo):
+                expected[RESOURCES + layout.shipped_name(relative)] = _source_identity(repo, relative)
             speech_files, speech_dirs = _speech_expected(speech_bundle, limits['member'])
             speech = layout.speech_identity(speech_bundle)
         required = set(expected) | set(speech_files) | {
@@ -322,6 +324,23 @@ def audit_package(archive, repo, commit, target, profile, speech_bundle=None):
     return report
 
 
+def check_license_record(report, archive, repo, speech_bundle=None, exclude_embedded=()):
+    """Fail the audit when something shipped lacks a recorded revision, terms or notice."""
+    spec = importlib.util.spec_from_file_location('audit_license_record', Path(__file__).with_name('license_record.py'))
+    checker = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(checker)
+    binaries = []
+    # Executables are read only to prove an excluded asset is absent, after the bounded audit accepted them.
+    if exclude_embedded and report['package_valid']:
+        with zipfile.ZipFile(archive) as package:
+            names = set(package.namelist())
+            binaries = [package.read(name) for name in (DESKTOP, HELPER) if name in names]
+    report['license_record'] = checker.check(repo, speech_bundle, binaries, exclude_embedded)
+    report['errors'] = sorted(set(report['errors']) | {'licence record: ' + e for e in report['license_record']['errors']})
+    report['package_valid'] = not report['errors']
+    return report
+
+
 def write_report(report, output):
     """Replace a regular sidecar atomically; never follow an output symlink."""
     output = Path(output)
@@ -354,6 +373,8 @@ def main(argv=None):
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--speech-bundle', type=Path,
                         help='Speech bundle directory the app was packaged with')
+    parser.add_argument('--exclude-embedded', action='append', default=[],
+                        help='Asset the binary was built without (anton, cmudict)')
     parser.add_argument('--strict', action='store_true', help='Exit 1 while legal review remains unresolved')
     parser.add_argument('--require-signature-metadata', action='store_true',
                         help='Require CodeResources presence; does not verify a signature')
@@ -364,6 +385,7 @@ def main(argv=None):
             raise ValueError('audit output must differ from the input archive')
         report = audit_package(args.archive, args.repo, args.commit, args.target, args.profile,
                                args.speech_bundle)
+        check_license_record(report, args.archive, args.repo, args.speech_bundle, args.exclude_embedded)
         if args.require_signature_metadata and not report.get('signature_metadata_present'):
             report['errors'].append('required CodeResources signature metadata is missing')
             report['package_valid'] = False

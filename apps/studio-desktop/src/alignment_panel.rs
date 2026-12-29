@@ -464,7 +464,7 @@ mod rosetta_tests {
             kokoro_voices: "/b/voices".into(),
             kokoro_revision: "rev".into(),
             kokoro_cache: "/b/cache".into(),
-            piper_profile: "/b/piper.json".into(),
+            piper_profile: Some("/b/piper.json".into()),
             rhubarb: "/b/rhubarb".into(),
             rhubarb_version: "1.14.0".into(),
             ffmpeg: None,

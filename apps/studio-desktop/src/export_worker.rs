@@ -698,6 +698,22 @@ mod episode_tests {
                 |_| {},
                 Default::default(),
             ),
+            "streaming" => motion_export::export_mp4_scene_streaming(
+                script,
+                0,
+                &rendered[0],
+                Some(&art),
+                &output,
+                Path::new("/opt/homebrew/bin/ffmpeg"),
+                &motion_export::StreamingProfile::full_hd_24(),
+                &cancel,
+                |_| {},
+                Default::default(),
+            )
+            .map(|r| motion_export::Report {
+                frame_count: r.frame_count,
+                output_directory: r.output_directory,
+            }),
             "project-png" => motion_export::export_png_sequence(
                 script,
                 &rendered,
@@ -729,6 +745,10 @@ mod episode_tests {
             report.frame_count,
             bytes as f64 / 1048576.0
         );
-        std::fs::remove_dir_all(output).unwrap();
+        // Set KOETA_KEEP to a new path to inspect the export with ffprobe.
+        match std::env::var_os("KOETA_KEEP") {
+            Some(keep) => std::fs::rename(output, keep).unwrap(),
+            None => std::fs::remove_dir_all(output).unwrap(),
+        }
     }
 }

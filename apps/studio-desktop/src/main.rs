@@ -1,4 +1,8 @@
 //! Native dialogue workbench. Audio assets are prepared on bounded background workers.
+/// Exports would otherwise hold over a gigabyte of freed frame layers on macOS.
+#[global_allocator]
+static ALLOCATOR: motion_export::ReleasingAllocator = motion_export::ReleasingAllocator;
+
 mod a11y;
 mod about;
 mod alignment_panel;
@@ -5436,7 +5440,10 @@ impl Studio {
         self.voices = speech.kokoro_voices.to_string_lossy().into_owned();
         self.cache = speech.kokoro_cache.to_string_lossy().into_owned();
         self.revision = speech.kokoro_revision.clone();
-        self.piper_config_path = speech.piper_profile.to_string_lossy().into_owned();
+        // A bundle without Piper keeps whatever local profile the user has chosen.
+        if let Some(path) = &speech.piper_profile {
+            self.piper_config_path = path.to_string_lossy().into_owned();
+        }
         self.native_alignment.use_executable(&speech.rhubarb);
         if let Some((ffmpeg, _)) = &speech.ffmpeg {
             if self.ffmpeg_path.trim().is_empty() {
@@ -5452,10 +5459,10 @@ impl Studio {
             cache: speech.kokoro_cache.clone(),
             revision: speech.kokoro_revision.clone(),
         });
-        self.setup_status = if speech.ffmpeg.is_some() {
-            "Puhe ja vienti ovat valmiina: Kokoro (englanti), Piper (suomi), Rhubarb ja FFmpeg tulevat sovelluksen mukana. Mitään ei tarvitse ladata."
-        } else {
-            "Puhe on valmiina: Kokoro (englanti), Piper (suomi) ja Rhubarb tulevat sovelluksen mukana. Mitään ei tarvitse ladata."
+        self.setup_status = match (speech.piper_profile.is_some(), speech.ffmpeg.is_some()) {
+            (true, true) => "Puhe ja vienti ovat valmiina: Kokoro (englanti), Piper (suomi), Rhubarb ja FFmpeg tulevat sovelluksen mukana. Mitään ei tarvitse ladata.",
+            (true, false) => "Puhe on valmiina: Kokoro (englanti), Piper (suomi) ja Rhubarb tulevat sovelluksen mukana. Mitään ei tarvitse ladata.",
+            (false, _) => "Englanninkielinen puhe on valmiina: Kokoro ja Rhubarb tulevat sovelluksen mukana. Suomen puheääni ei ole tässä paketissa.",
         }
         .into();
         self.bundled_speech = Some(speech);
@@ -5463,7 +5470,11 @@ impl Studio {
     fn kokoro_setup_ui(&mut self, ui: &mut egui::Ui) {
         if let Some(speech) = &self.bundled_speech {
             ui.heading("Puhe · valmiina sovelluksessa");
-            ui.label("Kokoro (englanti), Piper ja harri-ääni (suomi) sekä Rhubarb-suuajoitus tulevat sovelluksen mukana. Asennusta tai latauksia ei tarvita; kaikki toimii paikallisesti ilman verkkoa.");
+            ui.label(if speech.piper_profile.is_some() {
+                "Kokoro (englanti), Piper ja harri-ääni (suomi) sekä Rhubarb-suuajoitus tulevat sovelluksen mukana. Asennusta tai latauksia ei tarvita; kaikki toimii paikallisesti ilman verkkoa."
+            } else {
+                "Kokoro (englanti) ja Rhubarb-suuajoitus tulevat sovelluksen mukana. Suomen puheääni ei ole tässä paketissa."
+            });
             ui.weak(match &speech.ffmpeg {
                 Some((_, version)) => format!(
                     "Paketti {} · Rhubarb {} · FFmpeg {version}",
@@ -11063,7 +11074,7 @@ mod scene_preview_tests {
             kokoro_voices: "/App/speech/kokoro/voices".into(),
             kokoro_revision: "rev:freeze".into(),
             kokoro_cache: "/Support/kokoro-cache".into(),
-            piper_profile: "/Support/piper-profile.json".into(),
+            piper_profile: Some("/Support/piper-profile.json".into()),
             rhubarb: "/App/speech/rhubarb/rhubarb".into(),
             rhubarb_version: "1.14.0".into(),
             ffmpeg: Some(("/App/speech/ffmpeg/bin/ffmpeg".into(), "9.0.2".into())),
