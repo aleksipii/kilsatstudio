@@ -34,7 +34,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/satu.kilsat",
-    "sha256": "e92940bdaa95f69589e9a02b1b3f0d3dfb459a4e9b59d457fd0c3122be97b6d6"
+    "sha256": "c379b947cdc386d43bc61a79fad5f71e99cc83ea296a324e786d57ed67ffd181"
   },
   "character": {
     "id": "SATU",

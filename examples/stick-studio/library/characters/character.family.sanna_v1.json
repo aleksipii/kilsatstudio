@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/sanna.kilsat",
-    "sha256": "3c0b44f367f1c073986f993d8c54eef6710d416ba5651af07194f59837e66185"
+    "sha256": "b57c3467293c5d224e629ba9fe11de017e711666bbc33ee060a8e9acc8fea1d8"
   },
   "character": {
     "id": "SANNA",

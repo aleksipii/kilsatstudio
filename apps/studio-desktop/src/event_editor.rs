@@ -205,7 +205,9 @@ impl Draft {
                     emotion(ui, "Repliikin ilme", style);
                     strength(ui, intensity);
                 }
-                ui.small("Ilmemerkintä ei ohjaa Kokoro-puheen äänen ilmaisua.");
+                if style.is_none() {
+                    ui.small(EMOTION_NOTE);
+                }
                 let mut imported = audio.is_some();
                 if ui.checkbox(&mut imported, "Käytä omaa äänitettä").changed() {
                     *audio = imported.then(String::new);
@@ -255,6 +257,13 @@ fn number(ui: &mut egui::Ui, label: &str, value: &mut f64) {
         ui.add(egui::DragValue::new(value).speed(0.1)).named(label);
     });
 }
+/// What an emotion setting really changes, shown where one is chosen. The
+/// speech engines take no emotion input, so it must not read as a voice control.
+pub(crate) const EMOTION_NOTE: &str =
+    "Tunne ja voimakkuus muuttavat kuvaa (ilmettä ja asentoa), eivät puheen ääntä.";
+/// The voice settings that reach the speech engine.
+pub(crate) const VOICE_NOTE: &str = "Ääneen vaikuttavat puhemoottori, ääni, kieli ja puheen nopeus. Tunne, voimakkuus ja näyttelyprofiili eivät muuta ääntä.";
+
 /// Emotion intensity: unset is the full expression (1).
 fn strength(ui: &mut egui::Ui, intensity: &mut Option<f64>) {
     let mut value = intensity.unwrap_or(motion_script::DEFAULT_INTENSITY);
@@ -269,6 +278,7 @@ fn strength(ui: &mut egui::Ui, intensity: &mut Option<f64>) {
         }
     });
     ui.small("Alle 0,3: tunne näkyy vain asennossa, kasvot pysyvät neutraaleina.");
+    ui.small(EMOTION_NOTE);
 }
 fn emotion(ui: &mut egui::Ui, label: &str, value: &mut String) {
     egui::ComboBox::from_label(label)

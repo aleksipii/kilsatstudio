@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "characters/pasma.kilsat",
-    "sha256": "b7f8b3b60ebe52fda8ca41d11b25e5c26bb4758e84bda9a960d4d44af4944504"
+    "sha256": "cd11692206258ed22783879604726fae28368b77e1498967dd53f9a73bde6131"
   },
   "character": {
     "id": "PASMA",

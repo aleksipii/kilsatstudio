@@ -861,7 +861,7 @@ EXPRESSIONS = {
     "happy": [("brow_l", "happy"), ("brow_r", "happy"), ("mouth", "smile")],
     "sad": [("brow_l", "worried"), ("brow_r", "worried"), ("mouth", "frown")],
     "surprised": [("brow_l", "raised"), ("brow_r", "raised"), ("mouth", "o")],
-    "angry": [("brow_l", "angry"), ("brow_r", "angry"), ("mouth", "closed")],
+    "angry": [("brow_l", "angry"), ("brow_r", "angry"), ("mouth", "grit")],
 }
 # Headwear that covers the whole head from behind, so the hair need not.
 COVERING_HATS = {"knight", "wizard", "chef", "headscarf", "firehelmet", "hardhat", "police", "pilot", "beanie"}

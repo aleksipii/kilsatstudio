@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/jere.kilsat",
-    "sha256": "103c7b8b702a0b960bb4c80b48b2a1c3e5ffd962dad50da2be4756e28082437f"
+    "sha256": "7321ad7f2d4a081b80d5db68b0a615d7935e778676fd529e4dbda3d2a8070c81"
   },
   "character": {
     "id": "JERE",

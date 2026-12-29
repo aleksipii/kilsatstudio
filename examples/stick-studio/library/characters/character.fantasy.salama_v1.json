@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/salama.kilsat",
-    "sha256": "53b4c7baf89c9b8b2563c2f4cc307cf634f39246400ef07378778412d674153a"
+    "sha256": "c83e2db2d75f82cd7f017e3ddc89a5365e1c950ed71e3a131a7b394bd33c57a5"
   },
   "character": {
     "id": "SALAMA",

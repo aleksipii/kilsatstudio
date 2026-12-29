@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/tuuli.kilsat",
-    "sha256": "5c1b09dc720bd13fcdbcb15f74c16114176f9a20e9db20c5bef180b8ee272129"
+    "sha256": "d6df010ce942d9e67c7e3877c12ef0e607d8b43e9722406bca35fa06e19ac067"
   },
   "character": {
     "id": "TUULI",

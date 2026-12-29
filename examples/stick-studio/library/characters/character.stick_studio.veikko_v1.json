@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "characters/veikko.kilsat",
-    "sha256": "f329eefe5bf416f8e706831916e147c832f0b55602812c0e0f09d4075034f5a8"
+    "sha256": "be805bdeacfd57ba9dce2dfdde5b055c48dfcb9d5104319aa9a3bbb4d23e4acd"
   },
   "character": {
     "id": "VEIKKO",

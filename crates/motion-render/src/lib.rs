@@ -486,7 +486,29 @@ fn render_scene(
                         write!(svg, "<path d=\"M{:.6} 9L{:.6} 14L{:.6} 9\" fill=\"none\" stroke=\"#7d2d39\" stroke-width=\"2\"/>", fx(-8.0), fx(0.0), fx(8.0)).unwrap();
                     }
                 }
+                // Sad and angry need a face of their own: without it they look
+                // exactly like neutral. `scene_commands` draws the same marks.
+                if actor.emotion == "sad" {
+                    if matches!(viseme, Viseme::Rest | Viseme::Closed) {
+                        write!(svg, "<path d=\"M{:.6} 16L{:.6} 9L{:.6} 16\" fill=\"none\" stroke=\"#7d2d39\" stroke-width=\"2\"/>", fx(-8.0), fx(0.0), fx(8.0)).unwrap();
+                    }
+                    write!(svg, "<path d=\"M{:.6} -9L{:.6} -14M{:.6} -14L{:.6} -9\" stroke=\"black\" stroke-width=\"2\"/>", fx(-13.0), fx(-4.0), fx(4.0), fx(13.0)).unwrap();
+                }
+                if actor.emotion == "angry" {
+                    if matches!(viseme, Viseme::Rest | Viseme::Closed) {
+                        // Bared teeth.
+                        write!(svg, "<rect x=\"{:.6}\" y=\"7\" width=\"{:.6}\" height=\"9\" fill=\"#7d2d39\"/><rect x=\"{:.6}\" y=\"9\" width=\"{:.6}\" height=\"5\" fill=\"#ffffff\"/>", shift - 10.0 * k, 20.0 * k, shift - 8.0 * k, 16.0 * k).unwrap();
+                    }
+                    write!(svg, "<path d=\"M{:.6} -14L{:.6} -8M{:.6} -8L{:.6} -14\" stroke=\"black\" stroke-width=\"3\"/>", fx(-13.0), fx(-3.0), fx(3.0), fx(13.0)).unwrap();
+                }
                 if actor.emotion == "surprised" {
+                    if matches!(viseme, Viseme::Rest | Viseme::Closed) {
+                        write!(
+                            svg,
+                            "<circle cx=\"{shift:.6}\" cy=\"12\" r=\"5\" fill=\"#7d2d39\"/>"
+                        )
+                        .unwrap();
+                    }
                     if k == 1.0 {
                         svg.push_str("<path d=\"M-12 -13L-4 -15M4 -13L12 -15\" stroke=\"black\"/>");
                     } else {

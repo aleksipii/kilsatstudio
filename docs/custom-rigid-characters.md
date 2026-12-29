@@ -388,3 +388,8 @@ build their old rigs, so saved projects render unchanged. The inspector's
 "Fysiikkaprofiilit ja jouset" panel (advanced UI level) edits a character's
 dangles: joint, profile or own coefficients, tip and limit, applied as one
 undoable screenplay edit.
+
+Recipe version 4 gives the angry emotion its own mouth, bared teeth (`grit`).
+Before it, the angry mouth was a thin closed line that looked like neutral,
+above all when a hat or a fringe covered the brows. Version 1–3 recipes still
+build their old rigs, and saved projects keep the rig they were saved with.

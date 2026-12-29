@@ -381,6 +381,7 @@ impl Studio {
     }
 
     fn draft_rows_ui(&mut self, ui: &mut egui::Ui, characters: &[String], sets: &[String]) {
+        ui.small(crate::event_editor::EMOTION_NOTE);
         let count = self.line_editor.draft.rows.len();
         let (mut remove, mut swap) = (None, None);
         for (index, row) in self.line_editor.draft.rows.iter_mut().enumerate() {

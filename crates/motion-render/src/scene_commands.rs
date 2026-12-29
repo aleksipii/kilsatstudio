@@ -372,7 +372,29 @@ fn build_inner(
             push(3.0, [fx(-8.0), hy + 9.0, fx(0.0), hy + 14.0], mouth, 1.0);
             push(3.0, [fx(0.0), hy + 14.0, fx(8.0), hy + 9.0], mouth, 1.0);
         }
+        // The same sad and angry marks as the SVG renderer.
+        let still = matches!(viseme, Viseme::Rest | Viseme::Closed);
+        if actor.emotion == "sad" {
+            if still {
+                push(3.0, [fx(-8.0), hy + 16.0, fx(0.0), hy + 9.0], mouth, 1.0);
+                push(3.0, [fx(0.0), hy + 9.0, fx(8.0), hy + 16.0], mouth, 1.0);
+            }
+            push(3.0, [fx(-13.0), hy - 9.0, fx(-4.0), hy - 14.0], black, 1.0);
+            push(3.0, [fx(4.0), hy - 14.0, fx(13.0), hy - 9.0], black, 1.0);
+        }
+        if actor.emotion == "angry" {
+            if still {
+                let white = [1.0, 1.0, 1.0, 1.0];
+                push(1.0, [fx(0.0), hy + 11.5, 10.0 * k, 4.5], mouth, 0.0);
+                push(1.0, [fx(0.0), hy + 11.5, 8.0 * k, 2.5], white, 0.0);
+            }
+            push(3.0, [fx(-13.0), hy - 14.0, fx(-3.0), hy - 8.0], black, 1.5);
+            push(3.0, [fx(3.0), hy - 8.0, fx(13.0), hy - 14.0], black, 1.5);
+        }
         if actor.emotion == "surprised" {
+            if still {
+                push(0.0, [fx(0.0), hy + 12.0, 5.0, 0.0], mouth, 0.0);
+            }
             push(3.0, [fx(-12.0), hy - 13.0, fx(-4.0), hy - 15.0], black, 0.5);
             push(3.0, [fx(4.0), hy - 13.0, fx(12.0), hy - 15.0], black, 0.5);
         }

@@ -32,7 +32,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/veera.kilsat",
-    "sha256": "a3700aa70dffb902704f50b79639a81b58905cabf968f60bb192feb4a4af2e9d"
+    "sha256": "3fb3ccc6fa80b1f469a3c3db28b0584a26ddc4513f517a67db82e8d7a1f0c317"
   },
   "character": {
     "id": "VEERA",

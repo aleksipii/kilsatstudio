@@ -30,7 +30,7 @@
   "geometry": {
     "type": "rig_project",
     "path": "cast/aava.kilsat",
-    "sha256": "82ebcc1045a7136f0d3d6153424c9fed9cd7b4016c9e2dea73d448aaf5c0af98"
+    "sha256": "9994cc5afcabdbc98dd54ce84c024146bac6e4fd69838152fcba1cb463b4c1c4"
   },
   "character": {
     "id": "AAVA",
