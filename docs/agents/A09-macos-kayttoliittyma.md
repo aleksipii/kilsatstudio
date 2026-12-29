@@ -100,6 +100,11 @@ raskas työ pois tapahtumasilmukasta.
       suomeksi ja käyttö estetty niiden ajan, käyttö yhtenä Kumoa-askeleena (korvaa projektin).
       Yksikkö- ja otsakkeettomat egui-testit; oikeassa ikkunassa ei kokeiltu.
 
+- [x] Roadmap-PR 5 (haara `feat/line-editor`): repliikkieditori ja Tee jakso (`line_editor.rs`;
+      D1-osa `motion-script/src/dialogue.rs`, D2 `motion-scene` `retext_line`). Yksikkö- ja
+      otsakkeettomat egui-testit; oikeassa ikkunassa ei kokeiltu. Avoinna: U3:n hahmovalitsin
+      nimille (MIKA → hahmo) ja D1:n live-ohjaustila (vaatii R4:n).
+
 ## Hyväksymisehdot
 
 - Sovellus käynnistyy macOS:llä ohjeen mukaan (kirjattu laite, macOS-versio, commit).
@@ -231,6 +236,18 @@ Aiemmat tallennukset, K35 (haara `feat/k35-ui`, riippuu PR #321:stä): `save_his
 enintään 10 tallennettua käsikirjoitusta projektia kohti sovelluksen tietokansiossa ja näyttää
 muuttuneet vuorosanat ja otokset. Palautusta ei ole (jatkotyö). Graafista käsikokeilua ei ole tehty;
 tarkistukset ovat PR:n kuvauksessa.
+
+Repliikkieditori (haara `feat/line-editor`): vaiheen 1 yläosassa rivit (puhuja, tunne, teksti,
+tauko, kohtaus), lisäys, poisto palautuksella, järjestely ja koko tekstin liittäminen. Tee jakso
+muodostaa `Story`-arvon ja vie sen olemassa olevaan tarinakääntäjään (arvioidut kestot) tai
+puhetyöjonoon (mitatut kestot); korvaamisesta kysytään ensin ja käyttö on yksi Kumoa-askel.
+Valmiin jakson repliikin tekstiä voi muuttaa, jolloin myöhemmät ajat siirtyvät. Keskeneräinen
+luettelo tallentuu tiedostoon `line-draft.json` sovelluksen tietokansiossa. Automaattiohjauksen
+rajoja ei muutettu. Sovitut muutokset sallitun alueen ulkopuolella: `crates/motion-script`
+(`dialogue.rs`, `story.rs`:n `Serialize`) ja `crates/motion-scene` (`event_edit.rs`).
+Tekemättä: nimien hahmovalitsin kuvineen, `direction:`-live-ohjaus (R4), esikatselu tyhjenee
+edelleen MotionScript-tekstiä kirjoitettaessa Tarkista-painallukseen asti. Sovellusta ei
+käynnistetty eikä puhetta tuotettu oikealla mallilla. Tarkistukset ovat PR:n kuvauksessa.
 
 ## Kopioitava tehtävänanto
 

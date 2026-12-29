@@ -45,6 +45,7 @@ mod inspector;
 mod keyframe_editor;
 mod kokoro_setup;
 mod line_audio;
+mod line_editor;
 mod live_clip_editor;
 mod local_speech_ui;
 mod managed_license_evidence;
@@ -154,6 +155,7 @@ fn main() -> eframe::Result {
             studio.folder_picker = file_dialog::native_folder();
             studio.svg_picker = svg_import_panel::native();
             studio.projects_dir = projects::default_dir();
+            studio.line_editor.restore(line_editor::default_store());
             studio.use_bundled_speech();
             studio.detect_ffmpeg();
             if let Some(path) = std::env::args().nth(1) {
@@ -305,6 +307,7 @@ struct Studio {
     confirm_new_episode: bool,
     episode_title: String,
     quick_start: quick_start::Draft,
+    line_editor: line_editor::State,
     controlled: controlled_actions::State,
     story_text: String,
     story_issues: Vec<motion_script::story::StoryIssue>,
@@ -648,6 +651,7 @@ impl Default for Studio {
             confirm_new_episode: false,
             episode_title: "Uusi jakso".into(),
             quick_start: quick_start::Draft::default(),
+            line_editor: Default::default(),
             controlled: Default::default(),
             story_text: String::new(),
             story_issues: Vec::new(),
@@ -3073,6 +3077,12 @@ impl Studio {
     /// Second half of "Luo animaatio oikealla puheella", after the story was
     /// validated off-thread.
     fn submit_story_speech(&mut self) {
+        self.submit_speech_for(self.story_text.clone());
+    }
+    /// Speak every line of `story` with its character's voice and time the
+    /// story by the result. The result is discarded if the pasted story or the
+    /// project changes meanwhile.
+    fn submit_speech_for(&mut self, story: String) {
         if !self.editing_idle() || self.setup_busy {
             return;
         }
@@ -3094,7 +3104,7 @@ impl Studio {
             provider: self.speech_provider(),
             imported_audio: Default::default(),
             cancel: cancel.clone(),
-            story: Some(self.story_text.clone()),
+            story: Some(story),
             story_project: self.story_project(),
         };
         match self.direction_worker.submit(request) {
@@ -4807,6 +4817,7 @@ impl Studio {
     fn poll(&mut self) {
         self.poll_screen_videos();
         self.poll_story();
+        self.poll_line_editor();
         self.poll_direction();
         self.poll_subtitle_export();
         self.poll_kokoro_setup();

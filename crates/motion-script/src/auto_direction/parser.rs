@@ -7,6 +7,25 @@ fn line_error(line: usize, message: impl std::fmt::Display) -> String {
     format!("Line {line}: {message}")
 }
 
+/// Split `NAME[tag]` (or another bracket pair) into trimmed name and tag.
+/// The header must contain `open` and end with `close`, with one pair only.
+pub(crate) fn split_annotation(
+    header: &str,
+    open: char,
+    close: char,
+) -> Result<(&str, &str), &'static str> {
+    let (name, rest) = header
+        .split_once(open)
+        .ok_or("malformed emotion annotation")?;
+    let tag = rest
+        .strip_suffix(close)
+        .ok_or("emotion annotation must end with its closing bracket")?;
+    if tag.contains([open, close]) {
+        return Err("malformed emotion annotation");
+    }
+    Ok((name.trim(), tag.trim()))
+}
+
 /// Parse `CHARACTER: text` or `CHARACTER[emotion]: text` without inventing intent.
 /// Character names and emotion values are exact, case-sensitive identifiers.
 /// Blank lines are ignored; source line numbers retain their original positions.
@@ -37,16 +56,11 @@ pub fn parse_dialogue(text: &str, script: &Script) -> Result<Vec<IntentLine>, St
             )
         })?;
         let header = header.trim();
-        let (actor, emotion) = if let Some((actor, annotation)) = header.split_once('[') {
-            let emotion = annotation
-                .strip_suffix(']')
-                .ok_or_else(|| line_error(source_line, "emotion annotation must end with ]"))?;
-            if emotion.contains(['[', ']']) {
-                return Err(line_error(source_line, "malformed emotion annotation"));
-            }
-            let emotion = emotion.trim();
+        let (actor, emotion) = if header.contains('[') {
+            let (actor, emotion) = split_annotation(header, '[', ']')
+                .map_err(|error| line_error(source_line, error))?;
             crate::validate_emotion(emotion).map_err(|error| line_error(source_line, error))?;
-            (actor.trim(), Some(emotion.to_owned()))
+            (actor, Some(emotion.to_owned()))
         } else {
             if header.contains(']') {
                 return Err(line_error(source_line, "malformed emotion annotation"));

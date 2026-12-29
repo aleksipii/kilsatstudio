@@ -8,6 +8,7 @@ mod continuity;
 pub mod controlled_language;
 #[cfg(test)]
 mod controlled_language_tests;
+pub mod dialogue;
 pub mod event_log;
 mod foot_lock;
 pub mod format;
