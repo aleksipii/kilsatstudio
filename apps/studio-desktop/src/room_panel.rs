@@ -288,13 +288,6 @@ scenes:
             .collect()
     }
 
-    fn props_at(art: &Document, scene_id: &str) -> Vec<(String, motion_art::Rect, Plane)> {
-        placed(art, scene_id)
-            .into_iter()
-            .map(|p| (p.name, p.bounds, p.plane))
-            .collect()
-    }
-
     /// Equal placements, allowing the last-digit rounding that saving any
     /// project file does to coordinates.
     fn same_placements(a: &Document, a_scene: &str, b: &Document, b_scene: &str) {
