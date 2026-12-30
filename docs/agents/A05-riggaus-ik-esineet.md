@@ -115,6 +115,16 @@ Alue: `motion-script/src/ik_tracks.rs` (+ `lib.rs`: kenttä, validointi, siivous
       mikä muuttaa kuvaa ja mikä ääntä.
 - [ ] Ihmisten tunnistuskoe ([testilomake](../emotion-recognition-test.md)).
 
+### K18 — mittasuhteet eri kuvakulmissa (30.12.2026, haara `feat/koeta-k18-mittasuhteet`)
+
+- [x] Mitattu 45 toimitettua tikkuhahmoa ja hahmonrakentajan valinnat edestä, viistosta, sivulta ja
+      takaa; kuva-arkit (yhdeksän) katsottu. Tahatonta mittasuhdevirhettä ei löytynyt, koodia ei muutettu.
+- [x] Näyttötesti `motion-export/tests/view_proportions.rs`: kallo, raajat ja lattiakosketus
+      ±0,01 px; korkein kohta viistosta ja sivulta ±5,5 px, takaa ±21 px (nutturat). Huppu saa
+      piilottaa kasvot takaa.
+- [ ] Omistajan silmämääräinen hyväksyntä; rigitön sisäänrakennettu hahmo ja tuodut omat rigit
+      eivät ole testissä.
+
 ## Hyväksymisehdot
 
 - Raajat ja esine pysyvät kiinni hahmon liikkuessa ja kameran vaihtuessa (testit).
