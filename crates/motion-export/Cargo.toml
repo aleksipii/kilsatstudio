@@ -31,4 +31,4 @@ libc = "0.2"
 serde_yaml = "0.9"
 motion-rig = { path = "../motion-rig" }
 motion-library = { path = "../motion-library" }
-sha2 = "0.10"
+sha2 = "0.11"

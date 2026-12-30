@@ -26,7 +26,7 @@ motion-export = { path = "../../crates/motion-export" }
 motion-render = { path = "../../crates/motion-render" }
 serde_json.workspace = true
 serde_yaml = "0.9"
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 rodio = { version = "=0.23.0", default-features = false, features = ["playback"] }
