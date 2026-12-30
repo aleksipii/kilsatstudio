@@ -55,6 +55,7 @@ mod local_speech_ui;
 mod managed_license_evidence;
 mod model_sheet_panel;
 mod motion_blocks;
+mod offline_check;
 mod native_compositor;
 mod onion_skin;
 mod playback;
@@ -129,6 +130,14 @@ use std::{
 };
 
 fn main() -> eframe::Result {
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some(offline_check::FLAG) {
+        if let Err(error) = offline_check::run(args) {
+            eprintln!("{error}");
+            std::process::exit(1);
+        }
+        return Ok(());
+    }
     // Settings first: the remembered window size and position decide how the
     // window opens. A damaged file only yields defaults and a notice.
     let settings_path = settings::default_path();

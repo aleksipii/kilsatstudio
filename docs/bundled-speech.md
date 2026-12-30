@@ -68,6 +68,30 @@ Kirjoitettavat tiedostot (välimuistit ja luotu Piper-profiili) ovat kansiossa
 Tiukka mallivapaa käytäntö (`ModelPolicy::Strict`) estää edelleen kaikki mallit,
 vaikka ne olisivat paketissa.
 
+## Verkoton tarkistus (K10)
+
+```sh
+python3 scripts/offline_check.py --app "/absolute/Koeta Studio.app" \
+  [--ffmpeg /opt/homebrew/bin/ffmpeg] [--work /absolute/new/folder]
+```
+
+Ajo käynnistää paketoidun ohjelman komennolla `--offline-check`, joka tekee
+suomen- ja englanninkielisen kahden repliikin jakson ja vie sen samoilla
+toiminnoilla kuin painikkeet, ilman ikkunaa. Ohjelma ajetaan kahdesti:
+ensimmäinen käynnistys tyhjässä väliaikaisessa `HOME`-kansiossa ja seuraava
+käynnistys samassa. `sandbox-exec` rajaa vain tätä prosessipuuta: verkko on
+kielletty (kontrolli paikallisella kuuntelijalla), oikeaa kotikansiota,
+`/opt/homebrew`- ja `/usr/local`-kansioita ei voi lukea ja kirjoittaa voi vain
+työkansioon. Järjestelmän verkkoasetuksiin ei kosketa. Sandboxin ulkopuolella
+`ffprobe` tarkistaa tiedostot, ja jokaisen repliikin ääni mitataan omalta
+aikaväliltään (hiljaisuus kaataa ajon).
+
+Ilman FFmpegiä puhepaketissa tulos on PNG-ruutusarja ja `scene.wav`. `--ffmpeg`
+lisää MP4:n tämän Macin FFmpegillä, jolloin sandbox avaa myös sen kansion ja
+raportti merkitsee, ettei FFmpeg ole paketissa.
+
+Tarkistus ei kuuntele puheen laatua, ei käytä ikkunaa eikä aja Rhubarbia.
+
 ## Rajoitukset ja avoimet asiat
 
 - Rhubarbin macOS 1.14.0 -ohjelma on vain x86_64: Apple Siliconilla se tarvitsee
