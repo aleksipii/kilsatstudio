@@ -82,6 +82,7 @@ mod settings;
 mod shell;
 mod shortcuts;
 mod shot_board;
+mod speaker_framing;
 mod stale_preview;
 mod status;
 mod stem_export;
