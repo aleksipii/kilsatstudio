@@ -121,6 +121,55 @@ fn blink_and_gaze_pixels_follow_the_evaluated_scene() {
     }
 }
 
+/// K16: a gaze target that walks across the frame is followed, and the
+/// preview shows the same pixels as the PNG export path while it does.
+#[test]
+fn preview_and_export_gaze_follow_a_repositioned_target() {
+    let mut script = script();
+    let scene = &mut script.scenes[0];
+    scene.events = [(0.0, 40.0), (1.0, 250.0)]
+        .map(|(at, x)| {
+            let event = format!(
+                r#"{{"type":"move","at":{at},"actor":"FRIEND","x":{x},"y":179.0,"duration":0.5}}"#
+            );
+            serde_json::from_str(&event).unwrap()
+        })
+        .into();
+    scene.composition.gaze_tracks.insert(
+        "PUPPET".into(),
+        vec![motion_script::GazeKey {
+            at: 0.0,
+            x: None,
+            y: None,
+            target: Some("FRIEND".into()),
+        }],
+    );
+    script.validate().unwrap();
+    let preview = ScenePreview::new(
+        Arc::new(script.clone()),
+        0,
+        Arc::new(ArtContext::default()),
+        None,
+    )
+    .unwrap();
+    let cancel = CancellationToken::new();
+    // Before the walk FRIEND stands left of PUPPET, afterwards right of it.
+    let start = motion_scene::evaluate(&script, 0, 0.75).unwrap();
+    let end = motion_scene::evaluate(&script, 0, 3.0).unwrap();
+    let pupil = |scene: &motion_scene::EvaluatedScene| {
+        let puppet = scene.actors.iter().find(|a| a.id == "PUPPET").unwrap();
+        let part = puppet.rigid_parts.iter().find(|p| p.id == "pupil_l");
+        part.unwrap().points[0].x
+    };
+    assert!(pupil(&start) < -17.0 && pupil(&end) > -17.0);
+    // Out of order, as a seeking editor asks for frames.
+    for sample in [72_000u64, 18_000, 30_000, 72_000] {
+        let frame = preview.render(sample, 256, &cancel).unwrap();
+        let expected = raster(&script, sample as f64 / 24_000.0, None);
+        assert_eq!(frame.rgba, expected.data(), "sample {sample}");
+    }
+}
+
 fn blink_time_at(script: &Script, t: f64) -> bool {
     script.characters["PUPPET"]
         .rig

@@ -33,7 +33,8 @@ project:
 
 Validation (`motion-script`): all numbers finite and in range, colours `#rrggbb`,
 `speaker_fill` keys must be existing characters, unknown fields are rejected.
-There is no per-event override yet; the speaker and text come from the event.
+The speaker and words come from the event; line breaks, display names and sound
+captions can be edited as described below.
 
 ## Timing
 
@@ -91,17 +92,52 @@ a new file and never overwrites. There is no desktop or CLI control yet.
 - Times are snapped to the export frame grid (first frame that draws the cue to
   first frame that does not) and rounded down to milliseconds. Sequence times
   include crossfade overlap, so cues from both scenes may overlap.
-- Speakers are character ids: `NAME: text` in SRT, `<v NAME>` voice tags in
-  WebVTT.
-- Text is the screenplay text on one line, not upper-cased or wrapped like the
-  drawn captions, so the bundled font's glyph limit does not apply.
+- Speakers are named by `project.speaker_names`, else by character id:
+  `NAME: text` in SRT, `<v NAME>` voice tags in WebVTT. Sound captions have no
+  speaker.
+- Text is the screenplay text, not upper-cased or wrapped like the drawn
+  captions, so the bundled font's glyph limit does not apply. Only authored line
+  breaks are kept.
 - Sidecar files do not depend on `project.captions` or the caption choice.
 - WebVTT escapes `&`, `<` and `>`. SRT has no escaping, so an invisible word
   joiner (U+2060) is inserted where a player would read a tag or override code.
 - `estimated_count` reports cues without matching prepared audio.
 
-There is no break editor or sound cue captioning. Opening the files in a media
-player has not been verified.
+Opening the files in a media player has not been verified. With FFmpeg on the
+`PATH`, the `ffmpeg_reads_the_edited_files` test reads both formats with it.
+
+## Editing line breaks, speaker names and sound captions
+
+*Vienti* stage, **Muokkaa tekstityksiä** (the selected scene). **Tallenna
+tekstitysmuutokset** writes every field as one screenplay edit, so one undo
+restores the previous text. The words of a line cannot be changed there.
+
+```yaml
+project:
+  speaker_names: {EMMA: Emma}            # used in SRT and WebVTT only
+scenes:
+  - id: intro
+    composition:
+      audio_cues:
+        - {id: door, asset: audio/door.wav, at: 4, duration: 1}
+      subtitles:
+        lines: ["Hei,\nmitä kuuluu?"]     # break these words like this
+        sounds: {door: "[Ovi paukahtaa]"}
+```
+
+- Burned-in captions and sidecar files read one cue plan, so both show the same
+  breaks and sound captions. Burned-in captions still wrap a line that is too
+  wide, and do not show speaker names. Sound captions use the default fill.
+- A `lines` entry applies to every line of its scene with exactly the same words
+  (ignoring spacing), whoever says it. It follows a moved or retimed line. After
+  the words change it no longer applies and is dropped at the next save.
+- A newline inside the spoken `text` itself is still drawn as a space.
+- A sound caption starts at its cue's `at` and ends after the cue's `duration`.
+  Without a `duration` the end is estimated from the caption length, capped at
+  the scene end, and counted in `estimated_count`. Removing a cue removes its
+  caption. A muted or zero-gain cue keeps its caption.
+- A project with any of these edits is saved as `.kilsat` format version 7;
+  older builds reject it by version. Projects without them are unchanged.
 
 ## Desktop caption choice (user-level override)
 

@@ -7,6 +7,9 @@ use eframe::egui;
 use motion_export::{SubtitleFormat, Subtitles};
 use motion_script::Script;
 use motion_voice::export::SceneManifest;
+#[path = "subtitle_editor.rs"]
+mod editor;
+
 use std::{
     path::{Path, PathBuf},
     sync::{mpsc, Arc},
@@ -33,6 +36,8 @@ pub(crate) struct State {
     pending: Option<mpsc::Receiver<Outcome>>,
     /// The last result, shown under the buttons.
     note: String,
+    /// Unsaved caption edits of the shown scene.
+    draft: Option<editor::Draft>,
 }
 
 fn extension(format: SubtitleFormat) -> &'static str {
@@ -63,7 +68,7 @@ fn write_into(source: &Source, format: SubtitleFormat, folder: &Path) -> Result<
         ),
     };
     if subtitles.cue_count == 0 {
-        return Err("Ei repliikkejä, joten tekstitystiedostoa ei luotu.".into());
+        return Err("Ei repliikkejä eikä äänikuvauksia, joten tekstitystiedostoa ei luotu.".into());
     }
     let stem = format!("{} - {part}", projects::safe_name(title));
     let path = projects::unused_file(folder, &stem, extension(format))?;
@@ -80,7 +85,7 @@ fn result_text(path: &Path, cues: usize, estimated: usize) -> String {
     );
     if estimated > 0 {
         text.push_str(&format!(
-            " Huom: {estimated} tekstityksen loppuaika on arvio tekstin pituudesta, koska sille ei ole valmisteltua puheääntä."
+            " Huom: {estimated} tekstityksen loppuaika on arvio tekstin pituudesta. Tarkan ajan saat valmistelemalla puheen ja antamalla äänivihjeelle keston."
         ));
     }
     text
@@ -89,6 +94,7 @@ fn result_text(path: &Path, cues: usize, estimated: usize) -> String {
 impl Studio {
     pub(crate) fn subtitle_export_ui(&mut self, ui: &mut egui::Ui) {
         ui.separator();
+        self.subtitle_editor_ui(ui);
         ui.strong("Tekstitystiedostot");
         ui.weak(
             "Valitse kansio, niin sovellus kirjoittaa sinne uuden tiedoston. Mitään ei korvata.",

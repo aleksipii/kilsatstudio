@@ -115,6 +115,16 @@ Alue: `motion-script/src/ik_tracks.rs` (+ `lib.rs`: kenttä, validointi, siivous
       mikä muuttaa kuvaa ja mikä ääntä.
 - [ ] Ihmisten tunnistuskoe ([testilomake](../emotion-recognition-test.md)).
 
+### K18 — mittasuhteet eri kuvakulmissa (30.12.2026, haara `feat/koeta-k18-mittasuhteet`)
+
+- [x] Mitattu 45 toimitettua tikkuhahmoa ja hahmonrakentajan valinnat edestä, viistosta, sivulta ja
+      takaa; kuva-arkit (yhdeksän) katsottu. Tahatonta mittasuhdevirhettä ei löytynyt, koodia ei muutettu.
+- [x] Näyttötesti `motion-export/tests/view_proportions.rs`: kallo, raajat ja lattiakosketus
+      ±0,01 px; korkein kohta viistosta ja sivulta ±5,5 px, takaa ±21 px (nutturat). Huppu saa
+      piilottaa kasvot takaa.
+- [ ] Omistajan silmämääräinen hyväksyntä; rigitön sisäänrakennettu hahmo ja tuodut omat rigit
+      eivät ole testissä.
+
 ## Hyväksymisehdot
 
 - Raajat ja esine pysyvät kiinni hahmon liikkuessa ja kameran vaihtuessa (testit).
@@ -233,6 +243,16 @@ KS-003a, haara `feat/a05-rig-ik-props` (27.10.2026). Sopimus: [rig-attachment-ik
   (perus- ja evening-paletti); ei sovelluksen renderöijän kuvaa.
 - Rajaukset: ei taidekatselmointia renderöijällä; art-esineiden paletit eivät ole `check_background`-
   tarkistuksessa erikseen (sijainnit ovat A08:n).
+
+### K16 — katse seuraa puhujaa siirron jälkeen (29.12.2026, haara `feat/koeta-k16-katse`)
+
+- Arvioija laski kohdehahmon katseen jo ennestään joka ruudulla nykyisistä sijainneista
+  (`move`, `actor_tracks`); tästä lisätty regressiotestit
+  (`motion-scene/tests/gaze_tracking.rs`, vientipolku `motion-export/src/rig_acting_tests.rs`).
+- Korjattu tarinakääntäjässä (`motion-script/src/story.rs`): pitoavain puuttui, joten
+  kolmen hahmon kohtauksessa kuulijan katse valui kohti seuraavaa puhujaa koko repliikin ajan.
+- Avoin: katselukoe ihmisillä ja visuaalinen tarkastus sovelluksessa. Pää ja vartalo eivät
+  käänny kohdetta kohti, ja rigittömällä hahmolla ei ole silmien katsetta.
 
 ## Kopioitava tehtävänanto
 
