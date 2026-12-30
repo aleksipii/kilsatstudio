@@ -23,8 +23,11 @@ const SILENCE_PEAK: f32 = 1.0e-4;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum CaptureError {
+    #[cfg(any(target_os = "macos", test))]
     NoDevice,
+    #[cfg(any(target_os = "macos", test))]
     PermissionDenied,
+    #[cfg(any(target_os = "macos", test))]
     Interrupted,
     Device(String),
 }
@@ -32,8 +35,11 @@ pub(crate) enum CaptureError {
 impl CaptureError {
     pub(crate) fn message(&self) -> String {
         match self {
+            #[cfg(any(target_os = "macos", test))]
             Self::NoDevice => "Mikrofonia ei löytynyt. Kytke mikrofoni ja valitse se kohdassa Järjestelmäasetukset > Ääni > Sisääntulo.".into(),
+            #[cfg(any(target_os = "macos", test))]
             Self::PermissionDenied => "Mikrofonin käyttö on estetty. Salli Koeta Studio kohdassa Järjestelmäasetukset > Tietosuoja ja suojaus > Mikrofoni ja yritä uudelleen.".into(),
+            #[cfg(any(target_os = "macos", test))]
             Self::Interrupted => "Äänitys keskeytyi, koska mikrofoni irrotettiin tai vaihtui. Otto hylättiin; repliikki ei muuttunut.".into(),
             Self::Device(detail) => format!("Mikrofonin avaaminen tai äänitys epäonnistui: {detail}"),
         }
@@ -58,6 +64,7 @@ struct Heard {
 
 impl Sink {
     /// Append interleaved frames; several channels are averaged into one.
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn push(&self, rate: u32, channels: u16, data: &[f32]) {
         let Ok(mut heard) = self.state.lock() else {
             return;
@@ -82,6 +89,7 @@ impl Sink {
         }
     }
 
+    #[cfg(any(target_os = "macos", test))]
     pub(crate) fn fail(&self, error: CaptureError) {
         if let Ok(mut heard) = self.state.lock() {
             heard.error.get_or_insert(error);
