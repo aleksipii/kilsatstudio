@@ -493,6 +493,13 @@ valmistellun koosteen). Valitse kansio; sovellus nimeää uuden tiedoston eikä
 korvaa vanhaa. Jos repliikille ei ole valmisteltua ääntä, loppuaika on arvio ja
 sovellus sanoo sen.
 
+Tekstitysten muokkaus: avaa Vienti-vaiheessa Muokkaa tekstityksiä. Voit valita
+repliikin rivinvaihdot (Enter), antaa puhujalle tiedostoissa näkyvän nimen ja
+kirjoittaa äänivihjeelle kuvauksen, esimerkiksi `[Ovi paukahtaa]`. Tallenna
+tekstitysmuutokset on yksi Kumoa-askel. Rivinvaihdot ja äänikuvaukset näkyvät
+sekä videon tekstityksissä että SRT- ja WebVTT-tiedostoissa; puhujien nimet vain
+tiedostoissa.
+
 ## 10. Jos jokin ei toimi
 
 Tarkista alapalkin tilaviesti. Näet pitkän viestin viemällä hiiren sen päälle.

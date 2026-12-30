@@ -28,6 +28,7 @@ mod staging;
 pub mod story;
 #[cfg(test)]
 mod story_tests;
+mod subtitle_edits;
 pub mod swaps;
 pub mod timing;
 pub mod version_diff;
@@ -90,6 +91,10 @@ pub use staging::{
     check_staging, StagedAction, StagingCheck, StagingNote, GROUNDED_ARC_LIFT, STAGGER_HINT_FRAMES,
 };
 use std::collections::BTreeMap;
+pub use subtitle_edits::{
+    apply_subtitle_edits, caption_lines, caption_words, SceneSubtitles, MAX_SPEAKER_NAME_CHARS,
+    MAX_SUBTITLE_BYTES, MAX_SUBTITLE_EDITS, MAX_SUBTITLE_LINES,
+};
 pub use swaps::{
     apply_swaps, press_actors, record_take, record_take_report, shared_keys, superseded_events,
     take_events, trigger_event, SwapError, SwapSet, SwapSets, TakeReport, Trigger, TriggerAction,
@@ -313,6 +318,9 @@ pub struct Composition {
     /// `foot_l`, `foot_r`), reached with two-bone IK (see `ik_tracks`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub ik_tracks: BTreeMap<String, BTreeMap<String, IkTrack>>,
+    /// Hand-edited caption line breaks and sound captions (see `subtitle_edits`).
+    #[serde(skip_serializing_if = "SceneSubtitles::is_empty")]
+    pub subtitles: SceneSubtitles,
 }
 /// Maximum gaze keys per actor and scene.
 pub const MAX_GAZE_KEYS: usize = 256;
@@ -444,6 +452,7 @@ impl Default for Composition {
             props: Vec::new(),
             foot_lock: Vec::new(),
             ik_tracks: BTreeMap::new(),
+            subtitles: SceneSubtitles::default(),
         }
     }
 }
@@ -712,6 +721,9 @@ pub struct Project {
     /// Opt-in captions derived from `speak` events. Absent: no captions.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub captions: Option<CaptionStyle>,
+    /// Display names of speakers in subtitle files, by character id.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub speaker_names: BTreeMap<String, String>,
 }
 impl Project {
     /// Where every actor stands before its first move: centred, at 70 % of
@@ -728,6 +740,7 @@ impl Default for Project {
             width: 1920,
             height: 1080,
             captions: None,
+            speaker_names: BTreeMap::new(),
         }
     }
 }
@@ -1271,12 +1284,17 @@ pub fn apply_audio_cues(
     cues: &[AudioCue],
 ) -> Result<String, Error> {
     edit_source(source, |candidate| {
-        candidate
+        let composition = &mut candidate
             .scenes
             .get_mut(scene_index)
             .ok_or_else(missing_event)?
-            .composition
-            .audio_cues = cues.to_vec();
+            .composition;
+        composition.audio_cues = cues.to_vec();
+        // A removed cue takes its sound caption with it.
+        composition
+            .subtitles
+            .sounds
+            .retain(|id, _| cues.iter().any(|cue| cue.id == *id));
         Ok(())
     })
 }
@@ -1742,6 +1760,7 @@ pub fn remove_character(source: &str, id: &str) -> Result<String, Error> {
                 "character {id} no longer exists"
             )));
         }
+        script.project.speaker_names.remove(id);
         for scene in &mut script.scenes {
             scene.composition.layers.remove(id);
             scene.composition.actor_tracks.remove(id);
@@ -1851,6 +1870,7 @@ impl Script {
         if let Some(captions) = &self.project.captions {
             captions.validate(&self.characters)?;
         }
+        subtitle_edits::validate(self)?;
         if self.animation_clips.len() > 64 {
             return Err(fail("animation library exceeds 64 clips".into()));
         }
@@ -3014,6 +3034,7 @@ mod scene_settings_tests {
             width: 1280,
             height: 720,
             captions: None,
+            speaker_names: Default::default(),
         };
         let after =
             parse(&apply_scene_settings(SOURCE, 0, project.clone(), "opening", 6.0).unwrap())
