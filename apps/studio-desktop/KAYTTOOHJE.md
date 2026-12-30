@@ -258,6 +258,23 @@ eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
 kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
 vielä ole.
 
+Samat näyttelijät toisessa jaksossa:
+
+1. Avaa jakso, jonka hahmot ja äänet haluat, ja paina Tallenna näyttelijät….
+2. Avaa toinen jakso, valitse kohtaus ja paina Tuo näyttelijät…. Voit valita
+   näyttelijätiedoston tai suoraan toisen jakson `.kilsat`-projektin.
+
+Hahmotunnukset säilyvät. Samanniminen hahmo saa tuodun ulkoasun ja äänen, mutta
+pitää repliikkinsä ja liikkeensä. Uusi hahmo näkyy valitussa kohtauksessa. Yksi
+Kumoa peruu koko tuonnin. Sanojen ääntämiset tulevat mukana; jos jaksolla on jo
+oma ääntämys samalle sanalle, se säilyy.
+
+Tuonti on kopio, joten muut jaksot eivät muutu. Kun tallennat vanhan
+näyttelijätiedoston päälle, aiempi säilyy samassa kansiossa nimellä
+`näyttelijät (versio 1).kilsat`. Näyttelijätiedosto ei korvaa jaksoa.
+Kuvatiedostoihin perustuvia hahmoja ei voi vielä siirtää, eivätkä hahmoihin
+kiinnitetyt kuvitustasot, äänitteet tai lavastus tule mukana.
+
 ## 4. Animoi hahmo hiirellä
 
 Valitse näyttämön Hahmot-tila. Napsauta hahmoa tai sen nimeä vasemmalla.

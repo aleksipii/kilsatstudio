@@ -16,6 +16,7 @@ mod bone_editor;
 mod brand;
 mod bundled_speech;
 mod camera_framing;
+mod cast;
 mod character_builder_panel;
 mod clip_editor;
 mod clip_library;
@@ -3414,6 +3415,7 @@ impl Studio {
                 if ui.button("Tuo SVG nukeksi…")
                     .on_hover_text("Tuo kerroksellinen SVG-kuvitus muokattavaksi nukeksi. Ryhmien nimet kertovat osat.")
                     .clicked() { self.svg_import.choose(self.svg_picker); }
+                self.cast_buttons_ui(ui);
             });
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
