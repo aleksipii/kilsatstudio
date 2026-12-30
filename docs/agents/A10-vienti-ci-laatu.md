@@ -222,6 +222,14 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
 - Avoin: tiedostoja ei ole avattu mediasoittimessa eikä näkymää kokeiltu ikkunassa, joten
   K23:n hyväksymisehto ei ole vielä täyttynyt.
 
+**K28, vientijono — 30.12.2026**, haara `feat/koeta-k28-eravienti`.
+
+- Useita jaksoprojekteja peräkkäin kohtauskoosteen viennillä; valmiit ja ennallaan
+  olevat ohitetaan uudessa ajossa ([batch-export.md](../batch-export.md)).
+- Tarkistettu: työtilan testit, mukana keskeytys kesken toisen jakson ja jatko SVG-viennillä.
+- Avoin: näkymää ei ole kokeiltu ikkunassa, MP4-jonoa eikä puhuttua jaksoa ei ole ajettu,
+  eikä sovelluksen tappamista kesken viennin (testi jäljittelee jäänteet).
+
 ## Tarkistukset
 
 ```sh

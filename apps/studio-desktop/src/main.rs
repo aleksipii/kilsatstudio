@@ -12,6 +12,7 @@ mod art_resources;
 mod asset_worker;
 mod audio_mix_editor;
 mod background_panel;
+mod batch_export;
 mod bone_editor;
 mod brand;
 mod bundled_speech;
@@ -334,6 +335,7 @@ struct Studio {
     svg_import: svg_import_panel::Panel,
     sequence_panel: sequence_panel::Panel,
     stems: stem_export::State,
+    batch: batch_export::State,
     shot_board: shot_board::ShotBoard,
     subtitles: subtitle_export::State,
     /// Onion-skin settings; UI state only.
@@ -571,6 +573,7 @@ impl Default for Studio {
             svg_import: Default::default(),
             sequence_panel: Default::default(),
             stems: Default::default(),
+            batch: Default::default(),
             shot_board: Default::default(),
             subtitles: Default::default(),
             onion_skin: Default::default(),
@@ -9133,6 +9136,7 @@ impl eframe::App for Studio {
         self.poll();
         self.poll_folder_choice();
         self.poll_stems(ctx);
+        self.poll_batch(ctx);
         if self.folder_pending.is_some() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }

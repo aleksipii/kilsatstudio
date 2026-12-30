@@ -349,6 +349,8 @@ impl Studio {
         ui.separator();
         self.stem_export_ui(ui);
         ui.separator();
+        self.batch_export_ui(ui);
+        ui.separator();
         let enabled = !self.busy && !self.export_busy && !self.diagnostics_busy;
         if let Some(message) = self.shot_board.ui(
             ui,
