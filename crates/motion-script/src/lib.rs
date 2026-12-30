@@ -4,6 +4,7 @@ mod audio_mix;
 pub mod auto_direction;
 mod camera_lock;
 mod camera_presets;
+mod cast_continuity;
 pub mod compiler;
 mod continuity;
 pub mod controlled_language;
@@ -41,6 +42,10 @@ pub use audio_mix::{
 };
 pub use camera_lock::{keep_locked_cameras, set_camera_lock, LockedCameraError};
 pub use camera_presets::{apply_camera_preset, camera_preset_keys, CameraPreset};
+pub use cast_continuity::{
+    allow_cast_difference, compare_cast, keep_cast_exceptions, withdraw_cast_exception, CastAspect,
+    CastDifference,
+};
 pub use continuity::{
     check_continuity, ContinuityCheck, ContinuityNote, ContinuityRules, ContinuitySeverity,
     AXIS_NEUTRAL_TOLERANCE, CUT_ON_ACTION_WINDOW, JUMP_CUT_MAX_SHIFT, JUMP_CUT_MAX_ZOOM_RATIO,

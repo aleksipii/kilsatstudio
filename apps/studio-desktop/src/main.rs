@@ -332,6 +332,8 @@ struct Studio {
     gpu_check: gpu_check_panel::Panel,
     model_sheet: model_sheet_panel::Panel,
     character_builder: character_builder_panel::Panel,
+    /// Open comparison against a saved cast (K29); UI state only.
+    cast_check: Option<cast::Check>,
     svg_import: svg_import_panel::Panel,
     sequence_panel: sequence_panel::Panel,
     stems: stem_export::State,
@@ -570,6 +572,7 @@ impl Default for Studio {
             gpu_check: Default::default(),
             model_sheet: Default::default(),
             character_builder: Default::default(),
+            cast_check: None,
             svg_import: Default::default(),
             sequence_panel: Default::default(),
             stems: Default::default(),
@@ -832,6 +835,7 @@ impl Studio {
                     .map_err(|e| e.to_string())?;
             let compiled = document.apply(&script, edit).map_err(|e| e.to_string())?;
             let source = motion_script::to_source(&compiled.script).map_err(|e| e.to_string())?;
+            let source = motion_script::keep_cast_exceptions(&self.source, source);
             Ok((source, selected))
         })();
         match result {
@@ -3420,6 +3424,7 @@ impl Studio {
                     .clicked() { self.svg_import.choose(self.svg_picker); }
                 self.cast_buttons_ui(ui);
             });
+            self.cast_check_ui(ui);
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
                 ui.label("Uuden jakson nimi");

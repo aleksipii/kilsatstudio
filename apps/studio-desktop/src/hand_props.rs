@@ -92,8 +92,9 @@ fn parse(source: &str) -> Result<motion_script::Script, String> {
     }
     motion_script::parse(source).map_err(|e| e.to_string())
 }
-fn serialize(script: &motion_script::Script) -> Result<String, String> {
+fn serialize(script: &motion_script::Script, original: &str) -> Result<String, String> {
     let source = motion_script::to_source(script).map_err(|e| e.to_string())?;
+    let source = motion_script::keep_cast_exceptions(original, source);
     parse(&source)?;
     Ok(source)
 }
@@ -118,7 +119,7 @@ pub(crate) fn attach(
     let mut script = parse(source)?;
     let rig = character_rig(&mut script, actor)?;
     motion_rig::attach_hand_prop(rig, hand.side(), item, placement).map_err(message)?;
-    serialize(&script)
+    serialize(&script, source)
 }
 pub(crate) fn remove(source: &str, actor: &str, hand: Hand) -> Result<String, String> {
     let mut script = parse(source)?;
@@ -127,7 +128,7 @@ pub(crate) fn remove(source: &str, actor: &str, hand: Hand) -> Result<String, St
         PropError::Rig(e) => e.to_string(),
         other => message(other),
     })?;
-    serialize(&script)
+    serialize(&script, source)
 }
 
 #[derive(Default)]

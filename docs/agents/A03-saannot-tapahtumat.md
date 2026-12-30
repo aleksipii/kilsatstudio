@@ -170,6 +170,21 @@ A06/A09:lle luovutettu tapahtumasopimus.
   avaimista); liikkeiden koot ovat säätämättömiä. K15 ei ole hyväksytty.
 - Seuraavaksi: käyttäjän katselmus sovelluksessa.
 
+### A03 / K29 — 30.12.2026
+- Tila: review (haara `feat/koeta-k29-jatkuvuus`)
+- Omistaja: A03
+- Tehty: `crates/motion-script/src/cast_continuity.rs` vertaa jakson hahmojen ulkoasua ja
+  ääntä näyttelijätiedostoon (K27). Tahallinen poikkeus on käsikirjoituksen sarakkeessa 0
+  oleva kommenttirivi, jossa on molempien arvojen sormenjälki; projektiversio ei muutu.
+  Painike ja lista ovat `apps/studio-desktop/src/cast.rs`:ssä. Aikajanamuokkaus ja käsiesineet
+  säilyttävät poikkeusrivit. Muutos ylittää A03:n alkuperäisen muutosalueen K29:n takia.
+- Tarkistettu: ks. PR.
+- Tekemättä: kokeilu käynnissä olevassa sovelluksessa; saman jakson otosten välinen vertailu
+  (hahmolla on jaksossa yksi ulkoasu; vaihtoryhmien variantteja ei verrata).
+- Estot ja riskit: poikkeusrivi häviää, jos koodattu käsikirjoitus kirjoitetaan uudelleen
+  ilman kommentteja polulla, jota ei ole katettu; silloin varoitus vain palaa.
+- Seuraavaksi: käyttäjän katselmus sovelluksessa.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A03. Lue `AGENTS.md`, `docs/agents/README.md` ja
