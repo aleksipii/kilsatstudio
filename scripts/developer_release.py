@@ -18,6 +18,8 @@ import tempfile
 import package_macos
 
 CAMERA_ENTITLEMENTS = {"com.apple.security.device.camera": True}
+# The app itself also records dialogue takes from the microphone.
+APP_ENTITLEMENTS = {**CAMERA_ENTITLEMENTS, "com.apple.security.device.audio-input": True}
 
 
 def regular(path: Path, label: str) -> Path:
@@ -56,10 +58,13 @@ def run_release(repo: Path, binary: Path, gpu: Path, head: Path, commit: str, id
         bundle=package_macos.stage_distribution(repo,binary,staging,commit,arch,"release",gpu,head)
         entitlement=Path(temporary)/"camera-entitlements.plist"
         entitlement.write_bytes(plistlib.dumps(CAMERA_ENTITLEMENTS))
+        app_entitlement=Path(temporary)/"app-entitlements.plist"
+        app_entitlement.write_bytes(plistlib.dumps(APP_ENTITLEMENTS))
         nested=[bundle/"Contents/Resources/bin/gpu_probe",bundle/"Contents/Resources/bin/head_pose"]
         for item in [*nested,bundle]:
             command=["codesign","--force","--sign",identity,"--options","runtime","--timestamp"]
-            if item==nested[1] or item==bundle:command += ["--entitlements",str(entitlement)]
+            if item==nested[1]:command += ["--entitlements",str(entitlement)]
+            if item==bundle:command += ["--entitlements",str(app_entitlement)]
             run([*command,str(item)],check=True,capture_output=True,text=True,timeout=120)
             run(["codesign","--verify","--strict",str(item)],check=True,capture_output=True,text=True,timeout=60)
         details=run(["codesign","--display","--verbose=4",str(bundle)],check=True,capture_output=True,text=True,timeout=60)
