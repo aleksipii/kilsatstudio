@@ -12,7 +12,8 @@ use std::{
 };
 
 pub(crate) const FLAG: &str = "--offline-check";
-const USAGE: &str = "usage: studio-desktop --offline-check OUTPUT_DIR [--ffmpeg PATH] STORY.yaml...";
+const USAGE: &str =
+    "usage: studio-desktop --offline-check OUTPUT_DIR [--ffmpeg PATH] STORY.yaml...";
 const STEP_LIMIT: Duration = Duration::from_secs(900);
 
 #[derive(Debug, PartialEq, Eq)]
@@ -51,8 +52,8 @@ fn parse(args: impl IntoIterator<Item = String>) -> Result<Arguments, String> {
 pub(crate) fn run(args: impl IntoIterator<Item = String>) -> Result<(), String> {
     let args = parse(args)?;
     for (index, story) in args.stories.iter().enumerate() {
-        let text = std::fs::read_to_string(story)
-            .map_err(|e| format!("{}: {e}", story.display()))?;
+        let text =
+            std::fs::read_to_string(story).map_err(|e| format!("{}: {e}", story.display()))?;
         let report = check(&args.output.join(format!("story-{index}")), &text, &args)?;
         println!("{report}");
     }
@@ -96,7 +97,9 @@ fn check(folder: &Path, story: &str, args: &Arguments) -> Result<serde_json::Val
     studio.story_text = story.to_owned();
 
     studio.start_story_speech();
-    wait(&mut studio, "Puhe", |s| !s.busy && s.story_pending.is_none())?;
+    wait(&mut studio, "Puhe", |s| {
+        !s.busy && s.story_pending.is_none()
+    })?;
     let speech_status = studio.status.clone();
     let scenes: Vec<(usize, usize)> = studio
         .script
@@ -194,10 +197,8 @@ mod tests {
 
     #[test]
     fn a_build_without_bundled_speech_refuses_and_writes_no_export() {
-        let folder = std::env::temp_dir().join(format!(
-            "kilsat-offline-check-none-{}",
-            std::process::id()
-        ));
+        let folder =
+            std::env::temp_dir().join(format!("kilsat-offline-check-none-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         // A developer override would make this a real synthesis run.
         if std::env::var_os(crate::bundled_speech::ENV_OVERRIDE).is_some() {

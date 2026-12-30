@@ -2,6 +2,9 @@
 import array
 import importlib.util
 from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,6 +39,18 @@ class OfflineCheckTests(unittest.TestCase):
     def test_stories_cover_finnish_and_english(self):
         for (name, _), language in zip(check.LANGUAGES, ('fi', 'en')):
             self.assertIn(f'language: {language}\n', (check.STORIES / name).read_text(encoding='utf-8'))
+
+
+class InstallConsentTests(unittest.TestCase):
+    def test_speech_resources_are_not_downloaded_without_consent(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            output = Path(temporary) / 'speech'
+            result = subprocess.run(
+                [sys.executable, str(ROOT / 'scripts/build_speech_bundle.py'), '--output', str(output)],
+                capture_output=True, timeout=60)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn(b'--allow-downloads', result.stderr)
+            self.assertFalse(output.exists())
 
 
 if __name__ == '__main__':
