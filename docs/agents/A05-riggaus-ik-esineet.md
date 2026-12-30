@@ -244,6 +244,16 @@ KS-003a, haara `feat/a05-rig-ik-props` (27.10.2026). Sopimus: [rig-attachment-ik
 - Rajaukset: ei taidekatselmointia renderöijällä; art-esineiden paletit eivät ole `check_background`-
   tarkistuksessa erikseen (sijainnit ovat A08:n).
 
+### K16 — katse seuraa puhujaa siirron jälkeen (29.12.2026, haara `feat/koeta-k16-katse`)
+
+- Arvioija laski kohdehahmon katseen jo ennestään joka ruudulla nykyisistä sijainneista
+  (`move`, `actor_tracks`); tästä lisätty regressiotestit
+  (`motion-scene/tests/gaze_tracking.rs`, vientipolku `motion-export/src/rig_acting_tests.rs`).
+- Korjattu tarinakääntäjässä (`motion-script/src/story.rs`): pitoavain puuttui, joten
+  kolmen hahmon kohtauksessa kuulijan katse valui kohti seuraavaa puhujaa koko repliikin ajan.
+- Avoin: katselukoe ihmisillä ja visuaalinen tarkastus sovelluksessa. Pää ja vartalo eivät
+  käänny kohdetta kohti, ja rigittömällä hahmolla ei ole silmien katsetta.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A05. Lue `AGENTS.md`, `docs/agents/README.md` ja
