@@ -16,6 +16,7 @@ mod bone_editor;
 mod brand;
 mod bundled_speech;
 mod camera_framing;
+mod cast;
 mod character_builder_panel;
 mod clip_editor;
 mod clip_library;
@@ -66,6 +67,7 @@ mod quick_start;
 mod quit_hook;
 mod recovery;
 mod rig_clip_editor;
+mod room_panel;
 mod rule_suggestions;
 mod runtime_check;
 mod save_history;
@@ -340,6 +342,7 @@ struct Studio {
     onion_skin: onion_skin::OnionSkin,
     /// Set dressing and time-of-day panel; UI state only.
     set_dressing: set_dressing::SetDressing,
+    room_panel: room_panel::RoomPanel,
     background_panel: background_panel::BackgroundPanel,
     world_panel: world_panel::WorldPanel,
     sequence_revision: u64,
@@ -575,6 +578,7 @@ impl Default for Studio {
             subtitles: Default::default(),
             onion_skin: Default::default(),
             set_dressing: Default::default(),
+            room_panel: Default::default(),
             framing_warnings: Default::default(),
             background_panel: Default::default(),
             world_panel: Default::default(),
@@ -3415,6 +3419,7 @@ impl Studio {
                 if ui.button("Tuo SVG nukeksi…")
                     .on_hover_text("Tuo kerroksellinen SVG-kuvitus muokattavaksi nukeksi. Ryhmien nimet kertovat osat.")
                     .clicked() { self.svg_import.choose(self.svg_picker); }
+                self.cast_buttons_ui(ui);
             });
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
@@ -6024,6 +6029,14 @@ impl Studio {
                         &scene.id,
                         script.project.width,
                         script.project.height,
+                        &mut self.art_editor,
+                    );
+                    self.room_panel.ui(
+                        ui,
+                        &mut document.art,
+                        scene,
+                        (script.project.width, script.project.height),
+                        picker,
                         &mut self.art_editor,
                     );
                     self.art_editor.ui(

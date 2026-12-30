@@ -267,6 +267,23 @@ peruu kaiken. Avaimet ovat projektissa myös, jos vaihdat koon takaisin
 16:9:ään, joten tallenna pystyversio eri tiedostoon, jos haluat säilyttää
 vaakaversion.
 
+Samat näyttelijät toisessa jaksossa:
+
+1. Avaa jakso, jonka hahmot ja äänet haluat, ja paina Tallenna näyttelijät….
+2. Avaa toinen jakso, valitse kohtaus ja paina Tuo näyttelijät…. Voit valita
+   näyttelijätiedoston tai suoraan toisen jakson `.kilsat`-projektin.
+
+Hahmotunnukset säilyvät. Samanniminen hahmo saa tuodun ulkoasun ja äänen, mutta
+pitää repliikkinsä ja liikkeensä. Uusi hahmo näkyy valitussa kohtauksessa. Yksi
+Kumoa peruu koko tuonnin. Sanojen ääntämiset tulevat mukana; jos jaksolla on jo
+oma ääntämys samalle sanalle, se säilyy.
+
+Tuonti on kopio, joten muut jaksot eivät muutu. Kun tallennat vanhan
+näyttelijätiedoston päälle, aiempi säilyy samassa kansiossa nimellä
+`näyttelijät (versio 1).kilsat`. Näyttelijätiedosto ei korvaa jaksoa.
+Kuvatiedostoihin perustuvia hahmoja ei voi vielä siirtää, eivätkä hahmoihin
+kiinnitetyt kuvitustasot, äänitteet tai lavastus tule mukana.
+
 ## 4. Animoi hahmo hiirellä
 
 Valitse näyttämön Hahmot-tila. Napsauta hahmoa tai sen nimeä vasemmalla.
@@ -445,6 +462,19 @@ kuvataso ja valitse sille tuotu kuvatunnus.
 
 Resurssiviitteen poistaminen säilyttää alkuperäisen tiedoston. .kilsat-projektin
 kansio ja siihen suhteutetut resurssit on pidettävä yhdessä siirrettäessä.
+
+### Sama huone toisessa jaksossa
+
+1. Lavasta kohtaus (Lavastus ja vuorokaudenaika tai Taustarakentaja).
+2. Avaa saman paneelin kohta Huone toiseen jaksoon, paina Tallenna huone… ja
+   anna tiedostolle nimi.
+3. Avaa toinen jakso, valitse kohtaus, paina Tuo huone… ja valitse tiedosto.
+4. Valitse Vuorokaudenaika, esimerkiksi Ilta. Kalusteet pysyvät paikoillaan.
+
+Tuonti korvaa kohtauksen aiemman lavastuksen, ja yksi Kumoa palauttaa sen.
+Hahmoihin kiinnitetyt ja ajastetut tasot eivät kuulu huoneeseen. Jaksojen on
+oltava samankokoisia. Kuvatiedostoihin perustuvia tai ryhmiteltyjä tasoja
+huoneeseen ei voi vielä tallentaa.
 
 ## 9. Vie video tai kohtauskooste
 
