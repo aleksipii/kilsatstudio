@@ -90,7 +90,7 @@ impl TimeOfDay {
     }
 }
 
-fn preset_time(light: &Light) -> Option<TimeOfDay> {
+pub(crate) fn preset_time(light: &Light) -> Option<TimeOfDay> {
     let rest = light.id.strip_prefix(PREFIX)?;
     TimeOfDay::parse(rest.split('/').next()?)
 }

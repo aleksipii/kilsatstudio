@@ -45,6 +45,25 @@ Ajan vaihto korvaa vain nämä valot, ja kohtauksen muut valot säilyvät.
 Tarinassa: `time: day | morning | evening | night` kohtauksessa (oletus
 `day`). Tekoälyohje kertoo kentästä. Työpöydällä aika valitaan lavastusosiosta.
 
+## Huone toiseen jaksoon (K19)
+
+Koodi: [`motion-art/src/room_reuse.rs`](../crates/motion-art/src/room_reuse.rs) ja
+[`studio-desktop/src/room_panel.rs`](../apps/studio-desktop/src/room_panel.rs).
+
+- Huoneeseen kuuluvat kohtauksen tasot, joita ei ole kiinnitetty hahmoon tai
+  niveleen eikä ajastettu, sekä vastaavat pysyvät valot. Vuorokaudenajan valot
+  eivät kuulu siihen, joten vastaanottava kohtaus säilyttää oman aikansa.
+- Huonetiedosto on tavallinen `.kilsat`-projekti (yksi kohtaus `huone`, ei
+  hahmoja). Uutta projektimuotoversiota ei tarvita.
+- Koordinaatit kopioidaan sellaisinaan. Eri kokoiseen jaksoon tuonti hylätään.
+- Tuonti korvaa kohtauksen lavastuksen yhtenä kumottavana muutoksena.
+  `dress<N>`- ja `bgb<N>`-tunnukset numeroidaan uudelleen, joten esineet ovat
+  muokattavia ja taustan parallaksi säilyy.
+- Huone on kopio: lähdejakson myöhemmät muutokset eivät päivity muihin jaksoihin.
+- Tallennus ei korvaa muuta kuin aiemman huonetiedoston.
+- Rajoitukset: kuvatiedostoihin perustuvat ja ryhmitellyt tasot, kuvakoon
+  muunnos ja kohtauksen taustaväri eivät siirry huoneen mukana.
+
 ## Suomenkieliset hahmoäänet
 
 Piperin julkisessa äänikirjastossa on suomeksi yksi puhuja, Harri. Uudet äänet
