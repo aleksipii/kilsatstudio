@@ -19,6 +19,9 @@ pub(crate) enum Purpose {
     Any,
     Video,
     Audio,
+    /// Save or open a reusable room (`room_panel`).
+    SaveRoom,
+    OpenRoom,
     /// An existing folder.
     Folder,
 }
@@ -51,6 +54,17 @@ fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
         }
         return dialog.pick_file();
     }
+    if matches!(purpose, Purpose::SaveRoom | Purpose::OpenRoom) {
+        let dialog = rfd::FileDialog::new().add_filter("Huone (.kilsat)", &["kilsat"]);
+        return if purpose == Purpose::SaveRoom {
+            dialog
+                .set_title("Tallenna huone")
+                .set_file_name("huone.kilsat")
+                .save_file()
+        } else {
+            dialog.set_title("Tuo huone").pick_file()
+        };
+    }
     let choose = match purpose {
         Purpose::Any => return rfd::FileDialog::new().pick_file(),
         Purpose::Folder => return rfd::FileDialog::new().pick_folder(),
@@ -70,7 +84,13 @@ fn native_panel(purpose: Purpose, current: &str) -> Option<PathBuf> {
         dialog = dialog.set_directory(folder);
     }
     match purpose {
-        Purpose::Program | Purpose::Any | Purpose::Video | Purpose::Audio | Purpose::Folder => None,
+        Purpose::Program
+        | Purpose::Any
+        | Purpose::Video
+        | Purpose::Audio
+        | Purpose::SaveRoom
+        | Purpose::OpenRoom
+        | Purpose::Folder => None,
         Purpose::Open => dialog.set_title("Avaa projekti").pick_file(),
         Purpose::SaveAs => {
             let name = current
