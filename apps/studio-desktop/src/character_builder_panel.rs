@@ -268,6 +268,11 @@ pub struct Panel {
     id: String,
     /// Recipes used this session, so reopening a character starts from its look.
     remembered: BTreeMap<String, Recipe>,
+    /// Recipes that were replaced, so that undoing the replacement keeps the
+    /// recipe of the look it brings back.
+    earlier: Vec<(String, Recipe)>,
+    /// Rigs that arrived without a recipe and must not inherit an older one.
+    disowned: Vec<(String, motion_rig::RigDefinition)>,
     look: Look,
     requested: Option<Look>,
     job: Option<Receiver<Result<Picture, String>>>,
@@ -282,6 +287,8 @@ impl Default for Panel {
             open: false,
             id: "OMA_HAHMO".into(),
             remembered: BTreeMap::new(),
+            earlier: Vec::new(),
+            disowned: Vec::new(),
             look: Look::default(),
             requested: None,
             job: None,
@@ -555,8 +562,20 @@ impl Panel {
     pub fn recipes_for(&self, script: &motion_script::Script) -> BTreeMap<String, Recipe> {
         self.remembered
             .iter()
-            .filter(|(id, _)| script.characters.get(*id).is_some_and(|c| c.rig.is_some()))
-            .map(|(id, recipe)| (id.clone(), *recipe))
+            .filter_map(|(id, latest)| {
+                let rig = script.characters.get(id)?.rig.as_ref()?;
+                let builds =
+                    |recipe: &Recipe| build_character(id, recipe).is_ok_and(|built| built == *rig);
+                let earlier = self.earlier.iter().rev().filter(|(of, _)| of == id);
+                let recipe = std::iter::once(latest)
+                    .chain(earlier.map(|(_, recipe)| recipe))
+                    .find(|recipe| builds(recipe));
+                let disowned = self.disowned.iter().any(|(of, own)| of == id && own == rig);
+                // A hand-edited rig still keeps the latest choices.
+                recipe
+                    .or_else(|| (!disowned).then_some(latest))
+                    .map(|recipe| (id.clone(), *recipe))
+            })
             .collect()
     }
 
@@ -568,11 +587,20 @@ impl Panel {
 
     pub fn set_recipes(&mut self, recipes: BTreeMap<String, Recipe>) {
         self.remembered = recipes;
+        self.earlier.clear();
+        self.disowned.clear();
     }
 
     /// Remember the look given to `id` (after a successful add or dress).
     pub fn remember(&mut self, id: &str, recipe: Recipe) {
-        self.remembered.insert(id.to_string(), recipe);
+        if let Some(old) = self.remembered.insert(id.to_string(), recipe) {
+            self.earlier.push((id.to_string(), old));
+        }
+    }
+
+    /// `id` got `rig` from elsewhere without a recipe (see `cast`).
+    pub fn disown(&mut self, id: &str, rig: motion_rig::RigDefinition) {
+        self.disowned.push((id.to_string(), rig));
     }
 
     /// Show the window when open. `selected` is the character selected in the
