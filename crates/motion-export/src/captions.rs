@@ -69,13 +69,34 @@ pub(crate) fn cues_for_scene(
         };
         cues.push(CaptionCue {
             speaker: actor.clone(),
-            text: text.clone(),
+            text: scene.composition.subtitles.caption_for(text).into_owned(),
             start: *at,
             end,
             estimated,
         });
     }
+    cues.extend(sound_cues(scene));
     cues
+}
+
+/// Sound captions, after the dialogue. They have no speaker. A cue without an
+/// authored duration plays to the end of its file, which the plan does not
+/// read, so its caption end is estimated like an unprepared line.
+fn sound_cues(scene: &motion_script::Scene) -> impl Iterator<Item = CaptionCue> + '_ {
+    scene.composition.audio_cues.iter().filter_map(|cue| {
+        let text = scene.composition.subtitles.sounds.get(&cue.id)?;
+        let end = match cue.duration {
+            Some(duration) => cue.at + duration,
+            None => (cue.at + estimated_seconds(text)).min(scene.duration),
+        };
+        Some(CaptionCue {
+            speaker: String::new(),
+            text: motion_script::caption_lines(text),
+            start: cue.at,
+            end,
+            estimated: cue.duration.is_none(),
+        })
+    })
 }
 
 /// Draw the captions active in `pose` into an SVG made for that pose.

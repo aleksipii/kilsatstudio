@@ -188,3 +188,100 @@ fn sidecar_shows_each_cue_on_the_same_frames_as_burned_in_captions() {
         fs::remove_dir_all(directory).unwrap();
     }
 }
+
+const EDITED: &str = "project: {title: Testi, fps: 24, width: 320, height: 180, speaker_names: {EMMA: 'Emma & Ä'}, captions: {font_size: 16, outline_width: 1}}\ncharacters:\n  EMMA: {asset: characters/emma}\nscenes:\n  - id: intro\n    duration: 8\n    composition:\n      audio_cues:\n        - {id: door, asset: audio/door.wav, at: 4, duration: 1}\n        - {id: wind, asset: audio/wind.wav, at: 7.5}\n      subtitles:\n        lines: [\"Hei,\\nmitä kuuluu?\"]\n        sounds: {door: '[Ovi <paukahtaa>]', wind: '[Tuuli]'}\n    events:\n      - {type: speak, actor: EMMA, at: 0, text: 'Hei, mitä kuuluu?', audio: a.wav}\n";
+
+#[test]
+fn breaks_names_and_sound_captions_reach_both_formats() {
+    let script = motion_script::parse(EDITED).unwrap();
+    let srt = scene_subtitles(&script, 0, None, SubtitleFormat::Srt).unwrap();
+    assert_eq!((srt.cue_count, srt.estimated_count), (3, 2));
+    assert!(
+        srt.text.contains("\nEmma & Ä: Hei,\nmitä kuuluu?\n\n2\n"),
+        "{}",
+        srt.text
+    );
+    assert!(
+        srt.text
+            .contains("00:00:04,000 --> 00:00:05,000\n[Ovi <\u{2060}paukahtaa>]\n"),
+        "{}",
+        srt.text
+    );
+    // The open-ended sound stops with the scene.
+    assert!(
+        srt.text
+            .contains("00:00:07,500 --> 00:00:08,000\n[Tuuli]\n"),
+        "{}",
+        srt.text
+    );
+    let vtt = scene_subtitles(&script, 0, None, SubtitleFormat::WebVtt).unwrap();
+    assert!(
+        vtt.text
+            .contains("\n<v Emma &amp; Ä>Hei,\nmitä kuuluu?</v>\n"),
+        "{}",
+        vtt.text
+    );
+    assert!(
+        vtt.text.contains("\n[Ovi &lt;paukahtaa&gt;]\n"),
+        "{}",
+        vtt.text
+    );
+}
+
+#[test]
+fn burned_in_captions_draw_the_same_breaks_and_sounds() {
+    let script = motion_script::parse(EDITED).unwrap();
+    let svg = |time: f64| {
+        let pose = motion_scene::evaluate(&script, 0, time).unwrap();
+        let mut svg = "<svg></svg>".to_owned();
+        captions::apply(
+            &mut svg,
+            &script,
+            0,
+            None,
+            &pose,
+            motion_script::CaptionMode::Follow,
+        )
+        .unwrap();
+        svg
+    };
+    let spoken = svg(0.5);
+    assert!(spoken.contains(">HEI,</text>"), "{spoken}");
+    assert!(spoken.contains(">MITÄ KUULUU?</text>"), "{spoken}");
+    let door = svg(4.5);
+    assert!(door.contains("[OVI &lt;PAUKAHTAA&gt;]"), "{door}");
+    assert!(!svg(6.0).contains("<text"));
+}
+
+/// The files must be readable by FFmpeg, as players are. Skipped without it.
+#[test]
+fn ffmpeg_reads_the_edited_files() {
+    let script = motion_script::parse(EDITED).unwrap();
+    let folder = std::env::temp_dir().join(format!("koeta-k23-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (format, extension) in [
+        (SubtitleFormat::Srt, "srt"),
+        (SubtitleFormat::WebVtt, "vtt"),
+    ] {
+        let path = folder.join(format!("a.{extension}"));
+        let _ = std::fs::remove_file(&path);
+        write_subtitles(&scene_subtitles(&script, 0, None, format).unwrap(), &path).unwrap();
+        let run = std::process::Command::new("ffmpeg")
+            .args(["-v", "error", "-i"])
+            .arg(&path)
+            .args(["-f", "srt", "-"])
+            .output();
+        let Ok(run) = run else {
+            eprintln!("ffmpeg not installed; {extension} parse not checked");
+            continue;
+        };
+        let errors = String::from_utf8_lossy(&run.stderr);
+        assert!(run.status.success() && errors.is_empty(), "{errors}");
+        let read = String::from_utf8(run.stdout).unwrap().replace('\r', "");
+        assert_eq!(read.matches("-->").count(), 3, "{read}");
+        assert!(read.contains("Hei,\nmitä kuuluu?"), "{read}");
+        assert!(read.contains("[Tuuli]"), "{read}");
+        eprintln!("ffmpeg read {extension}:\n{read}");
+    }
+    std::fs::remove_dir_all(&folder).unwrap();
+}
