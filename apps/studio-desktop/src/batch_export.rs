@@ -351,6 +351,9 @@ fn outputs(directory: &Path, cancel: &CancellationToken) -> Result<Vec<OutputFil
     Ok(files)
 }
 
+/// Writes one episode into the given new folder.
+type Export<'a> = dyn Fn(&Episode, &Path, &Job, &Mutex<Progress>) -> Result<(), String> + 'a;
+
 /// Exports one episode, or skips it when it is already finished.
 fn episode(
     project: &Path,
@@ -358,7 +361,7 @@ fn episode(
     job: &Job,
     ledger: &mut Ledger,
     status: &Mutex<Progress>,
-    export: &dyn Fn(&Episode, &Path, &Job, &Mutex<Progress>) -> Result<(), String>,
+    export: &Export<'_>,
 ) -> Result<Outcome, String> {
     let loaded = load_episode(project, job)?;
     let key = loaded.path.to_string_lossy().into_owned();
@@ -402,11 +405,7 @@ fn episode(
 }
 
 /// Runs the queue. A failed episode does not stop the rest; cancel does.
-fn run(
-    job: &Job,
-    status: &Mutex<Progress>,
-    export: &dyn Fn(&Episode, &Path, &Job, &Mutex<Progress>) -> Result<(), String>,
-) -> Result<(), String> {
+fn run(job: &Job, status: &Mutex<Progress>, export: &Export) -> Result<(), String> {
     fs::create_dir_all(&job.folder).map_err(io)?;
     let lock = fs::File::create(job.folder.join(LOCK)).map_err(io)?;
     lock.try_lock()
@@ -500,6 +499,7 @@ impl Studio {
                     .on_hover_text(project.display().to_string());
                 if ui
                     .add_enabled(idle, egui::Button::new("Poista jonosta").small())
+                    .on_hover_text("Poistaa vain jonosta; projekti säilyy")
                     .clicked()
                 {
                     remove = Some(index);
@@ -512,6 +512,7 @@ impl Studio {
         if let Some(picker) = self.file_picker {
             if ui
                 .add_enabled(idle, egui::Button::new("Lisää jakso…"))
+                .on_hover_text("Valitse tallennettu .kilsat-projekti")
                 .clicked()
             {
                 if let Some(path) = picker(file_dialog::Purpose::Open, "") {
@@ -523,6 +524,7 @@ impl Studio {
             ui.text_edit_singleline(&mut self.batch.typed);
             if ui
                 .add_enabled(idle, egui::Button::new("Lisää jakso"))
+                .on_hover_text("Lisää kirjoitettu projekti jonoon")
                 .clicked()
             {
                 let path = PathBuf::from(std::mem::take(&mut self.batch.typed).trim());
@@ -537,6 +539,7 @@ impl Studio {
                     idle && self.batch.picking.is_none(),
                     egui::Button::new("Valitse jonon kansio…"),
                 )
+                .on_hover_text("Sama kansio uudelleen jatkaa keskeytynyttä jonoa")
                 .clicked()
         {
             self.choose_batch_folder();
@@ -546,6 +549,7 @@ impl Studio {
                 idle && !self.batch.projects.is_empty(),
                 egui::Button::new("Vie jono"),
             )
+            .on_hover_text("Vie jaksot yksi kerrallaan ja ohittaa jo valmiit")
             .clicked()
         {
             self.start_batch();
@@ -566,7 +570,11 @@ impl Studio {
             if let Some((done, total)) = progress.frames {
                 ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).show_percentage());
             }
-            if ui.button("Peruuta jono").clicked() {
+            if ui
+                .button("Peruuta jono")
+                .on_hover_text("Valmiit jaksot säilyvät")
+                .clicked()
+            {
                 running.cancel.cancel();
             }
             for (name, outcome) in &progress.done {

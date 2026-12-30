@@ -64,6 +64,7 @@ const SECTION_HEADERS: &[&str] = &[
     "Hahmon puheääni",
     "Huone toiseen jaksoon",
     "Ääntäminen",
+    "Vientijono: useita jaksoja",
     "Hahmon sijainnin ja koon avainruudut",
     "Koko projekti / kohtauskooste",
     "Luo Piper-profiili asennetuista tiedostoista",
