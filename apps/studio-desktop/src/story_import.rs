@@ -659,6 +659,41 @@ mod tests {
     use super::*;
     const EXAMPLE: &str = include_str!("../../../examples/story/kahvitauko.yaml");
 
+    const K09: &str = include_str!("../../../examples/k09-visual-review/k09-katselmointi.yaml");
+
+    #[test]
+    #[ignore = "writes a review project to a new KOETA_K09_DIR directory"]
+    fn k09_write_review_project() {
+        let path =
+            std::path::PathBuf::from(std::env::var_os("KOETA_K09_DIR").expect("set KOETA_K09_DIR"));
+        assert!(path.is_absolute(), "use an absolute output directory");
+        let built = build(K09, None).unwrap();
+        std::fs::create_dir(&path).unwrap();
+        motion_project::save_atomic(&path.join("k09.kilsat"), &built.document).unwrap();
+    }
+
+    #[test]
+    fn k09_visual_review_has_three_scenes_and_a_wordless_finale() {
+        let built = build(K09, None).unwrap();
+        let scenes = &built.compilation.script.scenes;
+        assert_eq!(
+            scenes.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+            ["k09_keskustelu", "k09_komedia", "k09_sanaton"]
+        );
+        let speaks =
+            |event: &motion_script::Event| matches!(event, motion_script::Event::Speak { .. });
+        assert!(scenes[0].events.iter().any(speaks));
+        assert!(scenes[1]
+            .events
+            .iter()
+            .any(|e| matches!(e, motion_script::Event::Move { .. })));
+        assert!(!scenes[2].events.iter().any(speaks));
+        assert!(scenes[2]
+            .events
+            .iter()
+            .any(|e| matches!(e, motion_script::Event::Emotion { .. })));
+    }
+
     #[test]
     fn story_times_of_day_light_their_scenes() {
         assert_eq!(story::TIMES_OF_DAY, motion_art::TIMES_OF_DAY);
