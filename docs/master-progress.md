@@ -3665,3 +3665,32 @@ Yhä auki:
   kautta, joten se ohittaa suojaikkunan; `on_exit` kirjoittaa palautuskopion. Ratkaisu vaatii
   sovellusdelegaatin `applicationShouldTerminate:`-koukun, jota ei voi turvallisesti
   todentaa ilman oikeaa ikkunaa. Cmd+Q-ohjausta ei ole kokeiltu oikeassa macOS-ikkunassa.
+
+## 2027-01-02 — PR:t #329–#336, #338–#349 ja #353–#361 yhdistetty
+
+Jokainen yhdistettiin käyttäjän luvalla ja vihreillä tarkistuksilla.
+
+Valmistunut koodi (backlog: [quality/README.md](quality/README.md)):
+
+- Repliikkieditori ja "Tee jakso" (#329), dokumentit (#330, #336).
+- K03 (#339), K08 (#341), K10 (#354), K11 (#340), K14 (#332), K15 (#338), K16 (#343),
+  K17 (#346), K18 (#348), K19 (#347), K20 (#344), K21 (#349), K23 (#345), K24 (#331),
+  K26 (#342), K27 (#353), K28 (#356), K29 (#357), K30 (#355), K31 (#361), K33 (#359),
+  K36 (#358), K39 (#360).
+- Korjaukset: ei tietojen menetystä projektia korvattaessa (#333), vientipaneeli ja
+  kontrasti (#334), tavallisen jakson vienti (#335).
+
+Tarkistukset: #356–#361 yhdistettiin yhtenä kokonaisuutena #361:n haarassa. macOS:llä
+`cargo fmt --check`, `check`, `clippy -D warnings` ja `test --workspace` läpäisivät
+(2212 läpi, 0 hylätty, 21 ohitettu), ja #361:n 11 CI-tarkistusta olivat vihreitä.
+
+Koodi valmis, hyväksyntä auki:
+
+- K10: MP4 paketin omalla FFmpegillä todentamatta. K14: yksittäistä ehdotusta ei voi poistaa.
+- K28, K29, K30, K31, K33, K36 ja K39: ei kokeiltu käsin sovelluksen ikkunassa.
+  K31 myös ilman oikeaa kameraa, K33 ilman oikeaa äänilaitetta.
+- Kuuntelu-, käytettävyys- ja tunnistuskokeet (K03, K04, K08, K17) vaativat ihmisen.
+  K06, K12 ja K25 vaativat omistajan aineistoa tai tunnuksia; K11:n lisenssipäätökset auki.
+
+Avoinna: K40 (paikallinen kielimalli; mallin lataus vaatii luvan) ja kävelyn lopun
+raajahypyn korjaus (#362, ei yhdistetty).
