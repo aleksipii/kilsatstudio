@@ -57,6 +57,8 @@ mod line_recording;
 mod live_clip_editor;
 mod local_speech_ui;
 mod managed_license_evidence;
+#[cfg(all(test, target_os = "macos"))]
+mod mixer_parity_tests;
 mod model_sheet_panel;
 mod motion_blocks;
 mod native_compositor;
