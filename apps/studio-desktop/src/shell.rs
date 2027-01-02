@@ -611,7 +611,7 @@ impl Studio {
                     });
                 }
                 if let Some(rect) = rects.timeline {
-                    region(ui, rect, "dock_timeline", side, 6.0, |ui| {
+                    region(ui, rect, "dock_timeline", side, 4.0, |ui| {
                         self.timeline_ui(ui)
                     });
                 }

@@ -2,7 +2,7 @@
 //! seen the program. Opening the example or starting the guided animation
 //! goes through the same unsaved-changes question as every other way of
 //! replacing the project.
-use crate::{a11y::Named, templates, unsaved_guard, Studio};
+use crate::{a11y::Named, components, templates, unsaved_guard, Studio};
 use eframe::egui;
 
 /// The example project that opens at first launch ("Aloita esimerkistä").
@@ -58,16 +58,16 @@ fn take_help_request(ctx: &egui::Context) -> Option<HelpRequest> {
 }
 
 /// One large choice: a clear title and a plain sentence under it.
-fn choice_button(ui: &mut egui::Ui, title: &str, text: &str) -> egui::Response {
+fn choice_button(ui: &mut egui::Ui, title: &str, text: &str, help: &str) -> egui::Response {
     let width = ui.available_width();
     let response = ui
         .add_sized(
             [width, 44.0],
             egui::Button::new(egui::RichText::new(title).strong().size(17.0)),
         )
-        .on_hover_text(text)
+        .on_hover_text(help)
         .named(title);
-    ui.label(text);
+    components::note(ui, text, help);
     ui.add_space(8.0);
     response
 }
@@ -88,7 +88,9 @@ fn show(ctx: &egui::Context, state: &mut State) -> Option<Choice> {
                 .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
         },
         |ui| {
-            ui.label(
+            components::note(
+                ui,
+                "Repliikeistä puhuva animaatio, ilman verkkoa.",
                 "Koeta Studiolla tehdään animaatioita hahmoista, jotka liikkuvat ja puhuvat. \
                  Kirjoitat repliikit, lisäät liikkeitä palikoilla ja viet valmiin videon. \
                  Kaikki toimii tällä koneella ilman verkkoyhteyttä.",
@@ -99,6 +101,7 @@ fn show(ctx: &egui::Context, state: &mut State) -> Option<Choice> {
             let first = choice_button(
                 ui,
                 "Aloita esimerkistä",
+                "Valmis lyhyt animaatio, jota voi muuttaa.",
                 "Avaa valmiin, lyhyen animaation. Katso sitä ja kokeile muuttaa jotakin.",
             );
             if focus {
@@ -110,6 +113,7 @@ fn show(ctx: &egui::Context, state: &mut State) -> Option<Choice> {
             if choice_button(
                 ui,
                 "Tee uusi animaatio",
+                "Opastettu alusta videoksi.",
                 "Opastettu: teet ensimmäisen animaatiosi vaihe vaiheelta ja viet sen videoksi.",
             )
             .clicked()
@@ -119,6 +123,7 @@ fn show(ctx: &egui::Context, state: &mut State) -> Option<Choice> {
             if choice_button(
                 ui,
                 "Avaa projekti",
+                "Jatka tallennettua työtä.",
                 "Jatka aiemmin tallennettua työtä tiedostosta.",
             )
             .clicked()
@@ -137,7 +142,11 @@ fn show(ctx: &egui::Context, state: &mut State) -> Option<Choice> {
                     choice = Some(Choice::DontShowAgain);
                 }
             });
-            ui.weak("Esc sulkee ikkunan. Ohjeet-painikkeesta löydät sivun Aloita tästä.");
+            components::note(
+                ui,
+                egui::RichText::new("Esc sulkee ikkunan.").weak(),
+                "Esc sulkee ikkunan. Ohjeet-painikkeesta löydät sivun Aloita tästä.",
+            );
         },
     );
     choice

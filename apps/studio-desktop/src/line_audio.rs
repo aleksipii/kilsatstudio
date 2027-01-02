@@ -1,7 +1,7 @@
 //! Scene audio inside the export view, and the WAV fallback for lines whose
 //! voice cannot speak on this Mac. Preparation and file copying run on the
 //! existing workers; this module only draws and edits the screenplay.
-use super::{a11y::Named, asset_worker, file_dialog, settings, Studio};
+use super::{a11y::Named, asset_worker, components, file_dialog, settings, Studio};
 use eframe::egui;
 use motion_script::Event;
 use std::collections::BTreeMap;
@@ -17,6 +17,7 @@ pub(crate) struct SpeechFit {
     fitted: Result<String, String>,
 }
 
+const WAIT: &str = "Odota, että käynnissä oleva työ valmistuu.";
 const FIT_BUTTON: &str = "Sovita ajoitus puheeseen";
 const FIT_MESSAGE: &str = "Puhe on pidempi kuin sille varattu aika. Sovita ajoitus puheeseen: myöhemmät repliikit, liikkeet ja kamerat siirtyvät ja kohtaus pitenee. Puhetta ei leikata, ja Kumoa palauttaa ajoituksen.";
 
@@ -128,24 +129,29 @@ impl Studio {
         }
     }
 
-    /// For each line without a recording whose speech cannot be made: the
-    /// reason and a WAV import button. Draws nothing when speech works.
-    pub(crate) fn missing_speech_ui(&mut self, ui: &mut egui::Ui) {
+    /// The preparation failure shown for the selected scene.
+    fn speech_failure_of_scene(&self) -> Option<String> {
+        let scene = self.script.as_ref()?.scenes.get(self.scene_index)?;
+        self.speech_failed
+            .as_ref()
+            .filter(|(id, _)| *id == scene.id)
+            .map(|(_, message)| message.clone())
+    }
+
+    /// Lines without a recording whose speech cannot be made here, as (event,
+    /// speaker, shortened text), and the reasons the voices give.
+    fn unspoken_lines(&self) -> (Vec<(usize, String, String)>, Vec<String>) {
+        let mut problems = Vec::new();
+        let mut lines = Vec::new();
         let Some(scene) = self
             .script
             .as_ref()
             .and_then(|script| script.scenes.get(self.scene_index))
         else {
-            return;
+            return (lines, problems);
         };
-        let failure = self
-            .speech_failed
-            .as_ref()
-            .filter(|(id, _)| *id == scene.id)
-            .map(|(_, message)| message.clone());
+        let failed = self.speech_failure_of_scene().is_some();
         let strict = self.model_policy.is_strict();
-        let mut problems = Vec::new();
-        let mut lines = Vec::new();
         for (index, event) in scene.events.iter().enumerate() {
             let Event::Speak {
                 actor,
@@ -161,7 +167,7 @@ impl Studio {
                 .as_ref()
                 .and_then(|script| script.characters.get(actor)?.voice.as_ref())
                 .and_then(|voice| self.voice_problem(voice));
-            if !(strict || failure.is_some() || problem.is_some()) {
+            if !(strict || failed || problem.is_some()) {
                 continue;
             }
             if let Some(problem) = problem {
@@ -175,6 +181,51 @@ impl Studio {
             }
             lines.push((index, actor.clone(), short));
         }
+        (lines, problems)
+    }
+
+    /// Shown beside the next-step button when the scene's speech cannot be
+    /// made: export without sound, or bring a recording for the first line.
+    pub(crate) fn speech_shortcuts_ui(&mut self, ui: &mut egui::Ui) {
+        // A speech that is only too long for its slot is not unavailable.
+        if matches!(self.current_fit(), Some(Ok(_))) {
+            return;
+        }
+        let Some((event, actor, text)) = self.unspoken_lines().0.into_iter().next() else {
+            return;
+        };
+        let idle = self.editing_idle() && !self.setup_busy;
+        if self.file_picker.is_some() {
+            let help = format!("Tuo WAV-äänite repliikille {actor}: {text} (24 kHz, mono, PCM16)");
+            let response = ui.add(
+                components::ActionButton::secondary("Tuo äänite").disabled((!idle).then_some(WAIT)),
+            );
+            if response.on_hover_text(help).clicked() {
+                self.import_line_audio(event);
+            }
+        }
+        let path_ok = !self.export_path.trim().is_empty() || self.projects_dir.is_some();
+        let reason = if idle {
+            self.export_blocked_reason(true, path_ok, self.export_tool_ready())
+        } else {
+            WAIT.into()
+        };
+        let response =
+            ui.add(components::ActionButton::secondary("Vie ilman ääntä").disabled(Some(&reason)));
+        if response
+            .on_hover_text("Video, jossa liikkeet ovat mukana mutta ääntä ja suun liikettä ei ole")
+            .clicked()
+        {
+            self.start_export(true);
+        }
+    }
+
+    /// For each line without a recording whose speech cannot be made: the
+    /// reason and a WAV import button. Draws nothing when speech works.
+    pub(crate) fn missing_speech_ui(&mut self, ui: &mut egui::Ui) {
+        let failure = self.speech_failure_of_scene();
+        let strict = self.model_policy.is_strict();
+        let (lines, problems) = self.unspoken_lines();
         if lines.is_empty() {
             return;
         }
@@ -185,7 +236,12 @@ impl Studio {
             ui.weak("Ei tekoälyä -tila: jokainen repliikki tarvitsee oman WAV-äänitteen.");
         } else {
             for problem in problems {
-                ui.colored_label(ui.visuals().warn_fg_color, problem);
+                let first = match problem.split_once(". ") {
+                    Some((first, _)) => format!("{first}."),
+                    None => problem.clone(),
+                };
+                let color = ui.visuals().warn_fg_color;
+                components::note(ui, egui::RichText::new(first).color(color), &problem);
             }
         }
         let can_pick = self.file_picker.is_some();
@@ -203,7 +259,11 @@ impl Studio {
                 chosen = Some(*event);
             }
         }
-        ui.weak("WAV: 24 kHz, mono, 16-bittinen (PCM16). Liittäminen yhtenäistää käsikirjoituksen muotoilun ja poistaa kommentit; Kumoa palauttaa ne.");
+        components::note(
+            ui,
+            egui::RichText::new("WAV: 24 kHz, mono, PCM16.").weak(),
+            "WAV: 24 kHz, mono, 16-bittinen (PCM16). Liittäminen yhtenäistää käsikirjoituksen muotoilun ja poistaa kommentit; Kumoa palauttaa ne.",
+        );
         if let Some(event) = chosen {
             self.import_line_audio(event);
         }
@@ -400,6 +460,35 @@ mod tests {
             .samples::<i16>()
             .any(|sample| sample.unwrap().unsigned_abs() > 1000));
         assert!(output.join("manifest.json").is_file());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn without_a_voice_the_next_step_offers_a_recording_or_silent_export() {
+        let dir = temp_dir("shortcuts");
+        let wav = dir.join("line.wav");
+        write_wav(&wav, 24_000);
+        let mut harness = export_view(&dir.join("projects"), wav.clone());
+        assert_eq!(harness.count("Tuo äänite"), 1);
+        harness.click("Vie ilman ääntä");
+        wait(&mut harness);
+        let output = harness.studio.last_export.clone().unwrap();
+        assert!(
+            output.join("scene.wav").is_file(),
+            "{}",
+            harness.studio.status
+        );
+
+        harness.click("Tuo äänite");
+        wait(&mut harness);
+        assert!(
+            harness.studio.source.contains("audio: resources/"),
+            "{}",
+            harness.studio.status
+        );
+        // Nothing is missing any more, so only the next step remains.
+        assert_eq!(harness.count("Tuo äänite"), 0);
+        assert_eq!(harness.count("Vie ilman ääntä"), 0);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

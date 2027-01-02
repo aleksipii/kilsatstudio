@@ -114,6 +114,9 @@ impl Studio {
         if response.on_hover_text(step.help()).clicked() {
             self.take_next_step(step);
         }
+        if step == NextStep::PrepareSpeech {
+            self.speech_shortcuts_ui(ui);
+        }
     }
 
     fn take_next_step(&mut self, step: NextStep) {
