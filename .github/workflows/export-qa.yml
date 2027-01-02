@@ -126,6 +126,14 @@ jobs:
           cargo test --locked --release -p motion-export --test long_export memory_stays -- --nocapture
           REAL_FFMPEG="$(command -v ffmpeg)" \
             cargo test --locked --release -p motion-export --test long_export -- --ignored --nocapture
+      - name: 4K export keeps its size, bounded memory and prompt cancellation (K34)
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          REAL_FFMPEG="$(command -v ffmpeg)" \
+            cargo test --locked --release -p motion-export --test uhd_export -- \
+            --ignored --nocapture --test-threads=1
       - name: Model-free G2 MP4 (sandbox allows only the export binary and FFmpeg)
         shell: bash
         run: |

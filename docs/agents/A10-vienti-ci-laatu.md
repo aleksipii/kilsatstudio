@@ -246,6 +246,20 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
   Myös kuuntelu, ikkunan käyttö verkon ollessa poikki, Rhubarb-arvio, universal-paketti,
   Developer ID -allekirjoitus ja puhdas Mac ovat ajamatta. CI ajaa vain apufunktioiden testit.
 
+**K34, 4K-vienti — 2.1.2027**, haara `feat/koeta-k34-uhd`.
+
+- Erillinen `StreamingProfile::uhd_24()` ja `production_export --uhd`; työpöytäsovellus ja
+  Full HD -profiili ennallaan. `tests/uhd_export.rs` mittaa muistin, keston ja peruutuksen,
+  ja `Export QA` ajaa sen. Pohjana Codexin `de1debc`; aiempi testikohtaus piirsi vain
+  taustavärin, joten se vaihdettiin tikku-ukkostudion kohtaukseen ja mittaukset tehtiin
+  uudelleen.
+- 3840×2160: 65 s vei 414 s, viejän huippumuisti 363 MiB ja FFmpegin 1281 MiB; peruutus
+  3–159 ms (5 s ajot). Olosuhteet ja rajaukset: [frame-export.md](../frame-export.md).
+- Ei tarkistettu: yli 65 s, pystykuva, puhe ja tekstitykset, katselu soittimessa.
+- Tarkistukset (paikallinen macOS): `cargo fmt --all --check`, `cargo check --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings` läpi; `cargo test --workspace`
+  2216 läpäisi, 0 epäonnistui, 23 ohitettu.
+
 ## Tarkistukset
 
 ```sh
