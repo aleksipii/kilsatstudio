@@ -167,6 +167,10 @@ are A08's (KS-003c).
   the prop never jumps. Hands do not reach for each other automatically; animate
   them with joint tracks or IK when they should meet.
 - Tests sample the blend at 2400 Hz while both hands move and check the step size.
+- K39: `PropCarrier::OtherHand` is another actor's hand. Such cues are blended in
+  scene space after every pose is final, and the parts move into the pose of the
+  actor `PropTrack::drawn_with` names (outline widths rescaled). From the first
+  pass on, carrier frames keep the handedness the prop had then.
 
 MotionScript reaches this through `composition.anchors` and `composition.props`
 (see [motionscript.md](motionscript.md)); `motion-scene` hides the parts of the

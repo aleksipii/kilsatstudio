@@ -182,6 +182,15 @@ Odotettu: renderöintisopimus, rajaussäännöt, testikohtaus, vertailukuvat has
 - Tarkistettu: työtilan tarkistukset ja niiden lukumäärät on kirjattu PR:ään.
 - Tekemättä: otoskohtainen lukitus kohtauksen sisällä; painikkeiden kokeilu käsin käyttöliittymässä.
 
+### K30 puhujan rajaus pysty- ja neliökuvaan — 30.12.2026, haara `feat/koeta-k30-rajaus`
+- Tehty: **Pidä puhuja kuvassa** (`apps/studio-desktop/src/speaker_framing.rs`, K30-toimeksiannon
+  nojalla työpöydän puolella): leveys ≤ korkeus; kameran avainruudut vain jaksoihin, joissa
+  puhujan kasvot leikkautuvat; lukittua kameraa ei kirjoiteta; yksi kumottava muutos; suomenkielinen
+  luettelo rajaamatta jääneistä. Sama jaettu arvioija ja `render::framing`, ei omaa kelloa.
+- Tarkistettu: yksikkötestit `speaker_framing_tests.rs`; työtilan tarkistusten tulokset PR:ssä.
+- Tekemättä: painikkeen kokeilu käsin, esikatselun ja viedyn videon silmämääräinen vertailu;
+  repliikin todellista kestoa ei tunneta (puhuja pysyy kohteena seuraavaan repliikkiin asti).
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A08. Lue `AGENTS.md`, `docs/agents/README.md` ja

@@ -14,6 +14,8 @@ pub struct PlaybackState {
     pub error: Option<String>,
 }
 
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use macos::heard;
 #[cfg(target_os = "macos")]
 pub use macos::Playback;
 
@@ -283,7 +285,8 @@ mod macos {
         fn next(&mut self) -> Option<f32> {
             let sample = self.audio.samples.get(self.index).copied()?;
             self.index += 1;
-            Some(sample)
+            // Clip as the exported WAV does, so an over-range mix sounds the same.
+            Some(motion_audio::clip_sample(sample))
         }
     }
     impl Source for PcmSource {
@@ -303,6 +306,18 @@ mod macos {
                     / self.audio.sample_rate as f64,
             ))
         }
+    }
+
+    /// What a device would receive when playing `audio` from `start`, pulled
+    /// from rodio's mixer at the source's own rate and channel count.
+    #[cfg(test)]
+    pub(crate) fn heard(audio: Arc<AudioBuffer>, start: u64) -> Vec<f32> {
+        let channels = ChannelCount::new(audio.channels).unwrap();
+        let rate = SampleRate::new(audio.sample_rate).unwrap();
+        let count = (audio.frames() - start as usize) * usize::from(audio.channels);
+        let (mixer, mut output) = rodio::mixer::mixer(channels, rate);
+        let _track = Active::new(&mixer, audio, start, false).unwrap();
+        (0..count).map(|_| output.next().unwrap_or(0.0)).collect()
     }
 
     /// Device-free: samples are pulled from rodio's mixer instead of a sound card.

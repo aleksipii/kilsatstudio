@@ -118,6 +118,10 @@ raskas työ pois tapahtumasilmukasta.
       yksikkö-, välimuisti- (korvikeajoympäristö) ja otsakkeettomilla egui-testeillä; oikeaa mallia
       ei ajettu eikä oikeaa ikkunaa kokeiltu.
 
+- [x] K31 (haara `feat/koeta-k31-kasvo-otto`): nauhoitetun kasvo-oton esikatselu näyttämöllä
+      ennen lisäystä ja oton hylkäys (`webcam_pose.rs`, `main.rs`). Yksikkö- ja otsakkeettomat
+      egui-testit syötetyllä otolla; kameraa ja oikeaa ikkunaa ei käytetty.
+
 ## Hyväksymisehdot
 
 - Sovellus käynnistyy macOS:llä ohjeen mukaan (kirjattu laite, macOS-versio, commit).
@@ -298,6 +302,12 @@ Aikajana on edelleen tyhjä vanhentuneessa tilassa. Tarkistukset ovat PR:n kuvau
 tiedostossa [usability-trial.md](../usability-trial.md). Kokeita ei ole pidetty. Ikkunattomassa
 läpikäynnissä löytynyt vika korjattu: opastettu ja tyhjä uusi jakso saavat suomenkieliset äänet
 (Piper) ja kohtaus on "Kohtaus 1". Puhetta ei kuunneltu eikä sovellusta käynnistetty.
+
+Kasvo-otto, K31 (haara `feat/koeta-k31-kasvo-otto`): esikatselu rakentaa kopion siitä
+käsikirjoituksesta, jonka lisäys tuottaisi (`apply_head_recording`), ja näyttää sen samalla
+kompositorilla ja arvioijalla; lähdettä, historiaa ja toistopäätä ei muuteta. Toistopään siirto
+säilyttää luonnoksen. Ei projektimuodon muutosta. Fyysistä kameraa, kamera-apuohjelmaa ja oikeaa
+ikkunaa ei kokeiltu. Tarkistukset ovat PR:n kuvauksessa.
 
 ## Kopioitava tehtävänanto
 

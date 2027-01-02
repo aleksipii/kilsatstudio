@@ -1165,6 +1165,9 @@ pub(crate) fn evaluate_with(
     events.sort_by(|a, b| a.actor_time().0.total_cmp(&b.actor_time().0));
     let mut camera = camera_at(&scene.composition.camera, time_seconds);
     let reversed = camera.angle == CameraAngle::Reverse;
+    let scene_props = prepared.props.get(scene_index);
+    // Hand frames of actors who give or receive a prop.
+    let mut passing_hands = std::collections::BTreeMap::new();
     let mut actors: Vec<_> = script
         .characters
         .keys()
@@ -1335,10 +1338,9 @@ pub(crate) fn evaluate_with(
                 .map(|(emotion, since)| (emotion.as_str(), *since))
                 .collect();
             let offsets = prepared.offsets(script, scene_index, id, time_seconds, interpolation)?;
-            let prop_cue = prepared
-                .props
-                .get(scene_index)
-                .and_then(|p| p.get(id.as_str()));
+            let prop_cue = scene_props.and_then(|p| p.get(id.as_str()));
+            let receives =
+                scene_props.is_some_and(|p| p.values().any(|cue| cue.receivers.contains(id)));
             let mut prop_hands = None;
             let weights = scene.composition.sample_clip_weights(id, time_seconds);
             // The upper body swings in step with the planted feet.
@@ -1540,10 +1542,22 @@ pub(crate) fn evaluate_with(
                             *slot = item.is_some();
                         }
                     }
-                    if let Some(cue) = prop_cue {
+                    if let Some(cue) = prop_cue.filter(|cue| !cue.receivers.is_empty()) {
+                        // The owner's hand opens once the prop has left it.
+                        holding[hand_slot(cue.start())] = false;
+                    }
+                    for (owner, cue) in scene_props.into_iter().flatten() {
                         for carrier in cue.track.occupies(time_seconds).into_iter().flatten() {
-                            if let motion_rig::PropCarrier::Hand(side) = carrier {
-                                holding[hand_slot(side)] = true;
+                            match carrier {
+                                motion_rig::PropCarrier::Hand(side) if owner == id => {
+                                    holding[hand_slot(side)] = true;
+                                }
+                                motion_rig::PropCarrier::OtherHand(index, side)
+                                    if cue.receivers[index] == *id =>
+                                {
+                                    holding[hand_slot(side)] = true;
+                                }
+                                _ => {}
                             }
                         }
                     }
@@ -1589,8 +1603,12 @@ pub(crate) fn evaluate_with(
                     rig.apply_screen(&mut pose.rigid_parts, &offsets, slot, &content)
                         .map_err(invalid)?;
                 }
-                if prop_cue.is_some() {
-                    prop_hands = Some(props::hand_frames(rig, &offsets)?);
+                if prop_cue.is_some() || receives {
+                    let hands = props::hand_frames(rig, &offsets)?;
+                    if receives || prop_cue.is_some_and(|cue| !cue.receivers.is_empty()) {
+                        passing_hands.insert(id.clone(), hands);
+                    }
+                    prop_hands = Some(hands);
                 }
             }
             if let Some(keys) = scene.composition.actor_tracks.get(id) {
@@ -1621,6 +1639,18 @@ pub(crate) fn evaluate_with(
         // Already computed successfully for every visible actor above.
         time::exposed_seconds(time_seconds, script.project.fps, on).unwrap_or(time_seconds)
     });
+    // Props passed between characters move once every pose is final.
+    if let Some(cues) = scene_props {
+        let clock = |id: &str| {
+            let on = script.actor_timing(scene_index, id).on;
+            time::exposed_seconds(time_seconds, script.project.fps, on).unwrap_or(time_seconds)
+        };
+        let facing = |id: &str, at: f64| {
+            let turn = script.actor_timing(scene_index, id).turn;
+            facing_at(&events, id, at, turn).1.signum()
+        };
+        props::pass(&mut actors, cues, &passing_hands, clock, facing);
+    }
     let z = |actor: &ActorPose| {
         scene
             .composition

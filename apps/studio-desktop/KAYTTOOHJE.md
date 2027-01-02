@@ -119,6 +119,14 @@ kansiossa ~/Library/Application Support/Koeta Studio/save-history. Uudella
 nimellä tai paikassa projektin historia alkaa alusta. Aiempaa versiota ei voi
 vielä palauttaa osiosta.
 
+**Kommentit.** Vaiheen 3 Esikatselu Muokkaa-välilehden Kommentit-osiossa
+kirjoitat kommentin näytettävään ruutuun. Kohtauksen ja ruudun nimeävä painike
+vie takaisin samaan kohtaan myös sovelluksen uudelleenkäynnistyksen jälkeen.
+Kommentit tallentuvat vain .kilsat-projektiin, eivät näy videossa eivätkä kuulu
+kumoa-historiaan; viimeksi poistetun voi palauttaa samasta osiosta. Jos
+kohtaus poistetaan tai nimetään uudelleen, kommentti säilyy, mutta siihen ei
+voi siirtyä. Aiemmat sovellusversiot eivät avaa projektia, jossa on kommentteja.
+
 Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
 Kun koko projekti korvataan (esim. Tee jakso, uusi jakso tai esimerkki), yksi
@@ -258,6 +266,15 @@ eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
 kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
 vielä ole.
 
+Pysty- ja neliöprojektissa (9:16, 1:1) **Pidä puhuja kuvassa** käy kaikki
+kohtaukset läpi ja lisää kameran avainruudut vain niihin kohtiin, joissa
+puhujan kasvot jäävät kuvan ulkopuolelle tai leikkautuvat. Puhuja on viimeisin
+repliikin aloittanut hahmo, kunnes seuraava repliikki alkaa. Lukittuja kameroita
+ei muuteta, ja painikkeen alle listataan, mitä ei voitu rajata. Yksi **Kumoa**
+peruu kaiken. Avaimet ovat projektissa myös, jos vaihdat koon takaisin
+16:9:ään, joten tallenna pystyversio eri tiedostoon, jos haluat säilyttää
+vaakaversion.
+
 Samat näyttelijät toisessa jaksossa:
 
 1. Avaa jakso, jonka hahmot ja äänet haluat, ja paina Tallenna näyttelijät….
@@ -272,6 +289,18 @@ oma ääntämys samalle sanalle, se säilyy.
 Tuonti on kopio, joten muut jaksot eivät muutu. Kun tallennat vanhan
 näyttelijätiedoston päälle, aiempi säilyy samassa kansiossa nimellä
 `näyttelijät (versio 1).kilsat`. Näyttelijätiedosto ei korvaa jaksoa.
+
+Jatkuvuuden tarkistus:
+
+1. Paina Tarkista jatkuvuus… ja valitse näyttelijätiedosto. Lista näyttää
+   hahmot, joiden ulkoasu tai ääni eroaa tiedostosta. Hahmot yhdistetään
+   tunnuksen mukaan.
+2. Jos ero on tahallinen, paina Merkitse tarkoitukselliseksi. Muut varoitukset
+   säilyvät. Peru poikkeus tai Kumoa palauttaa varoituksen.
+
+Poikkeus tallentuu käsikirjoituksen loppuun `# koeta-poikkeus`-kommenttina, joten
+projektimuoto ei muutu. Jos ulkoasu, ääni tai näyttelijätiedosto muuttuu vielä,
+varoitus palaa. Tarkistus ei vertaa saman jakson kohtauksia keskenään.
 Kuvatiedostoihin perustuvia hahmoja ei voi vielä siirtää, eivätkä hahmoihin
 kiinnitetyt kuvitustasot, äänitteet tai lavastus tule mukana.
 
@@ -316,6 +345,23 @@ Tarkista tulos, käännä suunta tarvittaessa ja paina Kopioi kallistus luonnoks
 Paina lopuksi Lisää pään avainruutu. Kaappaus ei muuta animaatiota automaattisesti.
 Tämä ei ole jatkuva liikkeenseuranta. Fyysisen kameran ja rigien suuntakalibrointi
 on vielä varmistettava oikealla Macilla.
+
+### Nauhoitettu otto: esikatselu, hylkäys ja lisäys
+
+Käynnistä jatkuva seuranta, paina Nauhoita kallistus (enintään 30 s) ja lopeta
+painikkeella Pysäytä nauhoitus ja tarkista. Nauhoitus on luonnos, joka ei vielä
+muuta animaatiota.
+
+- **Esikatsele otto** näyttää oton näyttämöllä toistopään kohdasta alkaen. Toista
+  otto -painikkeella ja Oton kohta -liukusäätimellä voit katsoa sen läpi.
+  Toistopää ja käsikirjoitus pysyvät paikallaan. Lopeta esikatselu palauttaa
+  näkymän. Esikatselussa ei kuulu ääntä.
+- **Hylkää otto** poistaa luonnoksen. Alkuperäinen animaatio säilyy.
+- **Lisää nauhoitus animaatioon** tallentaa avainruudut yhtenä Kumoa-askeleena.
+
+Toistopäätä voi siirtää ilman että luonnos katoaa; esikatselu ja kamera pysähtyvät.
+Hahmon tai kohtauksen vaihto, animaation muokkaus, vaiheen vaihto ja "Ei tekoälyä"
+poistavat luonnoksen. Luonnosta ei tallenneta projektiin.
 
 Jos kamera ei avaudu, tarkista macOS:n Järjestelmäasetukset › Tietosuoja ja suojaus
 › Kamera. Kaappaus tarvitsee paketoidun Mac-sovelluksen aputyökaluineen.

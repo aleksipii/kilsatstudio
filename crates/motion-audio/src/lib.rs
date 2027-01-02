@@ -80,6 +80,12 @@ pub fn read_wav(path: impl AsRef<Path>) -> Result<AudioBuffer, AudioError> {
     Ok(audio)
 }
 
+/// What leaves the program for one mixed sample: full scale is the limit. Mixes
+/// keep `f32` headroom, so WAV writing and device preview both apply this rule.
+pub fn clip_sample(sample: f32) -> f32 {
+    sample.clamp(-1.0, 1.0)
+}
+
 /// Writes PCM16, clipping only at the export boundary.
 pub fn write_wav(path: impl AsRef<Path>, audio: &AudioBuffer) -> Result<(), AudioError> {
     audio.validate()?;
@@ -91,7 +97,7 @@ pub fn write_wav(path: impl AsRef<Path>, audio: &AudioBuffer) -> Result<(), Audi
     };
     let mut writer = hound::WavWriter::create(path, spec)?;
     for &sample in &audio.samples {
-        writer.write_sample((sample.clamp(-1.0, 1.0) * i16::MAX as f32).round() as i16)?;
+        writer.write_sample((clip_sample(sample) * i16::MAX as f32).round() as i16)?;
     }
     writer.finalize()?;
     Ok(())

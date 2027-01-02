@@ -204,6 +204,21 @@ viseemikuvaus ja esimerkit.
 - Tekemättä: äänitystä, macOS:n lupakyselyä, evättyä lupaa, laitteen irrotusta ja oton
   kuuntelua ei ole kokeiltu oikealla laitteella eikä paketoidussa sovelluksessa.
 
+### A07 / K33 mikseri — 31.12.2026
+- Tila: review (kuuntelu oikealla äänilaitteella auki)
+- Omistaja: A07
+- Tehty: haara `feat/koeta-k33-miksaus`. Mikseri oli jo olemassa. Havaittu vika: kun
+  miksaus ylitti täyden tason, työpöydän kuuntelu soitti leikkaamattomat näytteet,
+  mutta WAV/MP4-vienti leikkasi ne. `motion_audio::clip_sample` on nyt yhteinen sääntö.
+  Lisätty `apps/studio-desktop/src/mixer_parity_tests.rs`.
+- Tarkistettu (macOS): testi vertaa soittimen (rodio-mikseri, 24 kHz, ei äänikorttia)
+  näytteitä viennin WAV-tiedostoon: mykistys, solo, tasot, panorointi, vaimennus,
+  leikkautuminen ja ristihäivytys. MP4 (AAC) verrattu jaksojen keskiarvoina
+  paikallisella FFmpegillä (`REAL_FFMPEG`, ohitettu oletuksena). Muut tulokset PR:ssä.
+- Tekemättä: ei kuunneltu; laitteen uudelleennäytteistystä ei mitattu; vaimennus on
+  kohtauskohtainen eikä ylitä ristihäivytystä ([audio-cues.md](../audio-cues.md));
+  yksittäisen repliikin koekuuntelu soittaa raakaäänen ilman mikseriä.
+
 ## Tarkistukset
 
 ```sh

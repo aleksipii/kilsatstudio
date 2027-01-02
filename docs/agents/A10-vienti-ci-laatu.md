@@ -222,6 +222,30 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
 - Avoin: tiedostoja ei ole avattu mediasoittimessa eikä näkymää kokeiltu ikkunassa, joten
   K23:n hyväksymisehto ei ole vielä täyttynyt.
 
+**K28, vientijono — 30.12.2026**, haara `feat/koeta-k28-eravienti`.
+
+- Useita jaksoprojekteja peräkkäin kohtauskoosteen viennillä; valmiit ja ennallaan
+  olevat ohitetaan uudessa ajossa ([batch-export.md](../batch-export.md)).
+- Tarkistettu: työtilan testit, mukana keskeytys kesken toisen jakson ja jatko SVG-viennillä.
+- Avoin: näkymää ei ole kokeiltu ikkunassa, MP4-jonoa eikä puhuttua jaksoa ei ole ajettu,
+  eikä sovelluksen tappamista kesken viennin (testi jäljittelee jäänteet).
+
+**K10, verkoton tarkistus — 30.12.2026**, haara `feat/koeta-k10-offline`.
+
+- `studio-desktop --offline-check` (`apps/studio-desktop/src/offline_check.rs`, muutama rivi
+  `main.rs`:ssä, sovittava A09:n kanssa) ja `scripts/offline_check.py`: paketoitu sovellus
+  tekee suomen- ja englanninkielisen jakson ja vie sen `sandbox-exec`issä ilman verkkoa,
+  ensin tyhjässä väliaikaisessa `HOME`ssa ja sitten uudelleen samassa. Ks.
+  [bundled-speech.md](../bundled-speech.md).
+- Ajettu Apple Silicon -Macilla paketista, joka koottiin paikallisesta puhepaketista
+  (`package_macos.py`, arm64, ad hoc): PNG+WAV pelkillä paketin resursseilla ja MP4
+  (h264+aac, 1920x1080) tämän Macin Homebrew-FFmpegillä. Kaikkien repliikkien aikavälit
+  ääntä; `codesign --verify --deep --strict` läpi ajojen jälkeen.
+- Auki: paikallisessa puhepaketissa ei ole FFmpegiä, joten **MP4 paketin omilla
+  resursseilla on todentamatta** (vaatii `build_ffmpeg_bundle.sh`:n lähdelataukset).
+  Myös kuuntelu, ikkunan käyttö verkon ollessa poikki, Rhubarb-arvio, universal-paketti,
+  Developer ID -allekirjoitus ja puhdas Mac ovat ajamatta. CI ajaa vain apufunktioiden testit.
+
 ## Tarkistukset
 
 ```sh

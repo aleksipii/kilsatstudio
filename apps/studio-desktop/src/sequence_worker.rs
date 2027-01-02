@@ -243,7 +243,7 @@ impl Drop for Worker {
         }
     }
 }
-fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
+pub(crate) fn execute(task: Task, progress: &(impl Fn(Update) + Sync)) -> Update {
     match task {
         Task::Prepare(request) => Update::Prepared {
             generation: request.generation,
