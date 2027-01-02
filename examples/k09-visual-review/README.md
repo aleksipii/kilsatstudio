@@ -89,15 +89,21 @@ lokiin vain, jos se haittaa luettavuutta.
 ## Vertailukuvat ilman käyttöliittymää
 
 Aja repositorion juuressa. Komennot luovat uuden väliaikaisen hakemiston,
-kääntävät tarinan työpöytäsovelluksen tuontipolulla ja vievät otoskuvat.
-Säilytä tuloskansio katselmointia varten.
+kääntävät tarinan työpöytäsovelluksen tuontipolulla ja vievät sekä otoskuvat että
+kaikki ruudut (PNG ja äänetön MP4). Vaatii paikallisen FFmpegin. Säilytä
+tuloskansio katselmointia varten.
 
 ```sh
 review=$(mktemp -d)
 KOETA_K09_DIR="$review/project" cargo test -p studio-desktop k09_write_review_project -- --ignored
-cargo run -p motion-export --example storyboard -- "$review/project/k09.kilsat" "$review"
-echo "$review/storyboard"
+cargo run --release -p motion-export --example storyboard -- "$review/project/k09.kilsat" "$review"
+cargo run --release -p motion-export --example review_sequence -- \
+  "$review/project/k09.kilsat" "$review/frames" "$(command -v ffmpeg)"
+echo "$review"
 ```
+
+`storyboard`-esimerkin animatiikka pitää yhden kuvan otosta kohden; liikkeen ja
+eleiden arviointiin käytä `review_sequence`-tulosta.
 
 ## Katselmoinnin vaiheet
 
@@ -159,18 +165,7 @@ näkyy vain ruutu ruudulta.
   katselmointi toistetaan korjauksen jälkeen.
 - Aineisto ei arvioi puhetta, huulisynkkaa eikä ääntä (A07).
 
-## Kuvatarkistuksen havaintoja 30.12.2026
+## Kirjatut kierrokset
 
-Työpöydän tuontitesti ja storyboard-esimerkki tuottivat 23 otoskuvaa
-versiosta 0032735 ja tämän haaran K09-aineistosta. Alla on kolme
-esitarkastuksen havaintoa. Ajat ovat kohtauksen sisäisiä otosvälejä.
-
-| Otos | Aika (s) | Tarkista liikkeessä |
-| --- | --- | --- |
-| k09_keskustelu/020 | 1,92–4,04 | Osoittava hahmo pitää työkalua. Erottuuko osoitusele työkalun liikkeestä? |
-| k09_komedia/040 | 6,29–8,54 | Kaatuneen hahmon pää rajautuu alhaalta ja toinen hahmo seisoo sen edessä. Tarkista kasvojen näkyminen ja kepin kulku kasvojen yli. |
-| k09_sanaton/040 | 7,96–12,21 | Istujan kädessä oleva puhelin ja toimistotuoli näkyvät pysäkillä. Arvioi, välittyykö tunnetila ilman selitystä. |
-
-Tarinan SHA-256 on `d5cf06e0406c3c5d0d80a35334d323935dd5fc9cdba131843dc7cf1402b5ae27`.
-Yksittäisistä kuvista ei voi arvioida jalkojen liukumista tai ajoitusta.
-Normaalinopeuden katselmus ja katsojan hyväksyntä ovat avoimia.
+- [2027-01-02: agentin esitarkastus](havainnot-2027-01-02.md). Normaalinopeuden
+  katselmus ja katsojan hyväksyntä ovat avoimia.
