@@ -16,6 +16,7 @@ pub use time::SEQUENCE_SAMPLE_RATE;
 mod dangle;
 mod expanded;
 mod foot_lock;
+mod gait_blend;
 mod hands;
 mod idle;
 mod ik_tracks;
@@ -1270,6 +1271,7 @@ pub(crate) fn evaluate_with(
             }
             let (mut view, mut mirror) = facing_at(&events, id, time_seconds, timing.turn);
             let mut locked_walk = None;
+            let mut gait_blend = gait_blend::GaitBlend::FULL;
             if let Some(track) = prepared.moves[scene_index].get(id) {
                 // Each move starts where the previous one ended (resolved once);
                 // the actor walks only while the active move is still changing.
@@ -1308,6 +1310,7 @@ pub(crate) fn evaluate_with(
                             *seconds *= pace;
                         }
                     }
+                    gait_blend = gait_blend::GaitBlend::new(gait, span, time_seconds);
                     if scene.composition.foot_lock.contains(id)
                         && motion_script::FOOT_LOCK_GAITS.contains(&gait.name())
                     {
@@ -1356,7 +1359,10 @@ pub(crate) fn evaluate_with(
                     gesture,
                 },
                 &offsets,
-                weights,
+                motion_animation::ClipWeights {
+                    walk: weights.walk * gait_blend.skeleton,
+                    ..weights
+                },
             )?;
             if let Some(walk) = &locked_walk {
                 walk.plant_skeleton(&mut pose.skeleton);
@@ -1394,20 +1400,17 @@ pub(crate) fn evaluate_with(
                 // Procedural gait and gesture layers drive the standard limb
                 // joints a rig defines, on top of authored joint keys.
                 if let Some(seconds) = walk_seconds {
+                    let weight = weights.walk * gait_blend.rig;
                     let travel = if travel == 0.0 { 1.0 } else { travel };
                     let motion = if gait.is_leap() {
-                        motion_animation::rig_leap(
-                            move_progress.unwrap_or(0.0),
-                            travel,
-                            weights.walk,
-                        )
+                        motion_animation::rig_leap(move_progress.unwrap_or(0.0), travel, weight)
                     } else {
                         // The current emotion colours the steps.
                         motion_animation::rig_gait_with_mood(
                             gait,
                             seconds,
                             travel,
-                            weights.walk,
+                            weight,
                             motion_animation::GaitMood::from_emotion(shown_emotion),
                         )
                     };
