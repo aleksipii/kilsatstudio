@@ -199,7 +199,7 @@ impl Draft {
         }
         ui.small("Käytä tarkistaa käsikirjoituksen. Muutoksen voi kumota. YAML-muotoilu yhtenäistetään ja kommentit poistetaan.");
         let mut apply = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             apply = ui.button(format!("Käytä {noun} avainruudut")).clicked();
             if ui.button("Palauta avainruutuluonnos").clicked() {
                 self.reset();

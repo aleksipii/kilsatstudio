@@ -28,7 +28,8 @@ impl Draft {
         }
         if let Some(voice) = &mut self.voice {
             let before = voice.provider.clone();
-            egui::ComboBox::from_label("Puhemoottori")
+            ui.label("Puhemoottori");
+            egui::ComboBox::from_id_salt("Puhemoottori")
                 .selected_text(match voice.provider.as_str() {
                     "kokoro" => "Kokoro · englanti",
                     "piper" => "Piper · suomi",
@@ -43,7 +44,9 @@ impl Draft {
                         "system".into(),
                         "macOS · yksityinen esikatselu",
                     );
-                });
+                })
+                .response
+                .named("Puhemoottori");
             if before != voice.provider {
                 match voice.provider.as_str() {
                     "piper" => {
@@ -66,7 +69,8 @@ impl Draft {
                     .named("Äänen tunnus");
             }
             if voice.provider == "piper" {
-                egui::ComboBox::from_label("Suomenkielinen ääni")
+                ui.label("Suomenkielinen ääni");
+                egui::ComboBox::from_id_salt("Suomenkielinen ääni")
                     .selected_text(
                         motion_tts::finnish_voice(&voice.preset)
                             .map_or(voice.preset.as_str(), |v| v.label),
@@ -79,11 +83,13 @@ impl Draft {
                                 option.label,
                             );
                         }
-                    });
+                    })
+                    .response
+                    .named("Suomenkielinen ääni");
                 ui.small("Kaikki suomenkieliset äänet ovat saman Piper-puhujan (Harri) sävelkorkeusmuunnelmia, eivät eri puhujia.");
             }
             if voice.provider == "kokoro" {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     for preset in ["af_heart", "am_michael"] {
                         if ui
                             .button(preset)
@@ -98,7 +104,8 @@ impl Draft {
                         }
                     }
                 });
-                egui::ComboBox::from_label("Kieli")
+                ui.label("Kieli");
+                egui::ComboBox::from_id_salt("Kieli")
                     .selected_text(match voice.language.as_str() {
                         "en-us" => "Englanti (USA)",
                         "en-gb" => "Englanti (Britannia)",
@@ -111,7 +118,9 @@ impl Draft {
                         ] {
                             ui.selectable_value(&mut voice.language, language.into(), label);
                         }
-                    });
+                    })
+                    .response
+                    .named("Kieli");
             } else {
                 ui.label("Kieli: suomi (fi-fi)");
                 if voice.provider == "system" {
@@ -120,7 +129,7 @@ impl Draft {
                     ui.weak("Anna Piper-asetustiedoston polku Puhe-välilehdellä (asiantuntijatyökalut). Sovellus ei lataa mallia eikä myönnä julkaisuoikeuksia.");
                 }
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Puheen nopeus");
                 ui.add(
                     egui::DragValue::new(&mut voice.speed)

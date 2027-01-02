@@ -608,7 +608,7 @@ impl SetDressing {
                 ui.small("Aamu, ilta ja yö sävyttävät koko kuvan hahmoineen kohtauksen valoilla. Valot näkyvät myös Kuvitus-paneelin valoluettelossa.");
                 ui.separator();
                 ui.checkbox(&mut self.active, "Lavastustila: näyttämön napsautus ja veto siirtävät esineitä");
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Hae");
                     ui.add(crate::a11y::line(&mut self.search)).named("Hae");
                 });

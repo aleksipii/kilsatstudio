@@ -14,6 +14,12 @@ pub(crate) enum Stage {
     Export,
 }
 
+/// Timeline height asked for while its audio section is open; the layout still
+/// keeps the stage's own minimum.
+const OPEN_AUDIO_TIMELINE: f32 = 270.0;
+/// Extra width of the right panel in the stages whose work is the form in it.
+const FORM_STAGE_EXTRA_WIDTH: f32 = 70.0;
+
 impl Stage {
     pub(crate) const ALL: [Self; 4] = [Self::Script, Self::Cast, Self::Preview, Self::Export];
 
@@ -559,7 +565,14 @@ impl Studio {
             .show(ctx, |ui| {
                 let scale = dock::text_scale(ui.style());
                 let parts = self.stage.parts(self.show_library, self.show_properties);
-                let rects = dock::layout(ui.max_rect(), &self.dock, self.dock_view, scale, parts);
+                let mut dock = self.dock;
+                if matches!(self.stage, Stage::Cast | Stage::Export) {
+                    dock.right += FORM_STAGE_EXTRA_WIDTH;
+                }
+                if self.audio_section_open {
+                    dock.timeline = dock.timeline.max(OPEN_AUDIO_TIMELINE);
+                }
+                let rects = dock::layout(ui.max_rect(), &dock, self.dock_view, scale, parts);
                 self.last_rects = Some(rects);
                 let visuals = ui.visuals().clone();
                 let side = visuals.panel_fill;
@@ -757,6 +770,9 @@ impl Studio {
                 }
                 ui.add_space(5.0);
             }
+            ui.add_space(8.0);
+            section_label(ui, "UUSI HAHMO JA NÄYTTELIJÄT");
+            self.character_tools_ui(ui);
             if self.script.is_none() {
                 ui.label("Paina Tarkista, jotta projekti ja kohtaukset latautuvat.");
             }
