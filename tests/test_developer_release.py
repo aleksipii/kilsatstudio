@@ -156,7 +156,8 @@ class DeveloperReleaseTests(unittest.TestCase):
                 self.assertIn("--timestamp", command)
             self.assertNotIn(signs[0][-1], tools.entitlements)
             self.assertEqual(tools.entitlements[signs[1][-1]], release.CAMERA_ENTITLEMENTS)
-            self.assertEqual(tools.entitlements[signs[2][-1]], release.CAMERA_ENTITLEMENTS)
+            self.assertEqual(tools.entitlements[signs[2][-1]], release.APP_ENTITLEMENTS)
+            self.assertIs(release.APP_ENTITLEMENTS["com.apple.security.device.audio-input"], True)
             for command in signs:
                 at = tools.calls.index(command)
                 self.assertEqual(tools.calls[at + 1], ["codesign", "--verify", "--strict", command[-1]])

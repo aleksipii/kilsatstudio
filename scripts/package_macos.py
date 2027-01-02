@@ -53,6 +53,7 @@ def bundle_info():
                       'CFBundleVersion': VERSION, 'LSMinimumSystemVersion': '13.0',
                       'NSHighResolutionCapable': True,
                       'NSCameraUsageDescription': 'Kameraa käytetään pään kallistuksen paikalliseen seurantaan ja liikkeen tallentamiseen animaatioksi. Kuvia tai ääntä ei tallenneta eikä lähetetä.',
+                      'NSMicrophoneUsageDescription': 'Mikrofonia käytetään vain, kun äänität repliikin. Äänite pysyy tällä koneella, eikä sitä lähetetä minnekään.',
                       'CFBundleIconFile': 'KoetaStudio.icns',
                       'CFBundleDocumentTypes': [
                           {'CFBundleTypeName': 'Koeta Studio Project',

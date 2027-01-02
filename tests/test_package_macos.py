@@ -235,6 +235,12 @@ class PackageTests(unittest.TestCase):
         with embedded_plist.open('rb') as handle:
             self.assertEqual(description, plistlib.load(handle)['NSCameraUsageDescription'])
 
+    def test_microphone_usage_is_declared(self):
+        package.stage_bundle(self.repo, self.binary, self.bundle, 'abc', 'arm64', 'debug')
+        with (self.bundle / 'Contents/Info.plist').open('rb') as handle:
+            description = plistlib.load(handle)['NSMicrophoneUsageDescription']
+        self.assertIn('vain, kun äänität repliikin', description)
+
     def test_rejects_symlinked_head_helper_before_staging(self):
         link = self.root / 'head-helper-link'
         link.symlink_to(self.binary)
