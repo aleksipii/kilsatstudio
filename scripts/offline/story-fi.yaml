@@ -1,0 +1,15 @@
+kilsat_story: 1
+title: Verkoton koe
+language: fi
+cast:
+  VEIKKO: {}
+  PASMA: {}
+scenes:
+  - id: kahvila
+    set: kahvila
+    positions: {VEIKKO: left, PASMA: right}
+    beats:
+      - say: VEIKKO
+        line: Hyvää huomenta. Verkko on poikki, mutta kahvi on kuumaa.
+      - say: PASMA
+        line: Hienoa. Aloitetaan palaveri heti.

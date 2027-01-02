@@ -1,0 +1,15 @@
+kilsat_story: 1
+title: Offline check
+language: en
+cast:
+  VEIKKO: {}
+  PASMA: {}
+scenes:
+  - id: kahvila
+    set: kahvila
+    positions: {VEIKKO: left, PASMA: right}
+    beats:
+      - say: VEIKKO
+        line: Good morning. The network is down, but the coffee is hot.
+      - say: PASMA
+        line: Great. Let us start the meeting right away.
