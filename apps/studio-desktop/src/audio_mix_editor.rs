@@ -90,7 +90,7 @@ pub fn peak_label(ui: &mut egui::Ui, peaks: &[motion_audio::WaveformPeak]) {
     if peak > 1.0 {
         ui.colored_label(
             ui.visuals().warn_fg_color,
-            format!("{text}: yli 0 dBFS, leikkautuu viennissä"),
+            format!("{text}: yli 0 dBFS, leikkautuu kuuntelussa ja viennissä"),
         );
     } else {
         ui.small(text);

@@ -12,6 +12,8 @@ pub(crate) struct ShotBoard {
     drafts: BTreeMap<String, String>,
     /// Show only shots at this status.
     filter: Option<ShotStatus>,
+    /// Frame comments; production data like the shot records.
+    pub(crate) comments: crate::comments::State,
     /// The shot list of one screenplay text. Listing expands the rules, so it
     /// is not repeated for every frame.
     listed: Option<(String, Result<Vec<motion_script::ShotInfo>, String>)>,
@@ -227,6 +229,7 @@ impl ShotBoard {
     /// Forget typed notes (another project was opened).
     pub(crate) fn reset(&mut self) {
         self.drafts.clear();
+        self.comments = Default::default();
     }
 }
 

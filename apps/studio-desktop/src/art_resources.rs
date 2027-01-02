@@ -2,13 +2,43 @@
 use eframe::egui;
 use std::{
     collections::BTreeMap,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{mpsc, Arc},
 };
 type DecodeResult = (
     String,
     Result<BTreeMap<String, motion_art::ImageResource>, String>,
 );
+/// Decode a project's image assets from its folder. Blocking; call off the UI thread.
+pub(crate) fn decode(
+    root: &Path,
+    assets: &[motion_project::AssetReference],
+) -> Result<BTreeMap<String, motion_art::ImageResource>, String> {
+    let mut images = BTreeMap::new();
+    let mut bytes = 0usize;
+    let root =
+        std::fs::canonicalize(root).map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
+    for asset in assets
+        .iter()
+        .filter(|a| a.kind == motion_project::AssetKind::Image)
+    {
+        let path = std::fs::canonicalize(root.join(&asset.path))
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
+        if !path.starts_with(&root) {
+            return Err("Kuva on projektikansion ulkopuolella".into());
+        }
+        let image = motion_art::load_image(&path)
+            .and_then(|i| i.reserve_in(motion_jobs::process_budget()))
+            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
+        bytes += image.rgba().len() + image.png().len();
+        if bytes > 128 * 1024 * 1024 {
+            return Err("Kuvaresurssit ylittävät 128 MiB:n rajan".into());
+        }
+        images.insert(asset.id.clone(), image);
+    }
+    Ok(images)
+}
+
 pub struct Resources {
     tx: mpsc::SyncSender<(String, PathBuf, Vec<motion_project::AssetReference>)>,
     rx: mpsc::Receiver<DecodeResult>,
@@ -25,31 +55,7 @@ impl Default for Resources {
         let (results, rx) = mpsc::sync_channel(1);
         std::thread::spawn(move || {
             while let Ok((key, root, assets)) = jobs.recv() {
-                let result = (|| {
-                    let mut images = BTreeMap::new();
-                    let mut bytes = 0usize;
-                    let root = std::fs::canonicalize(root)
-                        .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
-                    for asset in assets
-                        .iter()
-                        .filter(|a| a.kind == motion_project::AssetKind::Image)
-                    {
-                        let path = std::fs::canonicalize(root.join(&asset.path))
-                            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
-                        if !path.starts_with(&root) {
-                            return Err("Kuva on projektikansion ulkopuolella".into());
-                        }
-                        let image = motion_art::load_image(&path)
-                            .and_then(|i| i.reserve_in(motion_jobs::process_budget()))
-                            .map_err(|e| crate::fi_errors::localize(&e.to_string()))?;
-                        bytes += image.rgba().len() + image.png().len();
-                        if bytes > 128 * 1024 * 1024 {
-                            return Err("Kuvaresurssit ylittävät 128 MiB:n rajan".into());
-                        }
-                        images.insert(asset.id.clone(), image);
-                    }
-                    Ok(images)
-                })();
+                let result = decode(&root, &assets);
                 if results.send((key, result)).is_err() {
                     break;
                 }

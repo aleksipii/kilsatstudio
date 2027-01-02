@@ -164,6 +164,7 @@ impl Studio {
                 }
                 // The event editor is the most used tool, so it comes first.
                 self.event_inspector_ui(ui);
+                self.comments_ui(ui);
                 self.rule_suggestions_ui(ui);
                 principle_hints::ui(ui, self.script.as_ref(), self.scene_index);
                 self.hand_props_ui(ui);
@@ -349,6 +350,8 @@ impl Studio {
         self.subtitle_export_ui(ui);
         ui.separator();
         self.stem_export_ui(ui);
+        ui.separator();
+        self.batch_export_ui(ui);
         ui.separator();
         let enabled = !self.busy && !self.export_busy && !self.diagnostics_busy;
         if let Some(message) = self.shot_board.ui(

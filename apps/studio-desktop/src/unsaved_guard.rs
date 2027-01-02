@@ -114,8 +114,13 @@ impl Studio {
     pub(crate) fn has_unsaved_changes(&self) -> bool {
         match &self.unsaved.saved {
             Some(saved) => *saved != self.fingerprint(),
-            // Nothing opened or saved yet: only user edits count.
-            None => self.history.can_undo() || self.pending_text_edit.is_some(),
+            // Nothing opened or saved yet: only user edits count. Comments are
+            // outside undo history, so they are counted separately.
+            None => {
+                self.history.can_undo()
+                    || self.pending_text_edit.is_some()
+                    || !self.production.comments.is_empty()
+            }
         }
     }
 

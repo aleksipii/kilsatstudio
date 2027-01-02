@@ -142,6 +142,16 @@ rajatapaustestit sekä ajan muunnossäännöt A07/A10:lle.
 - Seuraavaksi: käyttäjän katselmus ja yhdistämislupa; ORK:n G1-katselmus (KS-002c);
   A07 (kello `motion-audio`on, AudioTimeline v1) voi edetä rinnakkain.
 
+## K36 – ruutuun sidottu kommentti
+
+- Tehty: `production.comments` (kohtaus, ruutu, kirjoitushetken fps, teksti),
+  projektimuoto 8 vain kun kommentteja on; Esikatselun Kommentit-osio, jossa
+  lisäys, siirtyminen ruutuun, poisto ja viimeisimmän poiston palautus.
+- Tarkistettu: `cargo test --workspace`; testit kirjoittavat kommentit oikean
+  ikkunan kautta, tallentavat, avaavat uudessa studiossa ja siirtyvät ruutuun.
+- Tekemättä: merkit aikajanalla, kommentin muokkaus paikallaan, käyttäjän
+  kokeilu näkyvässä sovelluksessa.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A04. Lue `AGENTS.md`, `docs/agents/README.md` ja
