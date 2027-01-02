@@ -20,6 +20,7 @@ mod cast;
 mod character_builder_panel;
 mod clip_editor;
 mod clip_library;
+mod comments;
 mod components;
 mod composition_editor;
 mod confirmations;
@@ -2442,7 +2443,7 @@ impl Studio {
             return false;
         }
         if self.holds_project_only_data() {
-            self.status = "Projektissa on asetuksia tai tietoja, joita YAML-tiedosto ei säilytä (esim. Ei tekoälyä, raahaukset, resurssit tai tekstitysvalinta). Vaihda tallennuspolun päätteeksi .kilsat.".into();
+            self.status = "Projektissa on asetuksia tai tietoja, joita YAML-tiedosto ei säilytä (esim. Ei tekoälyä, raahaukset, resurssit, kommentit tai tekstitysvalinta). Vaihda tallennuspolun päätteeksi .kilsat.".into();
             return false;
         }
         self.flush_text_edit();

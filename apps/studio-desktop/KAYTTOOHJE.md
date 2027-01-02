@@ -119,6 +119,14 @@ kansiossa ~/Library/Application Support/Koeta Studio/save-history. Uudella
 nimellä tai paikassa projektin historia alkaa alusta. Aiempaa versiota ei voi
 vielä palauttaa osiosta.
 
+**Kommentit.** Vaiheen 3 Esikatselu Muokkaa-välilehden Kommentit-osiossa
+kirjoitat kommentin näytettävään ruutuun. Kohtauksen ja ruudun nimeävä painike
+vie takaisin samaan kohtaan myös sovelluksen uudelleenkäynnistyksen jälkeen.
+Kommentit tallentuvat vain .kilsat-projektiin, eivät näy videossa eivätkä kuulu
+kumoa-historiaan; viimeksi poistetun voi palauttaa samasta osiosta. Jos
+kohtaus poistetaan tai nimetään uudelleen, kommentti säilyy, mutta siihen ei
+voi siirtyä. Aiemmat sovellusversiot eivät avaa projektia, jossa on kommentteja.
+
 Kumoa peruu muokkauksen (Mac: Cmd+Z, muualla Ctrl+Z). Tee uudelleen palauttaa
 sen (Cmd/Ctrl+Shift+Z). Kumoa ei poista levylle tuotuja resurssitiedostoja.
 Kun koko projekti korvataan (esim. Tee jakso, uusi jakso tai esimerkki), yksi

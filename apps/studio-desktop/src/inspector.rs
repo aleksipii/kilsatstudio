@@ -164,6 +164,7 @@ impl Studio {
                 }
                 // The event editor is the most used tool, so it comes first.
                 self.event_inspector_ui(ui);
+                self.comments_ui(ui);
                 self.rule_suggestions_ui(ui);
                 principle_hints::ui(ui, self.script.as_ref(), self.scene_index);
                 self.hand_props_ui(ui);

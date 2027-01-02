@@ -4,7 +4,7 @@ pub mod model_policy;
 pub mod production;
 pub use assets::{import_asset, relink_asset, remove_asset, MAX_IMPORT_BYTES};
 pub use model_policy::{ModelBackedStep, ModelPolicy, PolicyViolation};
-pub use production::{ProductionDocument, ShotRecord, ShotStatus, TrackedShot};
+pub use production::{FrameComment, ProductionDocument, ShotRecord, ShotStatus, TrackedShot};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -37,6 +37,9 @@ pub const CAMERA_LOCK_FORMAT_VERSION: u32 = 6;
 /// `composition.subtitles`), so that a build without them rejects the file by
 /// version.
 pub const SUBTITLE_EDITS_FORMAT_VERSION: u32 = 7;
+/// Saved when the project has frame comments, so that a build without them
+/// rejects the file by version.
+pub const COMMENT_FORMAT_VERSION: u32 = 8;
 /// Most builder recipes one project may keep.
 pub const MAX_CHARACTER_RECIPES: usize = 256;
 pub const MAX_DOCUMENT_BYTES: usize = 4 * 1024 * 1024;
@@ -146,7 +149,7 @@ pub enum Error {
     #[error("Project validation: {0}")]
     Validation(String),
     #[error(
-        "Unsupported project format version {0}; supported versions are 1, 2, 3, 4, 5, 6 and 7"
+        "Unsupported project format version {0}; supported versions are 1, 2, 3, 4, 5, 6, 7 and 8"
     )]
     UnsupportedVersion(u32),
 }
@@ -170,6 +173,7 @@ impl ProjectDocument {
         Ok(document)
     }
     /// The format version this document is saved as:
+    /// [`COMMENT_FORMAT_VERSION`] when it has frame comments, else
     /// [`SUBTITLE_EDITS_FORMAT_VERSION`] when the screenplay has caption edits,
     /// else
     /// [`CAMERA_LOCK_FORMAT_VERSION`] when a scene's camera is locked, else
@@ -189,7 +193,9 @@ impl ProjectDocument {
             .is_some_and(|script| script.has_subtitle_edits());
         let camera_lock =
             script.is_some_and(|script| script.scenes.iter().any(|s| s.composition.camera_lock));
-        if subtitles {
+        if !self.production.comments.is_empty() {
+            COMMENT_FORMAT_VERSION
+        } else if subtitles {
             SUBTITLE_EDITS_FORMAT_VERSION
         } else if camera_lock {
             CAMERA_LOCK_FORMAT_VERSION
@@ -471,6 +477,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         || version == u64::from(APPROVAL_FORMAT_VERSION)
         || version == u64::from(CAMERA_LOCK_FORMAT_VERSION)
         || version == u64::from(SUBTITLE_EDITS_FORMAT_VERSION)
+        || version == u64::from(COMMENT_FORMAT_VERSION)
     {
         let mut document: ProjectDocument = serde_json::from_slice(bytes)?;
         if version == u64::from(FORMAT_VERSION)
@@ -486,7 +493,7 @@ pub fn decode(bytes: &[u8]) -> Result<ProjectDocument, Error> {
         return Err(match u32::try_from(version) {
             Ok(v) => Error::UnsupportedVersion(v),
             Err(_) => Error::Validation(format!(
-                "unsupported project format version {version}; supported versions are 1, 2, 3, 4, 5, 6 and 7"
+                "unsupported project format version {version}; supported versions are 1, 2, 3, 4, 5, 6, 7 and 8"
             )),
         });
     };
@@ -734,10 +741,10 @@ mod tests {
         let decoded = decode(&encode(&doc).unwrap()).unwrap();
         assert_eq!(decoded.source, SOURCE);
         assert_eq!(decoded.assets, doc.assets);
-        assert!(decode(br#"{"format_version":8,"future_field":true}"#)
+        assert!(decode(br#"{"format_version":9,"future_field":true}"#)
             .unwrap_err()
             .to_string()
-            .contains("version 8"));
+            .contains("version 9"));
         assert!(decode(&vec![b' '; MAX_DOCUMENT_BYTES + 1]).is_err());
         assert!(ProjectDocument::new("invalid yaml: [").is_err());
     }
