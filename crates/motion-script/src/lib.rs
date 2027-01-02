@@ -1778,6 +1778,18 @@ pub fn remove_character(source: &str, id: &str) -> Result<String, Error> {
             scene.composition.clip_weight_tracks.remove(id);
             scene.composition.screens.retain(|cue| cue.actor != id);
             scene.composition.props.retain(|cue| cue.actor != id);
+            // A pass to a removed character ends the cue there: later actions
+            // continue from that character's hand.
+            for cue in &mut scene.composition.props {
+                let pass = cue.actions.iter().position(|a| {
+                    a.hand_off
+                        .as_ref()
+                        .is_some_and(|h| h.to_actor.as_deref() == Some(id))
+                });
+                if let Some(pass) = pass {
+                    cue.actions.truncate(pass);
+                }
+            }
             scene.composition.foot_lock.retain(|actor| actor != id);
             scene.composition.ik_tracks.remove(id);
             scene

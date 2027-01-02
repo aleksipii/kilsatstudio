@@ -84,6 +84,33 @@ the catalog. A `hand_off` must start from where the prop is. An actor cannot com
 prop cues with timed `hold` events in the same scene. After a `set_down` the prop stays
 on the anchor; picking it back up is not supported yet.
 
+A `hand_off` with `to_actor` passes the prop to another character:
+
+```yaml
+composition:
+  props:
+    - actor: VEIKKO          # the owner, who `holds:` the item
+      item: kahvikuppi
+      actions:
+        - {at: 1.0, hand_off: {from: right, to: left, to_actor: SISU}, duration: 0.5}
+        - {at: 3.0, hand_off: {from: left, to: right, to_actor: VEIKKO}}  # and back
+```
+
+Without `to_actor` the prop stays with whoever has it, so later actions stay in the
+owner's cue and continue from the receiver. The receiver needs a visible custom rig
+with parts and `hand_l` / `hand_r` joints, no timed `hold` events, and a free
+receiving hand: a hand never carries two props, including while one is arriving or
+leaving. The owner must be visible too.
+
+The prop travels on a straight line from one hand to the other and is drawn with the
+receiver from the midpoint. It does not mirror inside out when the two characters face
+opposite ways. It takes the size of whoever holds it, blended over the transfer, so
+give both characters the same scale if the prop must not change size. The hands do not
+reach by themselves: use `ik_tracks` or joint tracks to make them meet. A walk that
+ends, or a character turning around, still moves that character's hands at
+once, with or without a prop. Screen taps are planned for the owner only, and each
+scene starts again from `holds:`.
+
 Move intervals for one actor cannot overlap. At time zero actors begin at the
 project center horizontally and 70% of height vertically. Stable source order
 resolves simultaneous expression changes. Seeking calls the same stateless

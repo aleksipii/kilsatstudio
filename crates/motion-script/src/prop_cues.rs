@@ -14,6 +14,11 @@
 //!         - {at: 5.0, prop_state: empty}
 //! ```
 //!
+//! `hand_off` with `to_actor: SISU` passes the prop to another character;
+//! without it the prop stays with whoever has it. The receiver must be a
+//! visible rigged character with a free hand. Later actions in the same cue
+//! (which stays under the original owner) continue from the receiver.
+//!
 //! The prop starts in the hand named by the character's `holds:`. Anchors are
 //! scene-space points (pixels, like gaze targets) with an optional rotation;
 //! a set-down puts the item's grip point on the anchor. Transfers blend the
@@ -91,11 +96,14 @@ pub struct PropAction {
     pub prop_state: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HandOff {
     pub from: HandSide,
     pub to: HandSide,
+    /// The character whose hand `to` is; whoever has the prop when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_actor: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -147,6 +155,17 @@ pub enum PropCueError {
         from: HandSide,
         actual: String,
     },
+    #[error("action at {at} s: {actor} is hidden in this scene; show its layer to pass a prop")]
+    Hidden { at: f64, actor: String },
+    #[error("action at {at} s: {actor} needs a custom rig with parts and hand_l / hand_r joints to receive a prop")]
+    NoHands { at: f64, actor: String },
+    #[error("{actor}'s {hand:?} hand already holds {held} when {item} arrives; use the other hand, or pass after that prop has left")]
+    HandBusy {
+        actor: String,
+        hand: HandSide,
+        item: String,
+        held: String,
+    },
     #[error("action at {at} s: {source}; use a state the item declares")]
     UnknownState { at: f64, source: UnknownPropState },
     #[error("action at {at} s: {source}")]
@@ -162,6 +181,8 @@ pub struct ResolvedPropCue {
     pub track: PropTrack,
     /// Scene-space frames of the anchors the track names, by `PropCarrier::Anchor` index.
     pub anchors: Vec<Affine2>,
+    /// Other characters the track passes the prop to, by `PropCarrier::OtherHand` index.
+    pub receivers: Vec<String>,
     /// `(at, state)` changes in time order, after the item's default state.
     states: Vec<(f64, String)>,
 }
@@ -217,11 +238,49 @@ fn catalog_item(item: &str) -> Result<HandPropItem, PropCueError> {
         })
 }
 
-fn carrier_name(carrier: PropCarrier, anchors: &[&str]) -> String {
+fn carrier_name(carrier: PropCarrier, anchors: &[&str], receivers: &[String]) -> String {
     match carrier {
         PropCarrier::Hand(hand) => format!("in the {hand:?} hand"),
+        PropCarrier::OtherHand(index, hand) => {
+            format!("in {}'s {hand:?} hand", receivers[index])
+        }
         PropCarrier::Anchor(index) => format!("on {}", anchors[index]),
     }
+}
+
+fn known_actors(script: &Script) -> String {
+    script
+        .characters
+        .keys()
+        .map(String::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn has_timed_hold(scene: &Scene, actor: &str) -> bool {
+    scene
+        .events
+        .iter()
+        .any(|e| matches!(e, crate::Event::Hold { actor: a, .. } if a == actor))
+}
+
+fn hidden(scene: &Scene, actor: &str) -> bool {
+    scene
+        .composition
+        .layers
+        .get(actor)
+        .is_some_and(|layer| !layer.visible)
+}
+
+/// Both hands of `actor` can be drawn with a prop in them.
+fn can_receive(script: &Script, actor: &str) -> bool {
+    script.characters.get(actor).is_some_and(|character| {
+        matches!(character.resolved_rig(), Ok(Some(rig))
+            if !rig.parts.is_empty()
+                && [HandSide::Left, HandSide::Right]
+                    .iter()
+                    .all(|hand| rig.joints.iter().any(|j| j.id == hand.joint())))
+    })
 }
 
 impl PropCue {
@@ -233,12 +292,7 @@ impl PropCue {
                 .get(&self.actor)
                 .ok_or_else(|| PropCueError::UnknownActor {
                     actor: self.actor.clone(),
-                    known: script
-                        .characters
-                        .keys()
-                        .map(String::as_str)
-                        .collect::<Vec<_>>()
-                        .join(", "),
+                    known: known_actors(script),
                 })?;
         let item = catalog_item(&self.item)?;
         let held = character
@@ -255,11 +309,7 @@ impl PropCue {
                 held: held.item.clone(),
             });
         }
-        if scene
-            .events
-            .iter()
-            .any(|e| matches!(e, crate::Event::Hold { actor, .. } if *actor == self.actor))
-        {
+        if has_timed_hold(scene, &self.actor) {
             return Err(PropCueError::TimedHold {
                 actor: self.actor.clone(),
             });
@@ -284,6 +334,7 @@ impl PropCue {
         let mut anchor_names: Vec<&str> = Vec::new();
         let mut anchors = Vec::new();
         let mut states = Vec::new();
+        let mut receivers: Vec<String> = Vec::new();
         let mut previous = 0.0;
         for action in &self.actions {
             let at = action.at;
@@ -311,19 +362,57 @@ impl PropCue {
                 states.push((at, state.clone()));
                 continue;
             }
-            let (to, default) = if let Some(hand_off) = action.hand_off {
+            let (to, default) = if let Some(hand_off) = &action.hand_off {
                 let actual = track.carrier_after(at);
-                if actual != PropCarrier::Hand(hand_off.from) {
+                let current = match actual {
+                    PropCarrier::Hand(hand) if hand == hand_off.from => Some(self.actor.as_str()),
+                    PropCarrier::OtherHand(index, hand) if hand == hand_off.from => {
+                        Some(receivers[index].as_str())
+                    }
+                    _ => None,
+                };
+                let Some(current) = current else {
                     return Err(PropCueError::WrongHand {
                         at,
                         from: hand_off.from,
-                        actual: carrier_name(actual, &anchor_names),
+                        actual: carrier_name(actual, &anchor_names, &receivers),
                     });
-                }
-                (
-                    PropCarrier::Hand(hand_off.to),
-                    motion_rig::DEFAULT_HAND_OFF_SECONDS,
-                )
+                };
+                let target = hand_off.to_actor.as_deref().unwrap_or(current).to_owned();
+                let to = if target == self.actor {
+                    PropCarrier::Hand(hand_off.to)
+                } else {
+                    if !script.characters.contains_key(&target) {
+                        return Err(PropCueError::UnknownActor {
+                            actor: target,
+                            known: known_actors(script),
+                        });
+                    }
+                    if let Some(actor) = [&self.actor, &target]
+                        .into_iter()
+                        .find(|actor| hidden(scene, actor))
+                    {
+                        return Err(PropCueError::Hidden {
+                            at,
+                            actor: actor.clone(),
+                        });
+                    }
+                    if !can_receive(script, &target) {
+                        return Err(PropCueError::NoHands { at, actor: target });
+                    }
+                    if has_timed_hold(scene, &target) {
+                        return Err(PropCueError::TimedHold { actor: target });
+                    }
+                    let index = receivers
+                        .iter()
+                        .position(|r| *r == target)
+                        .unwrap_or_else(|| {
+                            receivers.push(target);
+                            receivers.len() - 1
+                        });
+                    PropCarrier::OtherHand(index, hand_off.to)
+                };
+                (to, motion_rig::DEFAULT_HAND_OFF_SECONDS)
             } else {
                 let name = &action.set_down.as_ref().expect("one kind").anchor;
                 let anchor = scene.composition.anchors.get(name).ok_or_else(|| {
@@ -361,6 +450,7 @@ impl PropCue {
             item,
             track,
             anchors,
+            receivers,
             states,
         })
     }
@@ -401,7 +491,52 @@ impl Script {
                 }));
             }
         }
+        self.check_hands_free(&resolved).map_err(fail)?;
         Ok(resolved)
+    }
+
+    /// No hand may carry two props at once. Only passing a prop to another
+    /// character can cause that, since everyone `holds:` at most one.
+    fn check_hands_free(
+        &self,
+        cues: &BTreeMap<String, ResolvedPropCue>,
+    ) -> Result<(), PropCueError> {
+        if cues.values().all(|cue| cue.receivers.is_empty()) {
+            return Ok(());
+        }
+        // (actor, hand, from, until, owner, item) of every prop in the scene.
+        let mut spans = Vec::new();
+        for (owner, character) in &self.characters {
+            let Some(held) = &character.holds else {
+                continue;
+            };
+            let Some(cue) = cues.get(owner) else {
+                spans.push((owner, held.hand, 0.0, f64::INFINITY, owner, &held.item));
+                continue;
+            };
+            for (carrier, from, until) in cue.track.occupancy() {
+                let (actor, hand) = match carrier {
+                    PropCarrier::Hand(hand) => (owner, hand),
+                    PropCarrier::OtherHand(index, hand) => (&cue.receivers[index], hand),
+                    PropCarrier::Anchor(_) => continue,
+                };
+                spans.push((actor, hand, from, until, owner, &held.item));
+            }
+        }
+        for (index, a) in spans.iter().enumerate() {
+            for b in &spans[index + 1..] {
+                if a.0 == b.0 && a.1 == b.1 && a.4 != b.4 && a.2 < b.3 && b.2 < a.3 {
+                    let (first, then) = if a.2 <= b.2 { (a, b) } else { (b, a) };
+                    return Err(PropCueError::HandBusy {
+                        actor: a.0.clone(),
+                        hand: a.1,
+                        item: then.5.clone(),
+                        held: first.5.clone(),
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 }
 
@@ -592,5 +727,89 @@ props:
             .unwrap_err()
             .to_string();
         assert!(message.contains("timed `hold` events"), "{message}");
+    }
+
+    /// `script_with` plus SISU, a copy of Veikko holding `holds` (or nothing).
+    fn pair(holds: Option<&str>, composition: &str) -> serde_yaml::Value {
+        let mut value: serde_yaml::Value = serde_yaml::from_str(&script_with(composition)).unwrap();
+        let mut sisu = value["characters"]["VEIKKO"].clone();
+        sisu["asset"] = "characters/sisu".into();
+        match holds {
+            Some(holds) => sisu["holds"] = serde_yaml::from_str(holds).unwrap(),
+            None => {
+                sisu.as_mapping_mut().unwrap().remove("holds");
+            }
+        }
+        value["characters"]
+            .as_mapping_mut()
+            .unwrap()
+            .insert("SISU".into(), sisu);
+        value
+    }
+    fn parse(value: &serde_yaml::Value) -> Result<Script, crate::Error> {
+        crate::parse(&serde_yaml::to_string(value).unwrap())
+    }
+    fn actions(actions: &str) -> String {
+        format!("props: [{{actor: VEIKKO, item: kahvikuppi, actions: {actions}}}]")
+    }
+    const PASS: &str = "[{at: 1, hand_off: {from: right, to: left, to_actor: SISU}}]";
+
+    #[test]
+    fn passing_resolves_round_trips_and_removal_cleans_up() {
+        let value = pair(None, &actions(PASS));
+        let script = parse(&value).unwrap();
+        let scene = &script.scenes[0];
+        let cue = &script.resolve_prop_cues(scene).unwrap()["VEIKKO"];
+        assert_eq!(cue.receivers, ["SISU"]);
+        assert_eq!(
+            cue.track.carrier_after(2.0),
+            PropCarrier::OtherHand(0, HandSide::Left)
+        );
+        let text = crate::to_source(&script).unwrap();
+        assert!(text.contains("to_actor: SISU"), "{text}");
+        assert_eq!(
+            crate::parse(&text).unwrap().scenes[0].composition,
+            scene.composition
+        );
+        // Removing the receiver ends the cue before the pass.
+        let without = crate::remove_character(&text, "SISU").unwrap();
+        let again = crate::parse(&without).unwrap();
+        assert!(again.scenes[0].composition.props[0].actions.is_empty());
+    }
+
+    #[test]
+    fn passing_errors_are_actionable() {
+        let error = |holds: Option<&str>, list: &str| {
+            parse(&pair(holds, &actions(list))).unwrap_err().to_string()
+        };
+        let unknown = error(None, &PASS.replace("SISU", "AINO"));
+        assert!(
+            unknown.contains("unknown actor AINO") && unknown.contains("SISU"),
+            "{unknown}"
+        );
+        let busy = error(Some("{item: puhelin, hand: left}"), PASS);
+        assert!(
+            busy.contains("SISU's Left hand already holds puhelin"),
+            "{busy}"
+        );
+        // The other hand is free.
+        parse(&pair(Some("{item: puhelin, hand: right}"), &actions(PASS))).unwrap();
+        let wrong = error(
+            None,
+            "[{at: 1, hand_off: {from: right, to: left, to_actor: SISU}}, {at: 2, hand_off: {from: right, to: left}}]",
+        );
+        assert!(wrong.contains("in SISU's Left hand"), "{wrong}");
+        let mut hidden = pair(None, &actions(PASS));
+        hidden["scenes"][0]["composition"]["layers"]["SISU"] =
+            serde_yaml::from_str("{visible: false}").unwrap();
+        let hidden = parse(&hidden).unwrap_err().to_string();
+        assert!(hidden.contains("SISU is hidden"), "{hidden}");
+        let mut plain = pair(None, &actions(PASS));
+        plain["characters"]["SISU"]
+            .as_mapping_mut()
+            .unwrap()
+            .retain(|key, _| !["rig", "acting"].contains(&key.as_str().unwrap()));
+        let plain = parse(&plain).unwrap_err().to_string();
+        assert!(plain.contains("SISU needs a custom rig"), "{plain}");
     }
 }

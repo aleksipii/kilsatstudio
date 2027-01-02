@@ -125,6 +125,19 @@ Alue: `motion-script/src/ik_tracks.rs` (+ `lib.rs`: kenttä, validointi, siivous
 - [ ] Omistajan silmämääräinen hyväksyntä; rigitön sisäänrakennettu hahmo ja tuodut omat rigit
       eivät ole testissä.
 
+### K39 — esine hahmolta toiselle (2.1.2027, haara `feat/koeta-k39-esineet`)
+
+Alue: `motion-rig/src/prop_states.rs`, `motion-script/src/{prop_cues,lib}.rs`,
+`motion-scene/src/{props,lib}.rs`, `docs/{motionscript,rig-attachment-ik}.md`.
+
+- [x] `hand_off: {from, to, to_actor}` antaa `holds:`-esineen toiselle hahmolle; paluu ja laskeminen
+      vastaanottajan kädestä toimivat. Varattu käsi, piilotettu tai rigitön vastaanottaja ovat virheitä.
+- [x] Testit: paikka ennen vaihtoa, vaihdossa ja jälkeen 2400 Hz:n näytteillä, peilattu vastaanottaja,
+      haku suoraan vaihtoruutuun vs. jatkuva toisto.
+- [ ] Työpöydän muokkain (cue kirjoitetaan käsikirjoitukseen) ja katselu sovelluksessa.
+- [ ] Kävelyn päättyminen siirtää käden kerralla (mitattu noin 30 px testikoossa, myös ilman esinettä);
+      ei korjattu tässä.
+
 ## Hyväksymisehdot
 
 - Raajat ja esine pysyvät kiinni hahmon liikkuessa ja kameran vaihtuessa (testit).

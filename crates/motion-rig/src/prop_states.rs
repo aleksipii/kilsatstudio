@@ -5,8 +5,8 @@
 //!   some of the item's parts. An item without `states` has the single
 //!   implicit state [`DEFAULT_PROP_STATE`].
 //! * A [`PropTrack`] says who carries one prop over scene time: the hand it
-//!   starts in, then timed transfers to the other hand (`hand_off`) or to a
-//!   scene anchor (`set_down`). During a transfer the prop's frame blends from
+//!   starts in, then timed transfers to another hand, its owner's or another
+//!   actor's (`hand_off`), or to a scene anchor (`set_down`). During a transfer the prop's frame blends from
 //!   the old carrier to the new one with a smoothstep, so the prop's world
 //!   position is continuous: it starts exactly on the old carrier and ends
 //!   exactly on the new one. Hands do not reach for each other automatically;
@@ -133,11 +133,13 @@ impl HandPropItem {
     }
 }
 
-/// Who carries a prop: a hand of the actor holding it, or one of the track's
-/// anchors (an index into the anchors the caller resolved for this track).
+/// Who carries a prop: a hand of the actor who owns it, a hand of another
+/// actor (an index into the receivers the caller resolved for this track) or
+/// one of the track's anchors (likewise an index).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PropCarrier {
     Hand(HandSide),
+    OtherHand(usize, HandSide),
     Anchor(usize),
 }
 
@@ -208,6 +210,52 @@ impl PropTrack {
         } else {
             [Some(sample.from), Some(sample.to)]
         }
+    }
+    /// The hand carrier whose actor draws the prop at `time`: the old one in
+    /// the first half of a transfer and the new one from the midpoint, where
+    /// the prop is between the two. A set-down prop stays with the actor who
+    /// put it down.
+    pub fn drawn_with(&self, time: f64) -> PropCarrier {
+        let sample = self.sample(time);
+        let (near, far) = if sample.blend < 0.5 {
+            (sample.from, sample.to)
+        } else {
+            (sample.to, sample.from)
+        };
+        let is_hand = |c: &PropCarrier| !matches!(c, PropCarrier::Anchor(_));
+        [near, far]
+            .into_iter()
+            .find(is_hand)
+            .or_else(|| {
+                self.transfers
+                    .iter()
+                    .rev()
+                    .filter(|t| t.at <= time)
+                    .map(|t| t.to)
+                    .find(is_hand)
+            })
+            .unwrap_or(PropCarrier::Hand(self.start))
+    }
+    /// Every carrier with the time span it holds or shares the prop, from the
+    /// start of the transfer to it until the end of the transfer away.
+    pub fn occupancy(&self) -> Vec<(PropCarrier, f64, f64)> {
+        let mut spans = Vec::with_capacity(self.transfers.len() + 1);
+        let mut carrier = PropCarrier::Hand(self.start);
+        let mut since = 0.0;
+        for transfer in &self.transfers {
+            spans.push((carrier, since, transfer.at + transfer.duration));
+            carrier = transfer.to;
+            since = transfer.at;
+        }
+        spans.push((carrier, since, f64::INFINITY));
+        spans
+    }
+    /// When the prop first starts moving to another actor's hand.
+    pub fn first_handover_at(&self) -> Option<f64> {
+        self.transfers
+            .iter()
+            .find(|t| matches!(t.to, PropCarrier::OtherHand(..)))
+            .map(|t| t.at)
     }
     /// When the last transfer ends (0 for a static prop).
     pub fn busy_until(&self) -> f64 {
@@ -464,6 +512,30 @@ mod tests {
         }
     }
 
+    #[test]
+    fn handover_is_drawn_with_the_nearer_actor_and_spans_overlap_in_transfer() {
+        let mut track = PropTrack::new(HandSide::Right);
+        let owner = PropCarrier::Hand(HandSide::Right);
+        let other = PropCarrier::OtherHand(0, HandSide::Left);
+        assert_eq!(track.first_handover_at(), None);
+        track.push(1.0, 1.0, other).unwrap();
+        track.push(3.0, 1.0, PropCarrier::Anchor(0)).unwrap();
+        assert_eq!(track.first_handover_at(), Some(1.0));
+        assert_eq!(track.drawn_with(1.49), owner);
+        assert_eq!(track.drawn_with(1.5), other);
+        for time in [3.0, 3.75, 9.0] {
+            assert_eq!(track.drawn_with(time), other);
+        }
+        assert_eq!(
+            track.occupancy(),
+            [
+                (owner, 0.0, 2.0),
+                (other, 1.0, 4.0),
+                (PropCarrier::Anchor(0), 3.0, f64::INFINITY)
+            ]
+        );
+    }
+
     /// The prop's world position never jumps while hands move and the prop
     /// changes hands and is set down: per-step motion stays within what the
     /// carriers' own motion and the blend speed allow.
@@ -483,7 +555,9 @@ mod tests {
                 PropCarrier::Hand(HandSide::Right) => {
                     frame(30.0, -100.0 + 4.0 * t.cos(), -0.3, 1.0)
                 }
-                PropCarrier::Anchor(_) => frame(200.0, -60.0, 0.0, 1.0),
+                PropCarrier::Anchor(_) | PropCarrier::OtherHand(..) => {
+                    frame(200.0, -60.0, 0.0, 1.0)
+                }
             }
         };
         let dt = 1.0 / 2400.0;
