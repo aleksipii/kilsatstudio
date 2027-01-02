@@ -16,6 +16,9 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
+#[global_allocator]
+static ALLOCATOR: motion_export::ReleasingAllocator = motion_export::ReleasingAllocator;
+
 type Failure = Box<dyn std::error::Error>;
 fn fail(message: impl Into<String>) -> Failure {
     std::io::Error::other(message.into()).into()
@@ -29,6 +32,7 @@ struct Args {
     kokoro: Option<PathBuf>,
     review: Option<(u32, u32)>,
     review_frames: bool,
+    uhd: bool,
     retime: bool,
     private_system: bool,
     deadline: u64,
@@ -90,11 +94,12 @@ fn arguments() -> Result<Args, Failure> {
                     .ok_or_else(|| fail("use WIDTHxHEIGHT"))?;
                 args.review = Some((w.parse()?, h.parse()?));
             }
+            "--uhd" => args.uhd = true,
             "--review-frames" => args.review_frames = true,
             "--retime-dialogue" => args.retime = true,
             "--private-system-preview" => args.private_system = true,
             "--help" => {
-                println!("production_export --project FILE --ffmpeg ABS --output NEWDIR [--piper-config JSON|--kokoro-config JSON] [--retime-dialogue] [--review-size 960x540] [--review-frames] [--deadline-seconds 300] [--private-system-preview]");
+                println!("production_export --project FILE --ffmpeg ABS --output NEWDIR [--piper-config JSON|--kokoro-config JSON] [--retime-dialogue] [--review-size 960x540] [--review-frames] [--uhd] [--deadline-seconds 300] [--private-system-preview]");
                 std::process::exit(0);
             }
             _ => return Err(fail(format!("unknown argument: {key}"))),
@@ -541,7 +546,11 @@ fn run(started: Instant) -> Result<serde_json::Value, Failure> {
     if remaining < Duration::from_secs(1) {
         return Err(fail("no whole-pipeline deadline remains for export"));
     }
-    let mut profile = StreamingProfile::full_hd_24();
+    let mut profile = if args.uhd {
+        StreamingProfile::uhd_24()
+    } else {
+        StreamingProfile::full_hd_24()
+    };
     profile.deadline = remaining;
     if let Some((width, height)) = args.review {
         profile = profile.with_review_size(width, height)?;

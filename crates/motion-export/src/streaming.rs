@@ -22,8 +22,23 @@ const MAX_STREAMING_FRAMES: u64 = MAX_STREAMING_SECONDS * 24;
 const MAX_LONG_SIDE: u32 = 1920;
 const MAX_SHORT_SIDE: u32 = 1080;
 
-fn fits_frame(width: u32, height: u32) -> bool {
-    width.max(height) <= MAX_LONG_SIDE && width.min(height) <= MAX_SHORT_SIDE
+/// Largest frame sides of the explicit [`StreamingProfile::uhd_24`] profile.
+pub const UHD_LONG_SIDE: u32 = 3840;
+pub const UHD_SHORT_SIDE: u32 = 2160;
+/// Largest output cap of the HD profile.
+const MAX_OUTPUT_CAP: u64 = 1024 * 1024 * 1024;
+const MAX_UHD_OUTPUT_CAP: u64 = 4 * 1024 * 1024 * 1024;
+/// Estimated working-set limit of a UHD export. The HD limit is [`MAX_BYTES`];
+/// four times the pixels need more for the frame layers.
+const MAX_UHD_WORKING_BYTES: u64 = 384 * 1024 * 1024;
+
+fn fits_frame(width: u32, height: u32, uhd: bool) -> bool {
+    let (long, short) = if uhd {
+        (UHD_LONG_SIDE, UHD_SHORT_SIDE)
+    } else {
+        (MAX_LONG_SIDE, MAX_SHORT_SIDE)
+    };
+    width.max(height) <= long && width.min(height) <= short
 }
 
 /// Explicit streaming profile, never a silent resolution or frame-rate reduction.
@@ -33,6 +48,7 @@ pub struct StreamingProfile {
     pub deadline: Duration,
     pub max_output_bytes: u64,
     review_size: Option<(u32, u32)>,
+    uhd: bool,
 }
 impl StreamingProfile {
     /// Up to five minutes at 24 fps, at most 1920x1080 or 1080x1920. The default deadline is the
@@ -43,18 +59,36 @@ impl StreamingProfile {
             deadline: Duration::from_secs(MAX_STREAMING_DEADLINE_SECONDS),
             max_output_bytes: 512 * 1024 * 1024,
             review_size: None,
+            uhd: false,
+        }
+    }
+    /// The explicit 4K profile: up to 3840x2160 or 2160x3840 at 24 fps, with the
+    /// same five-minute and one-hour limits and a 2 GiB output cap. The project
+    /// must be authored at that size; nothing is scaled up or down to fit. The
+    /// export on Unix refuses to start unless the destination volume has at least
+    /// `max_output_bytes` free.
+    ///
+    /// The binary should register [`crate::ReleasingAllocator`]; it limits
+    /// retention of freed frame layers on macOS. See `docs/frame-export.md` for the
+    /// measured memory and speed.
+    pub fn uhd_24() -> Self {
+        Self {
+            deadline: Duration::from_secs(MAX_STREAMING_DEADLINE_SECONDS),
+            max_output_bytes: 2 * 1024 * 1024 * 1024,
+            review_size: None,
+            uhd: true,
         }
     }
     /// Explicit reduced-size review; authored coordinates and frame rate stay unchanged.
     pub fn with_review_size(mut self, width: u32, height: u32) -> Result<Self, Error> {
         if width == 0
             || height == 0
-            || !fits_frame(width, height)
+            || !fits_frame(width, height, self.uhd)
             || !width.is_multiple_of(2)
             || !height.is_multiple_of(2)
         {
             return Err(invalid(
-                "review size must be positive even dimensions with long side up to 1920 and short side up to 1080",
+                "review size must be positive even dimensions within the profile: long side up to 1920 and short side up to 1080, or 3840 and 2160 with the 4K profile",
             ));
         }
         self.review_size = Some((width, height));
@@ -65,21 +99,31 @@ impl StreamingProfile {
             .unwrap_or((script.project.width, script.project.height))
     }
     fn validate(&self, script: &Script) -> Result<(), Error> {
+        let cap = if self.uhd {
+            MAX_UHD_OUTPUT_CAP
+        } else {
+            MAX_OUTPUT_CAP
+        };
         if self.deadline < Duration::from_secs(1)
             || self.deadline > Duration::from_secs(MAX_STREAMING_DEADLINE_SECONDS)
-            || !(32 * 1024 * 1024..=1024 * 1024 * 1024).contains(&self.max_output_bytes)
+            || !(32 * 1024 * 1024..=cap).contains(&self.max_output_bytes)
         {
-            return Err(invalid(
-                "streaming profile requires a 1..3600s deadline and 32..1024MiB output cap",
-            ));
+            return Err(invalid(format!(
+                "streaming profile requires a 1..3600s deadline and 32..{}MiB output cap",
+                cap >> 20
+            )));
         }
         if script.project.width == 0
             || script.project.height == 0
-            || !fits_frame(script.project.width, script.project.height)
+            || !fits_frame(script.project.width, script.project.height, self.uhd)
             || script.project.fps == 0
             || script.project.fps > 24
         {
-            return Err(invalid("streaming profile supports a long side up to 1920 and a short side up to 1080 at 24fps; dimensions/fps are never changed automatically"));
+            return Err(invalid(if self.uhd {
+                "4K streaming profile supports a long side up to 3840 and a short side up to 2160 at 24fps; dimensions/fps are never changed automatically"
+            } else {
+                "streaming profile supports a long side up to 1920 and a short side up to 1080 at 24fps; dimensions/fps are never changed automatically (a 4K project needs the explicit 4K profile)"
+            }));
         }
         if let Some((width, height)) = self.review_size {
             if width > script.project.width
@@ -143,8 +187,16 @@ fn preflight(
                 .saturating_mul(24),
         )
         .ok_or_else(|| invalid("streaming working-set overflow"))?;
-    if working > MAX_BYTES {
-        return Err(invalid("full-size streaming working set exceeds 256MiB"));
+    let limit = if profile.uhd {
+        MAX_UHD_WORKING_BYTES
+    } else {
+        MAX_BYTES
+    };
+    if working > limit {
+        return Err(invalid(format!(
+            "full-size streaming working set exceeds {}MiB",
+            limit >> 20
+        )));
     }
     Ok((timeline, frames, working))
 }
@@ -161,6 +213,42 @@ fn enforce(
     }
     if started.elapsed() >= profile.deadline {
         return Err(invalid("streaming export deadline exceeded"));
+    }
+    Ok(())
+}
+
+/// Refuse to start when the destination volume cannot hold the output cap.
+#[cfg(unix)]
+fn require_free_space(destination: &Path, needed: u64) -> Result<(), Error> {
+    use std::os::unix::ffi::OsStrExt;
+    let parent = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let parent = std::ffi::CString::new(parent.as_os_str().as_bytes())
+        .map_err(|_| invalid("output path contains a NUL byte"))?;
+    // SAFETY: plain C struct of integers, valid when zeroed.
+    let mut stat: libc::statvfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a NUL-terminated path and a buffer of the expected type.
+    if unsafe { libc::statvfs(parent.as_ptr(), &mut stat) } != 0 {
+        return Err(std::io::Error::last_os_error().into());
+    }
+    // The field widths differ between platforms.
+    #[allow(clippy::unnecessary_cast)]
+    let free = (stat.f_bavail as u64).saturating_mul(stat.f_frsize as u64);
+    enough_space(free, needed)
+}
+#[cfg(not(unix))]
+fn require_free_space(_: &Path, _: u64) -> Result<(), Error> {
+    Ok(())
+}
+fn enough_space(free: u64, needed: u64) -> Result<(), Error> {
+    if free < needed {
+        return Err(invalid(format!(
+            "not enough free disk space: the export may write {} MiB but the destination has {} MiB free",
+            needed >> 20,
+            free >> 20
+        )));
     }
     Ok(())
 }
@@ -425,6 +513,10 @@ pub(crate) fn encode(
     let audio = motion_voice::sequence::mix_sequence(&timeline, rendered, cancel)
         .map_err(|e| invalid(e.to_string()))?;
     enforce(cancel, started, profile, &reason)?;
+    // The HD profiles keep their old behaviour: the running byte watch only.
+    if profile.uhd {
+        require_free_space(destination, profile.max_output_bytes)?;
+    }
     let mut directory = Directory::new(destination)?;
     // Run the staged work in one scope so the encoder is stopped before cleanup,
     // and a failed cleanup is reported instead of being lost in `Drop`.
@@ -656,6 +748,7 @@ impl StreamingProfile {
             deadline: Duration::from_secs(900),
             max_output_bytes: 1024 * 1024 * 1024,
             review_size: None,
+            uhd: false,
         };
         let (w, h) = (script.project.width, script.project.height);
         if w.is_multiple_of(4) && h.is_multiple_of(4) {
@@ -1207,5 +1300,57 @@ mod tests {
             assert!(b > 200 && r < 60 && g < 60, "frame {f}: {:?}", centre(f));
         }
         fs::remove_dir_all(out).unwrap();
+    }
+    #[test]
+    fn four_k_needs_the_explicit_profile_and_is_never_downscaled() {
+        let uhd = StreamingProfile::uhd_24();
+        for (width, height) in [(3840, 2160), (2160, 3840), (2160, 2160), (1920, 1080)] {
+            let (script, rendered) = fixture(300.0, width, height, 24);
+            let (_, frames, working) =
+                preflight(&script, &rendered, None, &uhd, CaptionMode::Follow).unwrap();
+            assert_eq!(frames, 7200);
+            assert!(working <= MAX_UHD_WORKING_BYTES, "{working}");
+            assert_eq!(uhd.dimensions(&script), (width, height));
+        }
+        let (script, rendered) = fixture(1.0, 3840, 2160, 24);
+        for profile in [
+            StreamingProfile::full_hd_24(),
+            StreamingProfile::animatic(&script),
+        ] {
+            let error =
+                preflight(&script, &rendered, None, &profile, CaptionMode::Follow).unwrap_err();
+            assert!(error.to_string().contains("1920"), "{error}");
+        }
+        for (width, height) in [(3842, 2160), (3840, 2162), (4096, 2160), (3840, 3840)] {
+            let (script, rendered) = fixture(1.0, width, height, 24);
+            assert!(preflight(&script, &rendered, None, &uhd, CaptionMode::Follow).is_err());
+        }
+        let (script, rendered) = fixture(1.0, 3840, 2160, 25);
+        assert!(preflight(&script, &rendered, None, &uhd, CaptionMode::Follow).is_err());
+    }
+    #[test]
+    fn four_k_budgets_are_bounded() {
+        let (script, _) = fixture(1.0, 3840, 2160, 24);
+        let mut profile = StreamingProfile::uhd_24();
+        profile.max_output_bytes = 4 * 1024 * 1024 * 1024;
+        assert!(profile.validate(&script).is_ok());
+        profile.max_output_bytes += 1;
+        assert!(profile.validate(&script).is_err());
+        let mut hd = StreamingProfile::full_hd_24();
+        assert!(hd.clone().with_review_size(3840, 2160).is_err());
+        hd.max_output_bytes = 2 * 1024 * 1024 * 1024;
+        let (script, _) = fixture(1.0, 1920, 1080, 24);
+        assert!(hd.validate(&script).is_err());
+        assert!(StreamingProfile::uhd_24()
+            .with_review_size(3840, 2160)
+            .is_ok());
+        assert!(enough_space(10, 10).is_ok());
+        let error = enough_space(1 << 20, 2 << 20).unwrap_err();
+        assert!(error.to_string().contains("free disk space"), "{error}");
+        #[cfg(unix)]
+        {
+            assert!(require_free_space(&destination(), 1).is_ok());
+            assert!(require_free_space(&destination(), u64::MAX).is_err());
+        }
     }
 }
