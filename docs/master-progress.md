@@ -3692,5 +3692,7 @@ Koodi valmis, hyväksyntä auki:
 - Kuuntelu-, käytettävyys- ja tunnistuskokeet (K03, K04, K08, K17) vaativat ihmisen.
   K06, K12 ja K25 vaativat omistajan aineistoa tai tunnuksia; K11:n lisenssipäätökset auki.
 
-Avoinna: K40 (paikallinen kielimalli; mallin lataus vaatii luvan) ja kävelyn lopun
-raajahypyn korjaus (#362, ei yhdistetty).
+Lisäksi #362 korjaa kävelyn alun ja lopun raajahypyn (lukituissa kävelyissä polviin jää
+noin 3 px siirtymä).
+
+Avoinna: K40 (paikallinen kielimalli; mallin lataus vaatii luvan).
