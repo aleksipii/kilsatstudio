@@ -1,0 +1,136 @@
+# K09 visual review story (kilsat_story: 1). Three fixed scenes for a repeatable
+# visual quality review: dialogue, physical comedy and wordless emotion.
+# Review procedure and log: README.md in this directory.
+# Do not tune this file to make a review pass: change it only together with
+# README.md and record the new SHA-256 in the review log.
+kilsat_story: 1
+title: K09 kuvan laadun katselmointi
+language: fi
+captions: true
+cast:
+  VEIKKO: {}
+  KIPINA: {}
+  PASMA: {}
+  SISU: {}
+scenes:
+  # 1. Dialogue: two speakers, listener reactions, gestures during speech,
+  # a hand prop near the face and a reverse-angle cut.
+  - id: k09_keskustelu
+    set: kahvila
+    summary: Veikko ja Kipinä sopivat, kumpi hakee kahvit. Keskustelun katselmointi.
+    positions: {VEIKKO: left, KIPINA: right}
+    beats:
+      - do: VEIKKO
+        holds: kahvikuppi
+        hold: 0.5
+      - say: KIPINA
+        line: Sinä lupasit hakea kahvit tänään.
+        gesture: point
+        look: VEIKKO
+        reaction: {by: VEIKKO, emotion: surprised, intensity: 0.6, hold: 0.8}
+      - say: VEIKKO
+        line: Minulla on jo kuppi kädessä.
+        gesture: shrug
+        shot: medium
+        on: VEIKKO
+      - say: KIPINA
+        line: Se on eilinen kuppi.
+        emotion: angry
+        intensity: 0.6
+        gesture: arms_crossed
+        angle: reverse
+      - say: VEIKKO
+        line: Hyvä on. Haen kaksi.
+        emotion: happy
+        gesture: nod
+        shot: over_shoulder
+        on: VEIKKO
+        reaction: {by: KIPINA, emotion: happy, gesture: thumbs_up, hold: 1.0}
+      - pause: 0.8
+        shot: two_shot
+        angle: front
+
+  # 2. Physical comedy: acceleration and braking, a stumble, a fall to the
+  # floor, getting up, a leap and a sprint exit with a camera shake.
+  - id: k09_komedia
+    set: toimisto
+    summary: Päsmä kiirehtii palaveriin, kompastuu ja kaatuu. Sisu seuraa vierestä.
+    positions: {PASMA: offscreen_left, SISU: right}
+    beats:
+      - do: PASMA
+        move_to: center
+        gait: jog
+      - do: PASMA
+        gesture: stumble
+        emotion: surprised
+      - do: PASMA
+        pose: fall
+        camera: shake
+      - do: SISU
+        emotion: surprised
+        gesture: facepalm
+        hold: 0.6
+      - pause: 1.0
+        shot: wide
+      - do: PASMA
+        pose: stand
+        emotion: angry
+        intensity: 0.6
+      - say: PASMA
+        line: Tämä ei kuulu raporttiin.
+        gesture: shake_head
+      - do: PASMA
+        move_to: left
+        gait: leap
+        arc: 0.3
+      - do: PASMA
+        move_to: offscreen_right
+        gait: sprint
+        shot: wide
+      - do: SISU
+        gesture: shrug
+        shot: close_up
+        on: SISU
+
+  # 3. Wordless emotion: no dialogue. Sadness grows in three intensities,
+  # gaze and posture carry the change, a second character comforts.
+  - id: k09_sanaton
+    set: pysakki
+    time: evening
+    summary: Veikko odottaa bussia, joka ei tule. Kipinä istuu viereen. Ei puhetta.
+    positions: {VEIKKO: center, KIPINA: offscreen_right}
+    beats:
+      - do: VEIKKO
+        look: KIPINA
+        emotion: sad
+        intensity: 0.3
+        hold: 1.2
+      - do: VEIKKO
+        face: right
+        emotion: sad
+        intensity: 0.6
+        hold: 1.0
+      - do: VEIKKO
+        pose: sit
+        emotion: sad
+        intensity: 1.0
+        shot: close_up
+        on: VEIKKO
+        hold: 1.5
+      - do: KIPINA
+        move_to: right
+        gait: stroll
+        shot: wide
+      - do: KIPINA
+        look: VEIKKO
+        gesture: wave
+        emotion: happy
+        intensity: 0.3
+      - do: VEIKKO
+        face: front
+        look: KIPINA
+        emotion: happy
+        intensity: 0.6
+        hold: 1.0
+      - pause: 1.5
+        shot: two_shot

@@ -477,3 +477,25 @@ fn a_rig_without_a_mouth_part_speaks_on_its_head_part() {
     apply_speech(&mut open, &[]);
     assert_eq!(open.actors[0].rigid_parts, base);
 }
+
+#[test]
+fn silence_keeps_the_emotion_mouth_of_a_rig_that_draws_rest() {
+    let source = "characters:\n  P:\n    asset: custom\n    rig:\n      version: 1\n      id: mouthy\n      joints:\n        - {id: root, parent: null}\n      parts:\n        - id: mouth\n          joint: root\n          points: [[-10, 0], [10, 0], [10, 2], [-10, 2]]\n          color: [1, 2, 3, 255]\n          variants:\n            rest: {points: [[-10, 0], [10, 0], [10, 2], [-10, 2]]}\n            a: {points: [[-8, -6], [8, -6], [8, 8], [-8, 8]]}\n            smile: {points: [[-12, -4], [0, 4], [12, -4], [0, 8]]}\n      visemes: {part: mouth, map: {rest: rest, a: a}}\n      expressions:\n        happy: [{part: mouth, variant: smile}]\nscenes: [{id: s, duration: 4, events: [{type: emotion, actor: P, at: 2, value: happy}]}]\n";
+    let script = motion_script::parse(source).unwrap();
+    let mouth = |time: f64, mouths: &[(&str, Viseme)]| {
+        let mut scene = evaluate(&script, 0, time).unwrap();
+        let evaluated = scene.actors[0].rigid_parts[0].points.clone();
+        apply_speech(&mut scene, mouths);
+        (evaluated, scene.actors[0].rigid_parts[0].points.clone())
+    };
+    // No speech at all (a silent draft) and a rest gap inside a line.
+    for mouths in [&[][..], &[("P", Viseme::Rest)][..]] {
+        let (smiling, shown) = mouth(3.0, mouths);
+        assert_eq!(shown, smiling, "the smile was replaced by the rest mouth");
+        assert_ne!(shown, mouth(1.0, mouths).1, "happy looks like neutral");
+    }
+    // Speech still moves the mouth while the emotion is on.
+    let (smiling, speaking) = mouth(3.0, &[("P", Viseme::A)]);
+    assert_ne!(speaking, smiling);
+    assert_eq!(speaking, mouth(1.0, &[("P", Viseme::A)]).1);
+}
