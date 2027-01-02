@@ -116,7 +116,8 @@ fn silent_buttons(mut studio: Studio) -> Vec<String> {
         let scrolled_away = studio
             .last_rects
             .and_then(|rects| rects.right)
-            .is_some_and(|panel| panel.x_range().contains(at.x) && at.y > panel.bottom());
+            // A button half under the panel's edge counts as scrolled away too.
+            .is_some_and(|panel| panel.x_range().contains(at.x) && at.y > panel.bottom() - 8.0);
         if scrolled_away || SECTION_HEADERS.contains(&label.as_str()) {
             continue;
         }

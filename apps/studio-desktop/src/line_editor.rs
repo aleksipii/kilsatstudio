@@ -577,7 +577,8 @@ impl Studio {
             .filter(|r| matches!(r, Row::Line { .. }))
             .count();
         let speakers = dialogue::speakers(rows).len();
-        let seconds = dialogue::estimated_seconds(rows);
+        // An empty list sums to -0.0, which would read as "-0 s".
+        let seconds = dialogue::estimated_seconds(rows) + 0.0;
         ui.label(format!(
             "{lines} repliikkiä, {speakers}/{MAX_STORY_CAST} hahmoa, puhetta ja taukoja arviolta {seconds:.0} s."
         ));
