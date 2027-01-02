@@ -1,6 +1,7 @@
 //! Explicit local camera measurement. Construction never opens a camera.
 use crate::direct_manipulation::HeadSample;
 use eframe::egui;
+use motion_script::Script;
 use std::{
     io::Read,
     path::PathBuf,
@@ -390,9 +391,74 @@ fn capture(
     }
 }
 
+/// A finished take shown on the stage before it is applied. The screenplay is
+/// never touched: `script` is a parsed copy of the exact source that applying
+/// the take would produce, so preview and export evaluate the same keys.
+pub struct TakePreview {
+    pub script: Arc<Script>,
+    /// Playhead frame where the take starts, and its length on that frame grid.
+    start: f64,
+    duration: f64,
+    fps: f64,
+    offset: f64,
+    playing_since: Option<f64>,
+}
+impl TakePreview {
+    pub fn new(
+        source: &str,
+        scene_index: usize,
+        actor: &str,
+        playhead: f64,
+        samples: &[HeadSample],
+    ) -> Result<Self, String> {
+        let applied = crate::direct_manipulation::apply_head_recording(
+            source,
+            scene_index,
+            actor,
+            playhead,
+            samples,
+        )?;
+        let script = motion_script::parse(&applied).map_err(|e| e.to_string())?;
+        let start = crate::direct_manipulation::snapped_time(&script, scene_index, playhead)?;
+        let fps = f64::from(script.project.fps);
+        let last = samples.last().map_or(0.0, |s| s.seconds);
+        let end = (((start + last) * fps).round() / fps).min(script.scenes[scene_index].duration);
+        Ok(Self {
+            script: Arc::new(script),
+            start,
+            duration: (end - start).max(0.0),
+            fps,
+            offset: 0.0,
+            playing_since: None,
+        })
+    }
+    fn toggle_play(&mut self, now: f64) {
+        if self.playing_since.take().is_none() {
+            if self.offset >= self.duration {
+                self.offset = 0.0;
+            }
+            self.playing_since = Some(now - self.offset);
+        }
+    }
+    /// Scene time of the shown frame; advances the preview's own clock.
+    fn time(&mut self, now: f64) -> f64 {
+        if let Some(since) = self.playing_since {
+            self.offset = (now - since).clamp(0.0, self.duration);
+            if self.offset >= self.duration {
+                self.playing_since = None;
+            }
+        }
+        ((self.start + self.offset) * self.fps).round() / self.fps
+    }
+}
+
 #[derive(Default)]
 pub struct Panel {
     context: String,
+    /// Playhead and editability the camera and the preview were started at.
+    moment: Option<(f64, bool)>,
+    preview: Option<TakePreview>,
+    preview_requested: bool,
     session: Option<Session>,
     angle: Option<f64>,
     requested: Option<f64>,
@@ -408,6 +474,82 @@ impl Panel {
         self.requested = None;
         self.draft = None;
         self.requested_recording = None;
+        self.moment = None;
+        self.drop_preview();
+    }
+    fn drop_preview(&mut self) {
+        self.preview = None;
+        self.preview_requested = false;
+    }
+    /// A finished take survives a moved playhead (it may have to start
+    /// earlier to fit the scene); the camera and the stage preview do not.
+    pub fn set_moment(&mut self, at: f64, enabled: bool) {
+        let moment = Some((at, enabled));
+        if self.moment == moment {
+            return;
+        }
+        if self.moment.is_some() {
+            if self.session.is_some() {
+                self.session = None;
+                self.status.clear();
+            }
+            self.angle = None;
+            self.requested = None;
+            self.requested_recording = None;
+            self.drop_preview();
+        }
+        self.moment = moment;
+    }
+    fn reviewed_take(&self) -> Option<Vec<HeadSample>> {
+        self.draft.as_ref().map(|samples| {
+            samples
+                .iter()
+                .map(|s| HeadSample {
+                    seconds: s.seconds,
+                    tilt_degrees: if self.invert {
+                        -s.tilt_degrees
+                    } else {
+                        s.tilt_degrees
+                    },
+                })
+                .collect()
+        })
+    }
+    /// The take to build a preview from, exactly as it would be applied.
+    pub fn take_preview_request(&mut self) -> Option<Vec<HeadSample>> {
+        if !std::mem::take(&mut self.preview_requested) {
+            return None;
+        }
+        self.reviewed_take()
+    }
+    pub fn show_preview(&mut self, preview: TakePreview) {
+        self.preview = Some(preview);
+    }
+    /// The stage frame to show instead of the screenplay while previewing.
+    pub fn preview_frame(&mut self, now: f64) -> Option<(Arc<Script>, f64)> {
+        let preview = self.preview.as_mut()?;
+        let time = preview.time(now);
+        Some((preview.script.clone(), time))
+    }
+    pub fn preview_playing(&self) -> bool {
+        self.preview
+            .as_ref()
+            .is_some_and(|p| p.playing_since.is_some())
+    }
+    /// "position / length" of the previewed take, in seconds.
+    pub fn preview_position(&self) -> Option<(f64, f64)> {
+        self.preview.as_ref().map(|p| (p.offset, p.duration))
+    }
+    /// Drop the take. The screenplay was never changed by recording it.
+    fn discard_take(&mut self) {
+        self.draft = None;
+        self.requested_recording = None;
+        self.drop_preview();
+        self.status = "Otto hylättiin. Animaatio on ennallaan.".into();
+    }
+    #[cfg(test)]
+    pub fn set_take(&mut self, samples: Vec<HeadSample>) {
+        self.draft = Some(samples);
     }
     pub fn set_context(&mut self, context: &str) {
         if self.context != context {
@@ -478,6 +620,7 @@ impl Panel {
         if let Some(result) = recorded {
             match result {
                 Ok(samples) => {
+                    self.drop_preview();
                     self.draft = Some(samples);
                     self.status="Nauhoitus on luonnos. Tarkista se ja lisää animaatioon erillisellä painikkeella.".into();
                 }
@@ -509,6 +652,7 @@ impl Panel {
             session.control.record.store(true, Ordering::Release);
             self.draft = None;
             self.requested_recording = None;
+            self.drop_preview();
         }
     }
     pub fn ui(&mut self, ui: &mut egui::Ui) {
@@ -558,23 +702,84 @@ impl Panel {
                     }
                 }
             }
+            let inverted = self.invert;
             ui.add_enabled_ui(!self.recording(),|ui| {ui.checkbox(&mut self.invert,"Käännä kallistuksen suunta");});
+            if inverted != self.invert { self.drop_preview(); }
             if let Some(angle)=self.angle {
                 ui.label(format!("Kaapattu kallistus: {:.1}°", crate::fmt_ui::Num(angle)));
                 if ui.button("Kopioi kallistus luonnokseen").clicked() { self.requested=Some(if self.invert {-angle} else {angle}); }
             }
-            if let Some(samples)=&self.draft {
-                ui.label(format!("Luonnos: {} näytettä · {:.2} s",samples.len(),crate::fmt_ui::Num(samples.last().map_or(0.0,|s|s.seconds))));
-                if ui.add_enabled(!self.recording(),egui::Button::new("Lisää nauhoitus animaatioon")).clicked() {
-                    self.requested_recording=Some(samples.iter().map(|s|HeadSample {seconds:s.seconds,tilt_degrees:if self.invert {-s.tilt_degrees} else {s.tilt_degrees}}).collect());
-                }
-                ui.weak("Vasta tämä lisäys tallentaa avainruudut. Kumoa peruu koko lisäyksen. Jos nauhoitus ylittää kohtauksen lopun, siirrä toistopää aiemmaksi tai nauhoita lyhyemmin.");
-            }
+            self.take_ui(ui);
             if !self.status.is_empty() {ui.label(&self.status);}
         });
         if self.session.is_some() {
             ui.ctx().request_repaint_after(Duration::from_millis(25));
         }
+    }
+    fn take_ui(&mut self, ui: &mut egui::Ui) {
+        let Some((count, seconds)) = self
+            .draft
+            .as_ref()
+            .map(|samples| (samples.len(), samples.last().map_or(0.0, |s| s.seconds)))
+        else {
+            return;
+        };
+        ui.label(format!(
+            "Luonnos: {count} näytettä · {:.2} s",
+            crate::fmt_ui::Num(seconds)
+        ));
+        let idle = !self.recording();
+        let now = ui.input(|i| i.time);
+        if ui
+            .add_enabled(idle, egui::Button::new("Esikatsele otto"))
+            .on_hover_text("Näyttää oton näyttämöllä muuttamatta animaatiota")
+            .clicked()
+        {
+            self.preview_requested = true;
+        }
+        let mut close = false;
+        if let Some(preview) = &mut self.preview {
+            ui.horizontal(|ui| {
+                let label = if preview.playing_since.is_some() {
+                    "Pysäytä toisto"
+                } else {
+                    "Toista otto"
+                };
+                if ui.button(label).clicked() {
+                    preview.toggle_play(now);
+                }
+                close = ui.button("Lopeta esikatselu").clicked();
+            });
+            if ui
+                .add(
+                    egui::Slider::new(&mut preview.offset, 0.0..=preview.duration)
+                        .text("Oton kohta (s)"),
+                )
+                .changed()
+            {
+                preview.playing_since = None;
+            }
+        }
+        if close {
+            self.drop_preview();
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .add_enabled(idle, egui::Button::new("Lisää nauhoitus animaatioon"))
+                .clicked()
+            {
+                self.requested_recording = self.reviewed_take();
+                self.drop_preview();
+            }
+            if ui
+                .add_enabled(idle, egui::Button::new("Hylkää otto"))
+                .on_hover_text("Poistaa luonnoksen. Animaatio säilyy ennallaan.")
+                .clicked()
+            {
+                self.discard_take();
+            }
+        });
+        ui.weak("Vasta lisäys tallentaa avainruudut. Kumoa peruu koko lisäyksen. Jos otto ylittää kohtauksen lopun, siirrä toistopää aiemmaksi tai nauhoita lyhyemmin.");
     }
     pub fn live_roll_degrees(&self) -> Option<f64> {
         let session = self.session.as_ref().filter(|s| s.mode == Mode::Stream)?;
@@ -709,6 +914,66 @@ mod tests {
                 && panel.take_recording().is_none()
                 && panel.draft.is_none()
         );
+    }
+    #[test]
+    fn discard_drops_take_and_preview_and_a_moved_playhead_keeps_the_take() {
+        let samples = vec![
+            HeadSample {
+                seconds: 0.0,
+                tilt_degrees: 1.0,
+            },
+            HeadSample {
+                seconds: 0.5,
+                tilt_degrees: 3.0,
+            },
+        ];
+        let control = Arc::new(Control::default());
+        let mut panel = Panel {
+            session: Some(Session {
+                mode: Mode::Stream,
+                shared: Arc::new(Mutex::new(Shared::default())),
+                control: control.clone(),
+            }),
+            draft: Some(samples.clone()),
+            ..Default::default()
+        };
+        panel.set_moment(1.0, true);
+        assert!(!control.cancel.load(Ordering::Acquire));
+        panel.set_moment(0.5, true);
+        assert!(control.cancel.load(Ordering::Acquire) && panel.session.is_none());
+        assert_eq!(panel.draft, Some(samples.clone()));
+
+        panel.preview_requested = true;
+        panel.invert = true;
+        let inverted = panel.take_preview_request().unwrap();
+        assert_eq!(inverted[1].tilt_degrees, -3.0);
+        assert!(panel.take_preview_request().is_none());
+
+        panel.requested_recording = Some(inverted);
+        panel.discard_take();
+        assert!(panel.draft.is_none() && panel.preview.is_none());
+        assert!(panel.take_recording().is_none());
+        assert!(panel.preview_frame(0.0).is_none());
+    }
+    #[test]
+    fn preview_plays_on_its_own_clock_in_whole_frames_and_stops_at_the_end() {
+        let mut preview = TakePreview {
+            script: Arc::new(
+                motion_script::parse(&crate::stick_studio::load().unwrap().source).unwrap(),
+            ),
+            start: 1.0,
+            duration: 0.5,
+            fps: 24.0,
+            offset: 0.0,
+            playing_since: None,
+        };
+        assert_eq!(preview.time(100.0), 1.0);
+        preview.toggle_play(100.0);
+        assert_eq!(preview.time(100.26), 30.0 / 24.0);
+        assert_eq!(preview.time(200.0), 1.5);
+        assert!(preview.playing_since.is_none());
+        preview.toggle_play(200.0);
+        assert_eq!(preview.time(200.0), 1.0, "replay starts from the beginning");
     }
     #[test]
     fn stop_is_review_only_and_apply_is_consumed_once() {

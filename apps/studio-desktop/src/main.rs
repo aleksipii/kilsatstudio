@@ -237,6 +237,8 @@ struct NativeCanvas {
     screen_video_revision: u64,
     /// `swap_triggers::State::revision` of the take shown in the preview.
     swap_take: u64,
+    /// Previewed camera take shown instead of the screenplay.
+    face_take: Option<Arc<motion_script::Script>>,
 }
 fn same_optional_arc<T>(a: &Option<Arc<T>>, b: &Option<Arc<T>>) -> bool {
     match (a, b) {
@@ -4054,10 +4056,11 @@ impl Studio {
         let enabled = self.editing_idle() && !self.scene_playing();
         let strict = self.model_policy.is_strict();
         let context = format!(
-            "{}:{}:{}:{}:{}:{}",
-            self.document_revision, self.scene_index, actor, at, enabled, strict
+            "{}:{}:{}:{}",
+            self.document_revision, self.scene_index, actor, strict
         );
         self.webcam_pose.set_context(&context);
+        self.webcam_pose.set_moment(at, enabled);
         let Some((source, draft)) = &mut self.head_draft else {
             self.webcam_pose.set_context("hahmolla ei ole head-niveltä");
             ui.weak("Pään ohjaus tarvitsee mukautettuun hahmoon head-nimisen nivelen.");
@@ -4080,6 +4083,24 @@ impl Studio {
             } else { ui.weak("Oletushahmon päätä voi siirtää X/Y-suunnassa. Kamerakallistus tarvitsee mukautetun hahmon head-nivelen."); }
             apply = ui.button("Lisää pään avainruutu").on_hover_text("Tallentaa pään asennon nykyiseen toistokohtaan. Kumoa peruu.").clicked();
         });
+        if let Some(samples) = self.webcam_pose.take_preview_request() {
+            if enabled && source == &self.source {
+                match webcam_pose::TakePreview::new(
+                    &self.source,
+                    self.scene_index,
+                    &draft.actor,
+                    self.playhead,
+                    &samples,
+                ) {
+                    Ok(preview) => {
+                        self.webcam_pose.show_preview(preview);
+                        self.status = "Oton esikatselu. Animaatiota ei ole muutettu.".into();
+                        ui.ctx().request_repaint();
+                    }
+                    Err(error) => self.status = format!("Oton esikatselu epäonnistui: {error}"),
+                }
+            }
+        }
         if let Some(samples) = self.webcam_pose.take_recording() {
             let actor = draft.actor.clone();
             let expected = source.clone();
@@ -4139,7 +4160,16 @@ impl Studio {
             ui.label("Esikatselun aikakello on virheellinen.");
             return;
         }
-        let sample = ((self.playhead.max(0.0) * 24000.0).round() as u64).min(total);
+        // A previewed camera take has its own script copy and clock; the
+        // screenplay and the playhead stay where they are.
+        let now = ui.input(|i| i.time);
+        let face_take = self.webcam_pose.preview_frame(now);
+        let take_playing = self.webcam_pose.preview_playing();
+        let take_position = self.webcam_pose.preview_position();
+        let shown_time = face_take.as_ref().map_or(self.playhead, |(_, at)| *at);
+        let sample = ((shown_time.max(0.0) * 24000.0).round() as u64).min(total);
+        let face_take = face_take.map(|(script, _)| script);
+        let head_preview = head_preview.filter(|_| face_take.is_none());
         let manifest = self
             .scene_preview
             .as_ref()
@@ -4167,6 +4197,7 @@ impl Studio {
                 || canvas.request.scene_index != self.scene_index
                 || canvas.request.captions != self.caption_mode
                 || canvas.swap_take != self.swap_triggers.revision
+                || !same_optional_arc(&canvas.face_take, &face_take)
                 || !same_optional_arc(&canvas.request.manifest, &manifest)
                 || !same_optional_arc(&canvas.line_audio, &line_audio)
         });
@@ -4179,7 +4210,7 @@ impl Studio {
                         && c.request.scene_index == self.scene_index
                 })
                 .and_then(|c| c.texture.clone());
-            let mut preview_script = script.clone();
+            let mut preview_script = face_take.as_deref().unwrap_or(script).clone();
             if let Some((actor, tilt)) = &head_preview {
                 let _ = direct_manipulation::stage_head_preview(
                     &mut preview_script,
@@ -4226,13 +4257,10 @@ impl Studio {
                 error: None,
                 screen_video_revision,
                 swap_take: self.swap_triggers.revision,
+                face_take: face_take.clone(),
             });
         }
-        let playing = self
-            .scene_transport
-            .as_ref()
-            .is_some_and(|p| p.is_playing())
-            || self.playback.as_ref().is_some_and(|p| p.snapshot().playing);
+        let playing = self.scene_playing() || take_playing;
         let canvas = self.native_canvas.as_mut().expect("canvas initialized");
         while let Some(update) = self.compositor.poll() {
             if update.generation != canvas.request.generation
@@ -4298,6 +4326,19 @@ impl Studio {
                 }
             }
         }
+        if let Some((at, length)) = take_position {
+            ui.colored_label(
+                settings::warning_color(ui.visuals()),
+                format!(
+                    "Oton esikatselu {:.2} / {:.2} s · ei vielä lisätty animaatioon",
+                    fmt_ui::Num(at),
+                    fmt_ui::Num(length)
+                ),
+            );
+        }
+        if take_playing {
+            ui.ctx().request_repaint_after(Duration::from_millis(25));
+        }
         let canvas_rect = if let Some(texture) = &canvas.texture {
             let scale = fit_preview_scale(
                 texture.size_vec2(),
@@ -4333,7 +4374,8 @@ impl Studio {
             ui.ctx().request_repaint_after(Duration::from_millis(25));
         }
         let interaction = canvas_rect.and_then(|rect| {
-            motion_scene::evaluate(script, self.scene_index, self.playhead)
+            let shown = face_take.as_deref().unwrap_or(script);
+            motion_scene::evaluate(shown, self.scene_index, shown_time)
                 .ok()
                 .map(|evaluated| {
                     (
@@ -4344,6 +4386,8 @@ impl Studio {
                             && !self.diagnostics_busy
                             && !self.export_busy
                             && !playing
+                            // The previewed take is not the screenplay.
+                            && face_take.is_none()
                             // A live IK drag re-requests the same frame with
                             // the dragged pose; keep the drag until release.
                             && (canvas.shown == Some(sample) || self.ik.dragging()),
@@ -4365,7 +4409,9 @@ impl Studio {
             self.swap_triggers.legend(ui, rect, script, playing, &faces);
         }
         if let Some((rect, mut evaluated, scene_id, enabled)) = interaction {
-            self.paint_onion_skin(ui, rect, script, &evaluated);
+            if face_take.is_none() {
+                self.paint_onion_skin(ui, rect, script, &evaluated);
+            }
             if self.character_mode {
                 self.preview_character_drag(&mut evaluated, ui.ctx());
                 self.character_canvas_ui(ui, rect, &evaluated, enabled);
@@ -13029,6 +13075,139 @@ mod stick_studio_tests {
         assert_eq!(reopened.snapshot(), after);
         assert_starter(&reopened);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// K31: a recorded camera take is previewed on the stage before it is
+    /// applied, and discarding it leaves the original untouched. The take is
+    /// injected; no camera helper is started.
+    #[test]
+    fn a_face_take_is_previewed_before_applying_and_discard_keeps_the_original() {
+        fn frame(
+            ctx: &egui::Context,
+            studio: &mut Studio,
+            events: Vec<egui::Event>,
+        ) -> egui::FullOutput {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1440.0, 960.0),
+                )),
+                events,
+                ..Default::default()
+            };
+            ctx.run(input, |ctx| {
+                egui::SidePanel::left("head")
+                    .exact_width(520.0)
+                    .show(ctx, |ui| studio.head_controls_ui(ui));
+                egui::CentralPanel::default().show(ctx, |ui| studio.native_canvas_ui(ui));
+            })
+        }
+        fn click(ctx: &egui::Context, studio: &mut Studio, label: &str) {
+            let mut output = frame(ctx, studio, vec![]);
+            for _ in 0..8 {
+                output = frame(ctx, studio, vec![]);
+            }
+            let bounds = output
+                .platform_output
+                .accesskit_update
+                .as_ref()
+                .and_then(|update| {
+                    update
+                        .nodes
+                        .iter()
+                        .find(|(_, node)| node.label() == Some(label))
+                        .and_then(|(_, node)| node.bounds())
+                })
+                .unwrap_or_else(|| panic!("no control named {label}"));
+            let at = egui::pos2(
+                ((bounds.x0 + bounds.x1) / 2.0) as f32,
+                ((bounds.y0 + bounds.y1) / 2.0) as f32,
+            );
+            let button = |pressed| egui::Event::PointerButton {
+                pos: at,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: Default::default(),
+            };
+            for events in [
+                vec![egui::Event::PointerMoved(at)],
+                vec![button(true)],
+                vec![button(false)],
+                vec![],
+                vec![],
+            ] {
+                frame(ctx, studio, events);
+            }
+        }
+        let head = |script: &motion_script::Script, at: f64| {
+            let scene = motion_scene::evaluate(script, 0, at).unwrap();
+            format!("{:?}", scene.actors)
+        };
+        let samples = [0.0, 0.25, 0.5]
+            .into_iter()
+            .zip([0.0, 20.0, -10.0])
+            .map(|(seconds, tilt_degrees)| direct_manipulation::HeadSample {
+                seconds,
+                tilt_degrees,
+            })
+            .collect::<Vec<_>>();
+
+        let mut studio = Studio::default();
+        studio.validate();
+        studio.load_stick_studio();
+        studio.selected_actor = Some("NOUTAJA".into());
+        studio.playhead = 1.0;
+        let ctx = egui::Context::default();
+        studio_theme(&ctx);
+        ctx.enable_accesskit();
+        frame(&ctx, &mut studio, vec![]);
+        click(&ctx, &mut studio, "Webkamera · seuranta ja nauhoitus");
+        studio.webcam_pose.set_take(samples.clone());
+        let original = studio.source.clone();
+        let before = studio.snapshot();
+
+        click(&ctx, &mut studio, "Esikatsele otto");
+        let take = studio
+            .native_canvas
+            .as_ref()
+            .and_then(|canvas| canvas.face_take.clone())
+            .unwrap_or_else(|| panic!("no take on the stage: {}", studio.status));
+        assert_eq!(studio.source, original, "preview must not edit");
+        assert_eq!(studio.snapshot(), before);
+        let canvas = studio.native_canvas.as_ref().unwrap();
+        assert_eq!(canvas.request.sample_frame, 24_000);
+        assert_eq!(canvas.request.script.scenes, take.scenes);
+        assert_ne!(
+            head(&take, 1.25),
+            head(studio.script.as_ref().unwrap(), 1.25),
+            "the preview shows the take"
+        );
+
+        click(&ctx, &mut studio, "Hylkää otto");
+        assert_eq!(studio.source, original);
+        assert_eq!(studio.snapshot(), before);
+        assert!(studio.webcam_pose.take_recording().is_none());
+        let canvas = studio.native_canvas.as_ref().unwrap();
+        assert!(canvas.face_take.is_none(), "the stage shows the original");
+        assert_eq!(
+            canvas.request.script.scenes,
+            studio.script.as_ref().unwrap().scenes
+        );
+
+        // A second take, kept: the preview evaluated exactly what was applied.
+        studio.webcam_pose.set_take(samples);
+        click(&ctx, &mut studio, "Esikatsele otto");
+        let take = studio.native_canvas.as_ref().unwrap().face_take.clone();
+        let take = take.expect("second preview");
+        click(&ctx, &mut studio, "Lisää nauhoitus animaatioon");
+        assert_ne!(studio.source, original, "{}", studio.status);
+        let applied = studio.script.as_ref().unwrap();
+        for at in [1.0, 1.125, 1.25, 1.375, 1.5] {
+            assert_eq!(head(&take, at), head(applied, at), "at {at}");
+        }
+        assert!(studio.native_canvas.as_ref().unwrap().face_take.is_none());
+        studio.undo_edit(false);
+        assert_eq!(studio.snapshot(), before);
     }
 
     #[test]

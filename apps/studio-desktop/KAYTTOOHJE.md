@@ -317,6 +317,23 @@ Paina lopuksi Lisää pään avainruutu. Kaappaus ei muuta animaatiota automaatt
 Tämä ei ole jatkuva liikkeenseuranta. Fyysisen kameran ja rigien suuntakalibrointi
 on vielä varmistettava oikealla Macilla.
 
+### Nauhoitettu otto: esikatselu, hylkäys ja lisäys
+
+Käynnistä jatkuva seuranta, paina Nauhoita kallistus (enintään 30 s) ja lopeta
+painikkeella Pysäytä nauhoitus ja tarkista. Nauhoitus on luonnos, joka ei vielä
+muuta animaatiota.
+
+- **Esikatsele otto** näyttää oton näyttämöllä toistopään kohdasta alkaen. Toista
+  otto -painikkeella ja Oton kohta -liukusäätimellä voit katsoa sen läpi.
+  Toistopää ja käsikirjoitus pysyvät paikallaan. Lopeta esikatselu palauttaa
+  näkymän. Esikatselussa ei kuulu ääntä.
+- **Hylkää otto** poistaa luonnoksen. Alkuperäinen animaatio säilyy.
+- **Lisää nauhoitus animaatioon** tallentaa avainruudut yhtenä Kumoa-askeleena.
+
+Toistopäätä voi siirtää ilman että luonnos katoaa; esikatselu ja kamera pysähtyvät.
+Hahmon tai kohtauksen vaihto, animaation muokkaus, vaiheen vaihto ja "Ei tekoälyä"
+poistavat luonnoksen. Luonnosta ei tallenneta projektiin.
+
 Jos kamera ei avaudu, tarkista macOS:n Järjestelmäasetukset › Tietosuoja ja suojaus
 › Kamera. Kaappaus tarvitsee paketoidun Mac-sovelluksen aputyökaluineen.
 
