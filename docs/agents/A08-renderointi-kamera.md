@@ -191,6 +191,16 @@ Odotettu: renderöintisopimus, rajaussäännöt, testikohtaus, vertailukuvat has
 - Tekemättä: painikkeen kokeilu käsin, esikatselun ja viedyn videon silmämääräinen vertailu;
   repliikin todellista kestoa ei tunneta (puhuja pysyy kohteena seuraavaan repliikkiin asti).
 
+### K09 kuvan laadun esitarkastus — 2.1.2027, haara `feat/koeta-k09-visuaalinen`
+- Tehty: kolmen kohtauksen toistettava aineisto `examples/k09-visual-review/` (pohjana
+  haaran `feat/koeta-k09-codex` commit), koko ruutusarjan renderöinti
+  `motion-export/examples/review_sequence.rs` ja havaintoloki. Korjaus: tunteen suu
+  näkyy nyt puhumattomana hetkenä (`motion-rig` `evaluate_acting_swapped`; A05:n
+  alue, muutettu K09-toimeksiannon nojalla) ja regressiotesti `motion-scene`ssa.
+- Tarkistettu: työtilan tarkistukset ja niiden lukumäärät on kirjattu PR:ään.
+- Tekemättä: katsojan arvio normaalinopeudella (K09:n hyväksymisehto ei täyty);
+  havaintolokin avoimet löydökset 2–12.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A08. Lue `AGENTS.md`, `docs/agents/README.md` ja

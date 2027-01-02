@@ -1743,10 +1743,14 @@ impl PreparedRig {
                 let mut shapes = Vec::new();
                 for (slot, variant) in table.iter().enumerate() {
                     if let Some(variant) = variant {
-                        shapes.push((
-                            VISEME_NAMES[slot],
-                            self.evaluate_part(*part, &world, Some(*variant), input.view)?,
-                        ));
+                        // Silence keeps a mouth an emotion or swap selected:
+                        // its drawn rest variant would hide the smile or frown.
+                        let shape = if VISEME_NAMES[slot] == "rest" && picks[*part].is_some() {
+                            parts[*part].clone()
+                        } else {
+                            self.evaluate_part(*part, &world, Some(*variant), input.view)?
+                        };
+                        shapes.push((VISEME_NAMES[slot], shape));
                     }
                 }
                 Some(MouthShapes {
