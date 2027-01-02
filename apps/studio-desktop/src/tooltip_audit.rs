@@ -63,6 +63,7 @@ const SECTION_HEADERS: &[&str] = &[
     "Liitä valmis vuoropuhelu",
     "Hahmon puheääni",
     "Huone toiseen jaksoon",
+    "Kommentit",
     "Ääntäminen",
     "Vientijono: useita jaksoja",
     "Hahmon sijainnin ja koon avainruudut",
