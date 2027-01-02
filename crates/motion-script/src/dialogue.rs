@@ -5,7 +5,6 @@
 //!
 //! Every input problem is reported with the row it came from; no row is ever
 //! skipped or shortened.
-use crate::auto_direction::parser::split_annotation;
 use crate::story::{
     estimate_line_seconds, Beat, CastMember, Story, StoryIssue, StoryScene, EMOTIONS,
     MAX_HOLD_SECONDS, MAX_LINE_CHARS, MAX_SCENE_BEATS, MAX_STORY_BEATS, MAX_STORY_BYTES,
@@ -13,6 +12,8 @@ use crate::story::{
 };
 use crate::{Event, Script};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod layouts;
 
 /// Speakers who can stand on stage in one scene, in order of first line.
 pub const STAGE_ORDER: [&str; 5] = ["left", "right", "center", "far_left", "far_right"];
@@ -57,8 +58,12 @@ pub enum Problem {
     TooManyScenes(usize),
     TooManyCharacters(usize),
     TooManySpeakersInScene(usize),
-    /// A pasted line that is not `NAME: text`, a heading or a pause.
+    /// A pasted line that is in none of the layouts [`parse_rows`] reads.
     Unreadable,
+    /// A line in dashes or quotes that does not name its speaker.
+    NoSpeaker,
+    /// A line after a finished one that may or may not be the same speaker's.
+    UnclearSpeaker,
     TooLarge,
 }
 
@@ -310,9 +315,324 @@ fn known<'a>(name: &str, ids: &'a [String]) -> Option<&'a String> {
         .find(|id| id.to_lowercase() == name.to_lowercase())
 }
 
-/// Read pasted text: `NAME: text`, `NAME (tag): text`, `== set ==` and
-/// `(tauko 1,5)`. Names and sets match ignoring case. Either every non-blank
-/// line becomes a row or nothing is returned; `row` is the input line.
+/// A speaker named on a line of their own, whose words follow.
+struct Cue {
+    line: usize,
+    /// `None` when the name was already reported; its words are passed over.
+    speaker: Option<String>,
+    emotion: Option<String>,
+    /// The row its words went to.
+    row: Option<usize>,
+}
+
+struct Reader<'a> {
+    characters: &'a [String],
+    sets: &'a [String],
+    rows: Vec<Row>,
+    errors: Vec<RowError>,
+    cue: Option<Cue>,
+}
+
+impl Reader<'_> {
+    /// End the open cue; one without words is an error.
+    fn close(&mut self) {
+        if let Some(Cue {
+            line,
+            speaker: Some(_),
+            row: None,
+            ..
+        }) = self.cue.take()
+        {
+            self.errors.push(at(line, Problem::EmptyText));
+        }
+    }
+
+    fn problem(&mut self, index: usize, problem: Problem) {
+        self.errors.push(at(index, problem));
+    }
+
+    fn open(&mut self, line: usize, speaker: Option<String>, emotion: Option<String>) {
+        self.close();
+        self.cue = Some(Cue {
+            line,
+            speaker,
+            emotion,
+            row: None,
+        });
+    }
+
+    fn awaiting_words(&self) -> bool {
+        self.cue.as_ref().is_some_and(|c| c.row.is_none())
+    }
+
+    fn emotion(&mut self, index: usize, tag: &str) -> Option<String> {
+        let id = layouts::emotion(tag);
+        if id.is_none() {
+            self.problem(index, Problem::UnknownEmotion(tag.to_lowercase()));
+        }
+        id.map(str::to_string)
+    }
+
+    fn heading(&mut self, index: usize, name: &str) {
+        self.close();
+        match layouts::set_id(name, self.sets) {
+            Some(set) => self.rows.push(Row::Scene { set: set.clone() }),
+            None => self.problem(index, Problem::UnknownSet(name.into())),
+        }
+    }
+
+    /// A pause goes before the words a cue still waits for.
+    fn pause(&mut self, index: usize, seconds: Option<f64>) {
+        if !self.awaiting_words() {
+            self.close();
+        }
+        match seconds {
+            Some(seconds) if (MIN_PAUSE_SECONDS..=MAX_HOLD_SECONDS).contains(&seconds) => {
+                self.rows.push(Row::Pause { seconds })
+            }
+            _ => self.problem(index, Problem::BadPause),
+        }
+    }
+
+    /// A whole line of one speaker, named on the line itself.
+    fn line(&mut self, name: &str, said: &str, emotion: Option<String>, index: usize) {
+        self.close();
+        match known(name, self.characters) {
+            Some(speaker) => self.rows.push(Row::Line {
+                speaker: speaker.clone(),
+                text: said.into(),
+                emotion,
+            }),
+            None => self.problem(index, Problem::UnknownCharacter(name.into())),
+        }
+    }
+
+    fn attributed(&mut self, index: usize, words: &str, who: layouts::Said) {
+        let pronoun =
+            ["hän", "he", "she", "they", "it"].contains(&who.name.to_lowercase().as_str());
+        if pronoun {
+            self.close();
+            return self.problem(index, Problem::NoSpeaker);
+        }
+        let emotion = who.adverb.and_then(|word| self.emotion(index, word));
+        self.line(who.name, words, emotion, index);
+        if words.is_empty() {
+            self.problem(index, Problem::EmptyText);
+        }
+    }
+
+    /// Words under a cue: the first line, or a wrapped line of it.
+    fn words(&mut self, index: usize, words: &str) {
+        let Some(cue) = self.cue.as_mut() else {
+            return self.problem(index, Problem::Unreadable);
+        };
+        let Some(speaker) = cue.speaker.clone() else {
+            return;
+        };
+        match cue.row {
+            None => {
+                cue.row = Some(self.rows.len());
+                let emotion = cue.emotion.take();
+                self.rows.push(Row::Line {
+                    speaker,
+                    text: words.into(),
+                    emotion,
+                });
+            }
+            Some(row) => match self.rows.get_mut(row) {
+                Some(Row::Line { text, .. }) if layouts::continues(text, words) => {
+                    text.push(' ');
+                    text.push_str(words);
+                }
+                _ => self.problem(index, Problem::UnclearSpeaker),
+            },
+        }
+    }
+
+    /// `header: said`. `false` when the line is not a speaker or place line.
+    fn colon_line(&mut self, index: usize, line: &str) -> bool {
+        let Some((header, said)) = line.split_once(':') else {
+            return false;
+        };
+        let (header, said) = (header.trim(), said.trim());
+        let annotated = layouts::name_and_tag(header);
+        let name = annotated.map_or(header, |(name, _)| name);
+        let speaker = known(name, self.characters).cloned();
+        if speaker.is_none() {
+            if layouts::is_place_header(header) && !said.is_empty() {
+                self.heading(index, said);
+                return true;
+            }
+            // A colon inside the words under a cue.
+            if self.cue.is_some() && !layouts::looks_like_name(header) {
+                return false;
+            }
+        }
+        let Some((name, tag)) = annotated else {
+            self.close();
+            self.problem(index, Problem::Unreadable);
+            return true;
+        };
+        let emotion = tag
+            .filter(|tag| !layouts::is_continued(tag))
+            .and_then(|tag| self.emotion(index, tag));
+        if said.is_empty() {
+            if speaker.is_none() {
+                self.problem(index, Problem::UnknownCharacter(name.into()));
+            }
+            self.open(index, speaker, emotion);
+        } else {
+            self.line(name, said, emotion, index);
+        }
+        true
+    }
+
+    /// A character's name alone on its line, perhaps with a tag.
+    fn cue_line(&mut self, index: usize, line: &str) -> bool {
+        let Some((name, tag)) = layouts::name_and_tag(line) else {
+            return false;
+        };
+        let Some(speaker) = known(name, self.characters).cloned() else {
+            return false;
+        };
+        let emotion = tag
+            .filter(|tag| !layouts::is_continued(tag))
+            .and_then(|tag| self.emotion(index, tag));
+        self.open(index, Some(speaker), emotion);
+        true
+    }
+
+    /// Whether the line is `NAME: ...` with a character of the cast.
+    fn names_a_speaker(&self, line: &str) -> bool {
+        line.split_once(':').is_some_and(|(header, _)| {
+            let header = header.trim();
+            let name = layouts::name_and_tag(header).map_or(header, |(name, _)| name);
+            known(name, self.characters).is_some()
+        })
+    }
+
+    fn read(&mut self, index: usize, line: &str) {
+        if line.is_empty() {
+            return self.close();
+        }
+        if let Some(name) = line
+            .strip_prefix("==")
+            .and_then(|l| l.strip_suffix("=="))
+            .map(str::trim)
+        {
+            return self.heading(index, name);
+        }
+        // `NAME: words` is read the same wherever it stands.
+        if self.names_a_speaker(line) {
+            self.colon_line(index, line);
+            return;
+        }
+        if let Some(place) = layouts::scene_heading(line) {
+            return self.heading(index, place);
+        }
+        if let Some(pause) = line
+            .strip_prefix("(tauko")
+            .and_then(|l| l.strip_suffix(')'))
+        {
+            let seconds = pause.trim().replace(',', ".").parse::<f64>().ok();
+            let seconds =
+                seconds.or_else(|| layouts::pause_seconds(layouts::parenthetical(line)?, false));
+            return self.pause(index, seconds);
+        }
+        if let Some(inside) = layouts::parenthetical(line) {
+            if let Some(seconds) = layouts::pause_seconds(inside, false) {
+                return self.pause(index, Some(seconds));
+            }
+            let lower = inside.to_lowercase();
+            if ["tauko", "pause", "hiljaisuus", "silence"]
+                .iter()
+                .any(|word| lower.contains(word))
+            {
+                return self.pause(index, None);
+            }
+            let waiting = self.awaiting_words();
+            if let Some(cue) = self.cue.as_ref().filter(|_| waiting) {
+                if cue.speaker.is_some() {
+                    let emotion = self.emotion(index, inside);
+                    if let Some(cue) = self.cue.as_mut() {
+                        cue.emotion = emotion;
+                    }
+                }
+                return;
+            }
+            return match &self.cue {
+                Some(Cue { speaker: None, .. }) => {}
+                Some(_) => self.problem(index, Problem::UnclearSpeaker),
+                None => self.problem(index, Problem::Unreadable),
+            };
+        }
+        if self.cue.is_none() {
+            if let Some(seconds) = layouts::pause_seconds(line, true) {
+                return self.pause(index, Some(seconds));
+            }
+        }
+        let dashed = layouts::after_dash(line);
+        if let Some(rest) = dashed.filter(|rest| self.names_a_speaker(rest)) {
+            self.colon_line(index, rest);
+            return;
+        }
+        let attributed = match dashed {
+            Some(rest) => layouts::dash_attribution(rest),
+            None => layouts::quote_attribution(line),
+        };
+        if let Some((words, who)) = attributed {
+            // `Kiire says, "..."`: under a cue it may be what the cued speaker
+            // reports, and with an unknown name it is some other line.
+            let reports = dashed.is_none() && !layouts::starts_quote(line);
+            if !reports || (self.cue.is_none() && known(who.name, self.characters).is_some()) {
+                return self.attributed(index, &words, who);
+            }
+        }
+        if dashed.is_some() || layouts::starts_quote(line) {
+            if self.awaiting_words() {
+                return self.words(index, dashed.unwrap_or(line));
+            }
+            self.close();
+            return self.problem(index, Problem::NoSpeaker);
+        }
+        if self.colon_line(index, line) || self.cue_line(index, line) {
+            return;
+        }
+        if let Some((name, said)) = layouts::dash_separated(line) {
+            let annotated = layouts::name_and_tag(name);
+            if let Some((name, tag)) =
+                annotated.filter(|(n, _)| known(n, self.characters).is_some())
+            {
+                if self.cue.is_some() && name.chars().any(char::is_lowercase) {
+                    // It may as well be the cued speaker calling someone.
+                    return self.problem(index, Problem::UnclearSpeaker);
+                }
+                let emotion = tag.and_then(|tag| self.emotion(index, tag));
+                return self.line(name, said, emotion, index);
+            }
+        }
+        if layouts::looks_like_cue(line) {
+            let name = layouts::name_and_tag(line).map_or(line, |(name, _)| name);
+            self.problem(index, Problem::UnknownCharacter(name.into()));
+            return self.open(index, None, None);
+        }
+        self.words(index, line);
+    }
+}
+
+/// Read pasted dialogue. Either every line that says something becomes part of
+/// a row or nothing is returned; `row` in an error is the input line.
+///
+/// - One line each: `NAME: text`, `NAME (tag): text`, `NAME - text`.
+/// - A name on its own line, then the words on the lines after it, with an
+///   optional `(tag)` line between. A blank line ends the words.
+/// - `- text, NAME says.` and `"text," NAME says.` (Finnish verbs too).
+/// - Places: `== set ==`, `INT. PARK - DAY`, `KOHTAUS 1 – PUISTO`,
+///   `Paikka: puisto`.
+/// - Pauses: `(tauko 1,5)`, `(pause 2 s)`, `Two seconds of silence.`
+///
+/// Names and sets match ignoring case. A line whose speaker is not plain is an
+/// error, never a guess.
 pub fn parse_rows(
     text: &str,
     characters: &[String],
@@ -321,87 +641,27 @@ pub fn parse_rows(
     if text.len() > MAX_STORY_BYTES {
         return Err(vec![whole(Problem::TooLarge)]);
     }
-    let mut rows = Vec::new();
-    let mut errors = Vec::new();
+    let mut reader = Reader {
+        characters,
+        sets,
+        rows: Vec::new(),
+        errors: Vec::new(),
+        cue: None,
+    };
     for (index, raw) in text.lines().enumerate() {
-        let line = raw.trim().trim_start_matches('\u{feff}');
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(name) = line
-            .strip_prefix("==")
-            .and_then(|l| l.strip_suffix("=="))
-            .map(str::trim)
-        {
-            match known(name, sets) {
-                Some(set) => rows.push(Row::Scene { set: set.clone() }),
-                None => errors.push(at(index, Problem::UnknownSet(name.into()))),
-            }
-            continue;
-        }
-        if let Some(pause) = line
-            .strip_prefix("(tauko")
-            .and_then(|l| l.strip_suffix(')'))
-        {
-            match pause.trim().replace(',', ".").parse::<f64>() {
-                Ok(seconds) if (MIN_PAUSE_SECONDS..=MAX_HOLD_SECONDS).contains(&seconds) => {
-                    rows.push(Row::Pause { seconds })
-                }
-                _ => errors.push(at(index, Problem::BadPause)),
-            }
-            continue;
-        }
-        let Some((header, said)) = line.split_once(':') else {
-            errors.push(at(index, Problem::Unreadable));
-            continue;
-        };
-        let header = header.trim();
-        let annotated = if header.contains('(') {
-            split_annotation(header, '(', ')').map(Some)
-        } else if header.contains('[') {
-            split_annotation(header, '[', ']').map(Some)
-        } else {
-            Ok(None)
-        };
-        let Ok(annotated) = annotated else {
-            errors.push(at(index, Problem::Unreadable));
-            continue;
-        };
-        let (name, tag) = annotated.map_or((header, None), |(n, t)| (n, Some(t)));
-        let emotion = match tag {
-            None => None,
-            Some(tag) => {
-                let tag = tag.to_lowercase();
-                let id = EMOTION_WORDS
-                    .iter()
-                    .find(|(word, id)| *word == tag || *id == tag)
-                    .map(|(_, id)| id.to_string());
-                if id.is_none() {
-                    errors.push(at(index, Problem::UnknownEmotion(tag)));
-                }
-                id
-            }
-        };
-        let speaker = match known(name, characters) {
-            Some(id) => id.clone(),
-            None => {
-                errors.push(at(index, Problem::UnknownCharacter(name.into())));
-                continue;
-            }
-        };
-        let said = said.trim();
-        if said.is_empty() {
-            errors.push(at(index, Problem::EmptyText));
-        }
-        rows.push(Row::Line {
-            speaker,
-            text: said.into(),
-            emotion,
-        });
+        reader.read(
+            index,
+            raw.trim().trim_start_matches('\u{feff}').trim_start(),
+        );
     }
+    reader.close();
+    let Reader {
+        rows, mut errors, ..
+    } = reader;
     if errors.is_empty() {
         Ok(rows)
     } else {
+        errors.sort_by_key(|e| e.row);
         Err(errors)
     }
 }

@@ -7,25 +7,25 @@ Edits: missing items + extra items + wrong fields against `cases.json` (a proxy 
 | Case | Items | Rule edits | Rule flagged lines | Model edits | Model altered lines | Model validation | Model s | Tokens in/out |
 |---|---|---|---|---|---|---|---|---|
 | fi-01-tidy | 6 | 0 | 0 | 2 | 0 | ok | 8.2 | 458/154 |
-| fi-02-loose-tags | 5 | 5 | 5 | 4 | 0 | ok | 9.1 | 490/148 |
-| fi-03-screenplay | 5 | 5 | 10 | 0 | 0 | ok | 10.0 | 473/151 |
-| fi-04-quotes | 4 | 4 | 3 | 2 | 0 | ok | 11.2 | 471/159 |
-| fi-05-dashes | 6 | 6 | 5 | 2 | 0 | ok | 10.9 | 477/184 |
+| fi-02-loose-tags | 5 | 1 | 1 | 4 | 0 | ok | 9.1 | 490/148 |
+| fi-03-screenplay | 5 | 0 | 0 | 0 | 0 | ok | 10.0 | 473/151 |
+| fi-04-quotes | 4 | 2 | 1 | 2 | 0 | ok | 11.2 | 471/159 |
+| fi-05-dashes | 6 | 2 | 1 | 2 | 0 | ok | 10.9 | 477/184 |
 | fi-06-actions | 6 | 4 | 4 | 1 | 0 | ok | 11.5 | 447/181 |
 | fi-07-unknown | 4 | 1 | 1 | 1 | 0 | rejected | 8.3 | 439/123 |
 | en-01-tidy | 5 | 0 | 0 | 2 | 0 | ok | 8.0 | 439/130 |
-| en-02-loose-tags | 5 | 5 | 5 | 0 | 0 | ok | 11.1 | 461/161 |
-| en-03-screenplay | 5 | 5 | 10 | 3 | 0 | rejected | 8.8 | 449/141 |
-| en-04-quotes | 4 | 4 | 3 | 4 | 0 | ok | 9.5 | 443/156 |
-| en-05-dashes | 6 | 6 | 5 | 2 | 0 | ok | 9.4 | 460/173 |
+| en-02-loose-tags | 5 | 1 | 1 | 0 | 0 | ok | 11.1 | 461/161 |
+| en-03-screenplay | 5 | 0 | 0 | 3 | 0 | rejected | 8.8 | 449/141 |
+| en-04-quotes | 4 | 2 | 1 | 4 | 0 | ok | 9.5 | 443/156 |
+| en-05-dashes | 6 | 2 | 1 | 2 | 0 | ok | 9.4 | 460/173 |
 | en-06-actions | 6 | 0 | 0 | 1 | 0 | ok | 8.8 | 436/176 |
 | en-07-unknown | 4 | 1 | 1 | 1 | 0 | rejected | 5.4 | 429/113 |
 
 | Language | Cases | Items | Rule edits | Rule flagged lines | Rule exact cases | Model edits | Model altered lines | Model rejected | Model exact cases | Hybrid edits | Model s |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| all | 14 | 71 | 46 | 52 | 3 | 25 | 0 | 3 | 2 | 20 | 130.5 |
-| en | 7 | 35 | 21 | 24 | 2 | 13 | 0 | 2 | 1 | 10 | 61.1 |
-| fi | 7 | 36 | 25 | 28 | 1 | 12 | 0 | 1 | 1 | 10 | 69.4 |
+| all | 14 | 71 | 16 | 12 | 5 | 25 | 0 | 3 | 2 | 17 | 130.5 |
+| en | 7 | 35 | 6 | 4 | 3 | 13 | 0 | 2 | 1 | 7 | 61.1 |
+| fi | 7 | 36 | 10 | 8 | 2 | 12 | 0 | 1 | 1 | 10 | 69.4 |
 
 ## Validator messages
 

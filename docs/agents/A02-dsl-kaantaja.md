@@ -143,6 +143,17 @@ paikannetut virheet, esimerkit ja SceneSpec-sopimus A04:lle.
   hyväksyminen odottaa sitä.
 - Seuraavaksi: sääntöjen laajennus README:n suosituksen mukaan ja vertailun uusinta.
 
+### A02 / repliikkien liittäminen — 2.1.2027
+- Tila: review (haara `feat/repliikkien-liittaminen`, PR #368:n päällä; ei yhdistetty)
+- Omistaja: A02
+- Tehty: `dialogue::parse_rows` lukee yleisimmät muut käsikirjoitusasettelut
+  ([story-format.md](../story-format.md)); uusi `dialogue/layouts.rs`. Aiemmin
+  hyväksytyt muodot luetaan ennallaan. Työpöydällä vain virhetekstit ja ohjerivi.
+- Tarkistettu: `cargo fmt --all --check`, `check`, `clippy -D warnings`, `test`
+  (työtila, macOS paikallisesti); uudet testit `tests/dialogue_layouts.rs`.
+  K40-aineisto: säännöt 46 → 16 editsiä.
+- Tekemättä: kerronta- ja liikerivit; graafista sovellusta ei ajettu.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A02. Lue `AGENTS.md`, `docs/agents/README.md` ja

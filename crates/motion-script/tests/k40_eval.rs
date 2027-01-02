@@ -330,25 +330,40 @@ fn controlled(case: &Case, line: &str) -> Option<Vec<Value>> {
     )
 }
 
-/// The existing rule parsers, line by line: the pasted-dialogue reader, and for
-/// English lines it rejects, controlled English. Returns items and the number of
-/// lines neither could read (those are shown to the user).
+/// The existing rule parsers on the whole text. The pasted-dialogue reader takes
+/// all lines or none, so lines it names are blanked until it accepts the rest;
+/// those are shown to the user. An English line it names is first offered to
+/// controlled English. Returns items and the number of lines neither could read.
 fn rules(case: &Case) -> (Vec<Value>, usize) {
     let characters: Vec<String> = case.cast.clone();
     let sets: Vec<String> = SETS.iter().map(|s| s.to_string()).collect();
-    let mut items = Vec::new();
-    let mut flagged = 0;
-    for line in case.text.lines().filter(|l| !l.trim().is_empty()) {
-        match parse_rows(line, &characters, &sets) {
-            Ok(rows) => items.extend(rows.iter().map(row_item)),
-            Err(_) => match (case.language == "en")
-                .then(|| controlled(case, line))
-                .flatten()
-            {
-                Some(more) => items.extend(more),
-                None => flagged += 1,
-            },
+    let lines: Vec<&str> = case.text.lines().collect();
+    let mut rejected: BTreeMap<usize, Option<Vec<Value>>> = BTreeMap::new();
+    loop {
+        let mut text = lines.clone();
+        for index in rejected.keys() {
+            text[*index] = "";
         }
+        let Err(errors) = parse_rows(&text.join("\n"), &characters, &sets) else {
+            break;
+        };
+        for index in errors.iter().filter_map(|e| e.row) {
+            rejected.entry(index).or_insert_with(|| {
+                (case.language == "en")
+                    .then(|| controlled(case, lines[index]))
+                    .flatten()
+            });
+        }
+    }
+    let flagged = rejected.values().filter(|r| r.is_none()).count();
+    let mut items = Vec::new();
+    let mut from = 0;
+    let ends = rejected.iter().map(|(i, more)| (*i, more.clone()));
+    for (end, more) in ends.chain([(lines.len(), None)]) {
+        let rows = parse_rows(&lines[from..end].join("\n"), &characters, &sets).unwrap();
+        items.extend(rows.iter().map(row_item));
+        items.extend(more.into_iter().flatten());
+        from = end + 1;
     }
     (items, flagged)
 }

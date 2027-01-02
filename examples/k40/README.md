@@ -7,8 +7,9 @@ mallittomana**: mallia ei ole kytketty työpöytäsovellukseen, eikä CI tarvits
 
 - **Aineisto** `cases.json`: 14 tätä varten kirjoitettua tekstiä (7 suomeksi, 7
   englanniksi) ja niiden odotettu rakenne (kohtaus, repliikki, tauko, toiminta).
-- **Säännöt**: nykyinen `dialogue::parse_rows` rivi kerrallaan; englannin riville,
-  jonka se hylkää, vielä `controlled_language::interpret_en`. Tämä on sääntöjen
+- **Säännöt**: nykyinen `dialogue::parse_rows` koko tekstille. Se ottaa kaikki
+  rivit tai ei mitään, joten sen nimeämät rivit tyhjennetään, kunnes loppu kelpaa.
+  Englannin hylätylle riville vielä `controlled_language::interpret_en`. Tämä on sääntöjen
   hyväksi: sovelluksessa nämä ovat erillisiä kenttiä.
 - **Malli**: `prompt.txt` ja JSON-kaaviolla rajattu vastaus (`run_model.py`),
   lämpötila 0. Kehotetta ei säädetty tulosten perusteella.
@@ -17,9 +18,31 @@ mallittomana**: mallia ei ole kytketty työpöytäsovellukseen, eikä CI tarvits
 - **Edits** = puuttuvat + ylimääräiset kohdat + väärät kentät. Se on korjaustyön
   sijaismitta. Ihmisen aikaa ei ole mitattu: [human-time-sheet.md](human-time-sheet.md).
 
-## Tulokset
+## Sääntöjen laajennus (suosituksen kohta 1 toteutettu)
 
-Koko taulukot ja ajon tiedot: [results.md](results.md). 14 tekstiä, 71 odotettua kohtaa:
+`parse_rows` lukee nyt myös nimen omalla rivillään, viiva- ja lainausmuodon, jossa
+puhuja nimetään, kohtausotsikot, taukofraasit ja tunnesanojen taivutuksia.
+Samat 14 tekstiä, sama pisteytys:
+
+| | Säännöt ennen | Säännöt nyt |
+|---|---|---|
+| Edits yhteensä (suomi / englanti) | 46 (25 / 21) | 16 (10 / 6) |
+| Näkyvästi merkityt rivit | 52 | 12 |
+| Tekstit ilman yhtään korjausta | 3 | 5 |
+| Säännöt, malli vain jos rivejä merkitään | 20 | 17 |
+
+Aineisto oli tiedossa sääntöjä laajennettaessa, joten nämä luvut ovat sääntöjen
+eduksi. Muut syötteet testataan `crates/motion-script/tests/dialogue_layouts.rs`:ssä.
+Jäljelle jäävät erot: kerronta ja liikerivit, jotka repliikkilista ei tue, vapaat
+tunnekuvaukset (”completely taken aback”), `NIMI: – repliikki` säilyttää viivan
+(aiemmin hyväksytyt syötteet luetaan ennallaan) ja tuntematon hahmo.
+
+Alla oleva K40-vertailu ja suositus kuvaavat tilannetta ennen laajennusta;
+`results.md` on ajettu nykyisillä säännöillä.
+
+## Tulokset ennen laajennusta
+
+Nykyiset taulukot ja ajon tiedot: [results.md](results.md). 14 tekstiä, 71 odotettua kohtaa:
 
 | | Säännöt | Malli | Säännöt, malli vain jos rivejä merkitään |
 |---|---|---|---|
@@ -101,6 +124,6 @@ pysäyttää sen ajon lopuksi.
   Luvut eivät kerro, kuinka usein käyttäjät kirjoittavat mitäkin muotoa.
 - Yksi malli, yksi kvantisointi, yksi kone, yksi kehote. Suomea osaavampia tai
   pienempiä malleja ei verrattu.
-- Sääntöpuoli ajetaan rivi kerrallaan; sovellus näyttää virheet samoin riveittäin,
-  mutta lisää liitetyn tekstin vasta, kun kaikki rivit ovat kelvollisia.
+- Sovellus näyttää virheet riveittäin ja lisää liitetyn tekstin vasta, kun kaikki
+  rivit ovat kelvollisia.
 - Puhetta, ajoitusta ja kuvan laatua ei arvioitu.

@@ -262,18 +262,26 @@ fn problem_text(problem: &Problem) -> String {
     match problem {
         Problem::NoLines => "Kirjoita vähintään yksi repliikki.".into(),
         Problem::Title => "Anna jaksolle nimi, enintään 120 merkkiä.".into(),
-        Problem::EmptyText => "Repliikin teksti puuttuu.".into(),
+        Problem::EmptyText => {
+            "Repliikin teksti puuttuu. Kirjoita se nimen perään tai heti seuraavalle riville."
+                .into()
+        }
         Problem::TextTooLong(length) => format!(
             "Repliikissä on {length} merkkiä, enintään {MAX_LINE_CHARS}. Jaa se useaksi repliikiksi."
         ),
         Problem::UnknownCharacter(name) if name.is_empty() => "Valitse puhuja.".into(),
         Problem::UnknownCharacter(name) => format!("Tuntematon hahmo {name}."),
+        Problem::UnknownSet(name) if name.is_empty() => {
+            "Kohtauksen paikka puuttuu. Kirjoita se otsikkoon, esim. == kahvila ==.".into()
+        }
         Problem::UnknownSet(name) => format!("Tuntematon paikka {name}."),
         Problem::UnknownEmotion(name) => format!(
             "Tuntematon tunne {name}. Käytä: {}.",
             EMOTIONS.map(dialogue::emotion_word).join(", ")
         ),
-        Problem::BadPause => "Tauon on oltava 0,1–10 sekuntia.".into(),
+        Problem::BadPause => {
+            "Tauon on oltava 0,1–10 sekuntia. Kirjoita pituus numerona, esim. (tauko 1,5).".into()
+        }
         Problem::EmptyScene => "Kohtauksessa ei ole yhtään repliikkiä.".into(),
         Problem::SceneWithoutSpeaker => "Kohtauksessa on vain taukoja; lisää repliikki.".into(),
         Problem::TooManyLinesInScene(max) => {
@@ -290,8 +298,14 @@ fn problem_text(problem: &Problem) -> String {
             format!("Kohtauksessa voi puhua enintään {max} hahmoa.")
         }
         Problem::Unreadable => {
-            "Riviä ei tunnistettu. Käytä muotoa HAHMO: repliikki, == paikka == tai (tauko 1,5)."
+            "Riviä ei tunnistettu. Käytä muotoa HAHMO: repliikki, == paikka == tai (tauko 1,5). Liikkeitä ja kerrontaa ei voi liittää: poista sellainen rivi."
                 .into()
+        }
+        Problem::NoSpeaker => {
+            "Puhuja puuttuu. Kirjoita rivin alkuun hahmon nimi: HAHMO: repliikki.".into()
+        }
+        Problem::UnclearSpeaker => {
+            "Puhuja on epäselvä. Kirjoita rivin alkuun HAHMO: tai yhdistä rivi edelliseen.".into()
         }
         Problem::TooLarge => "Teksti ylittää 64 KiB:n rajan.".into(),
     }
@@ -519,7 +533,7 @@ impl Studio {
         let editor = &mut self.line_editor;
         egui::CollapsingHeader::new("Liitä valmis vuoropuhelu").show(ui, |ui| {
             ui.weak(format!(
-                "Rivi on muotoa HAHMO: repliikki tai HAHMO (vihainen): repliikki. Myös == paikka == ja (tauko 1,5) käyvät. Hahmot: {}.",
+                "Kirjoita HAHMO: repliikki tai HAHMO (vihainen): repliikki. Nimi voi olla myös omalla rivillään repliikin yläpuolella. Myös == paikka == ja (tauko 1,5) käyvät. Hahmot: {}.",
                 characters.join(", ")
             ));
             if ui
