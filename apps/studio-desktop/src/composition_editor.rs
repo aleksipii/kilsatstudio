@@ -23,7 +23,7 @@ pub fn ui(
     let mut remove_background = None;
     for (index, key) in value.background_keys.iter_mut().enumerate() {
         ui.push_id(("background", index), |ui| {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label(format!("Avainruutu {} · sekuntia", index + 1));
                 ui.add(egui::DragValue::new(&mut key.at).speed(0.1))
                     .named(format!("Avainruutu {}: aika (s)", index + 1));
@@ -31,7 +31,7 @@ pub fn ui(
                     remove_background = Some(index);
                 }
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Väri");
                 ui.add(
                     crate::a11y::line(&mut key.color)
@@ -75,7 +75,7 @@ pub fn ui(
     }
     ui.small("Käytä #RRGGBB-värejä ja erillisiä, kasvavia aikoja välillä 0–kohtauksen kesto. Käytä asetuksia tallentaa taustamuutokset yhdessä; Kumoa palauttaa edellisen käsikirjoituksen.");
     ui.separator();
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         ui.label("Häivytys sisään / ulos (sekuntia)");
         ui.add(egui::DragValue::new(&mut value.fade_in).speed(0.1))
             .named("Häivytys sisään (s)");
@@ -93,7 +93,7 @@ pub fn ui(
         let mut remove = None;
         for (index, key) in value.camera.iter_mut().enumerate() {
             ui.push_id(index, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Aika");
                     ui.add(egui::DragValue::new(&mut key.at).speed(0.1))
                         .named("Aika");
@@ -101,7 +101,7 @@ pub fn ui(
                         remove = Some(index);
                     }
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("X");
                     ui.add(egui::DragValue::new(&mut key.x)).named("X");
                     ui.label("Y");
@@ -150,7 +150,7 @@ pub fn ui(
             visible: true,
         });
         let mut changed = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             changed |= ui.checkbox(&mut layer.visible, actor).changed();
             ui.label("Taso");
             changed |= ui
@@ -167,7 +167,7 @@ pub fn ui(
 fn outgoing_transition_ui(ui: &mut egui::Ui, transition: &mut Transition, is_last_scene: bool) {
     ui.label("Siirtymä seuraavaan kohtaukseen");
     let crossfade = matches!(transition, Transition::Crossfade { .. });
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         if ui.selectable_label(!crossfade, "Leikkaus").clicked() {
             *transition = Transition::Cut;
         }
@@ -183,7 +183,7 @@ fn outgoing_transition_ui(ui: &mut egui::Ui, transition: &mut Transition, is_las
         }
     });
     if let Transition::Crossfade { duration } = transition {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.label("Limitys (sekuntia)");
             ui.add(egui::DragValue::new(duration).speed(0.05))
                 .named("Limitys (sekuntia)");

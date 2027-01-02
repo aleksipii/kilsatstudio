@@ -11,7 +11,9 @@ pub(crate) const MIN_TARGET: f32 = 28.0;
 
 /// A single-line text field at least [`MIN_TARGET`] tall.
 pub(crate) fn line(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
-    egui::TextEdit::singleline(text).min_size(egui::vec2(0.0, MIN_TARGET))
+    egui::TextEdit::singleline(text)
+        .min_size(egui::vec2(0.0, MIN_TARGET))
+        .vertical_align(egui::Align::Center)
 }
 
 pub(crate) trait Named {
@@ -76,10 +78,13 @@ pub(crate) fn window<R>(
         return None;
     }
     let mut close = false;
+    // Opens in the middle, not over the toolbar's corner; it can be moved.
     let window = configure(
         egui::Window::new(title.to_owned())
             .title_bar(false)
-            .collapsible(false),
+            .collapsible(false)
+            .pivot(egui::Align2::CENTER_CENTER)
+            .default_pos(ctx.screen_rect().center()),
     );
     let shown = window.show(ctx, |ui| {
         ui.horizontal(|ui| {
