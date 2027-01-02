@@ -212,6 +212,18 @@ fn a_failing_episode_does_not_stop_the_queue_and_a_bad_ledger_does() {
 }
 
 #[test]
+fn a_finished_queue_frees_the_folder_while_a_copy_of_its_lock_handle_lives() {
+    let folder = Folder::new("lock");
+    let lock = FolderLock::take(&folder.0).unwrap();
+    // What a process being started on another thread holds until its exec.
+    let copy = lock.0.try_clone().unwrap();
+    assert!(FolderLock::take(&folder.0).is_err());
+    drop(lock);
+    FolderLock::take(&folder.0).unwrap();
+    drop(copy);
+}
+
+#[test]
 fn the_studio_runs_the_queue_off_the_ui_thread() {
     let folder = Folder::new("ui");
     let mut studio = Studio::default();

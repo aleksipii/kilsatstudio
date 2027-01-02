@@ -404,12 +404,30 @@ fn episode(
     result
 }
 
+/// The batch folder's lock, held while a queue runs in the folder.
+struct FolderLock(fs::File);
+
+impl FolderLock {
+    fn take(folder: &Path) -> Result<Self, String> {
+        let file = fs::File::create(folder.join(LOCK)).map_err(io)?;
+        file.try_lock()
+            .map_err(|_| "Toinen vientijono käyttää tätä kansiota")?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for FolderLock {
+    /// Closing the file is not enough: a process being started on another
+    /// thread holds a copy of the handle, and with it the lock, until its exec.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
 /// Runs the queue. A failed episode does not stop the rest; cancel does.
 fn run(job: &Job, status: &Mutex<Progress>, export: &Export) -> Result<(), String> {
     fs::create_dir_all(&job.folder).map_err(io)?;
-    let lock = fs::File::create(job.folder.join(LOCK)).map_err(io)?;
-    lock.try_lock()
-        .map_err(|_| "Toinen vientijono käyttää tätä kansiota")?;
+    let _lock = FolderLock::take(&job.folder)?;
     // Left by a run that was killed; ours alone while the lock is held.
     for entry in fs::read_dir(&job.folder).map_err(io)?.flatten() {
         if entry.file_name().to_string_lossy().starts_with(WORK_PREFIX)
