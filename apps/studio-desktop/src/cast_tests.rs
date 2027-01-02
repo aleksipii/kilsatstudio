@@ -267,3 +267,106 @@ fn image_characters_and_unreadable_files_are_refused() {
         second.status
     );
 }
+
+fn found(studio: &Studio) -> Vec<(String, motion_script::CastAspect, bool)> {
+    studio
+        .cast_differences()
+        .into_iter()
+        .map(|d| (d.actor.clone(), d.aspect, d.intentional()))
+        .collect()
+}
+
+#[test]
+fn continuity_reports_changes_and_an_exception_is_one_undo_step_that_persists() {
+    use motion_script::CastAspect::{Appearance, Voice};
+    let folder = Folder::new("continuity");
+    let cast = folder.file("näyttelijät.kilsat");
+    first_episode().save_cast(&cast);
+
+    let mut second = studio();
+    second.import_cast(&cast);
+    second.check_cast(&cast);
+    assert_eq!(found(&second), vec![], "{}", second.status);
+
+    // A new costume and a new voice.
+    let dressed = character_builder_panel::dress_in_source(
+        &second.source,
+        "AINO",
+        &Recipe {
+            top_color: [10, 200, 10],
+            ..slim()
+        },
+    )
+    .unwrap();
+    second.apply_structure(Ok(dressed));
+    second.character_builder.remember(
+        "AINO",
+        Recipe {
+            top_color: [10, 200, 10],
+            ..slim()
+        },
+    );
+    set_voice(&mut second, "EMMA", "af_sky");
+    assert_eq!(
+        found(&second),
+        vec![
+            ("AINO".into(), Appearance, false),
+            ("EMMA".into(), Voice, false),
+        ]
+    );
+    let message = second.cast_differences()[0].message.clone();
+    assert!(message.contains("yläosan väri"), "{message}");
+
+    // Accepting the costume leaves the voice warning, as one undo step.
+    let before = second.source.clone();
+    let costume = second.cast_differences()[0].clone();
+    second.set_cast_exception(&costume, true);
+    let marked = second.source.clone();
+    assert_eq!(
+        found(&second),
+        vec![
+            ("AINO".into(), Appearance, true),
+            ("EMMA".into(), Voice, false),
+        ],
+        "{}",
+        second.status
+    );
+    second.undo_edit(false);
+    assert_eq!(second.source, before);
+    second.undo_edit(true);
+    assert_eq!(second.source, marked);
+
+    // Saved in the ordinary format and still there after reopening.
+    let saved = folder.file("jakso2.kilsat");
+    assert!(second.save_as(saved.to_string_lossy().into_owned()));
+    assert_eq!(
+        motion_project::load(&saved).unwrap().source,
+        second.source,
+        "{}",
+        second.status
+    );
+    let mut reopened = studio();
+    reopened.open_path(saved.to_string_lossy().into_owned());
+    reopened.check_cast(&cast);
+    assert_eq!(found(&reopened), found(&second), "{}", reopened.status);
+
+    // Withdrawing it warns again.
+    let costume = reopened.cast_differences()[0].clone();
+    reopened.set_cast_exception(&costume, false);
+    assert!(!found(&reopened)[0].2, "{}", reopened.status);
+}
+
+#[test]
+fn an_unreadable_cast_opens_no_continuity_check() {
+    let folder = Folder::new("continuity-broken");
+    let broken = folder.file("rikki.kilsat");
+    std::fs::write(&broken, b"ei projekti").unwrap();
+    let mut studio = studio();
+    studio.check_cast(&broken);
+    assert!(studio.cast_check.is_none());
+    assert!(
+        studio.status.contains("Jatkuvuutta ei voitu tarkistaa"),
+        "{}",
+        studio.status
+    );
+}

@@ -281,6 +281,18 @@ oma ääntämys samalle sanalle, se säilyy.
 Tuonti on kopio, joten muut jaksot eivät muutu. Kun tallennat vanhan
 näyttelijätiedoston päälle, aiempi säilyy samassa kansiossa nimellä
 `näyttelijät (versio 1).kilsat`. Näyttelijätiedosto ei korvaa jaksoa.
+
+Jatkuvuuden tarkistus:
+
+1. Paina Tarkista jatkuvuus… ja valitse näyttelijätiedosto. Lista näyttää
+   hahmot, joiden ulkoasu tai ääni eroaa tiedostosta. Hahmot yhdistetään
+   tunnuksen mukaan.
+2. Jos ero on tahallinen, paina Merkitse tarkoitukselliseksi. Muut varoitukset
+   säilyvät. Peru poikkeus tai Kumoa palauttaa varoituksen.
+
+Poikkeus tallentuu käsikirjoituksen loppuun `# koeta-poikkeus`-kommenttina, joten
+projektimuoto ei muutu. Jos ulkoasu, ääni tai näyttelijätiedosto muuttuu vielä,
+varoitus palaa. Tarkistus ei vertaa saman jakson kohtauksia keskenään.
 Kuvatiedostoihin perustuvia hahmoja ei voi vielä siirtää, eivätkä hahmoihin
 kiinnitetyt kuvitustasot, äänitteet tai lavastus tule mukana.
 

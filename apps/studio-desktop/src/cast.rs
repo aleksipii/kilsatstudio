@@ -6,11 +6,18 @@
 //! keep working. Importing is one undo step and copies the characters: other
 //! episodes never change. Saving over an earlier cast file first keeps it as
 //! `<name> (versio N).kilsat`.
+//!
+//! The same file also serves as the series reference (K29): "Tarkista
+//! jatkuvuus" lists where this episode's characters look or sound different,
+//! and a difference can be marked intentional (`motion_script::compare_cast`).
 use super::{character_builder_panel, file_dialog, status, Studio, MAX_SOURCE_BYTES};
+use crate::a11y::Named;
 use crate::file_dialog::Purpose;
 use eframe::egui;
+use motion_library::character_builder::{build_character, Recipe};
 use motion_project::ProjectDocument;
-use motion_script::{Character, Script};
+use motion_script::{CastAspect, CastDifference, Character, Script};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Id of the only scene of a cast file; also how one is recognised.
@@ -43,7 +50,7 @@ fn refuse_textures<'a>(
 /// spoken forms of words, which are part of how the voices sound.
 fn cast_project(
     script: &Script,
-    recipes: std::collections::BTreeMap<String, motion_library::character_builder::Recipe>,
+    recipes: BTreeMap<String, Recipe>,
 ) -> Result<ProjectDocument, String> {
     if script.characters.is_empty() {
         return Err("Jaksossa ei ole vielä yhtään hahmoa.".into());
@@ -196,7 +203,188 @@ fn merge(source: &str, cast: &Script, scene_index: usize) -> Result<Merged, Stri
     })
 }
 
+/// The saved cast an open continuity check compares against.
+pub(crate) struct Check {
+    name: String,
+    cast: Script,
+    recipes: BTreeMap<String, Recipe>,
+}
+
+/// The builder choices that differ between two recipes, in Finnish.
+fn changed_parts(own: &Recipe, cast: &Recipe) -> Vec<&'static str> {
+    macro_rules! changed {
+        ($($field:ident => $label:literal),+) => {
+            [$((own.$field != cast.$field, $label)),+]
+        };
+    }
+    changed!(
+        body => "vartalo", height => "pituus", head => "pään muoto", head_size => "pään koko",
+        hair => "hiukset", hair_color => "hiusten väri", eyes => "silmät", glasses => "silmälasit",
+        facial_hair => "parta", skin_color => "ihon väri", top => "yläosa",
+        top_color => "yläosan väri", legs => "alaosa", legs_color => "alaosan väri",
+        shoe_color => "kenkien väri", hat => "päähine", neckwear => "kaulakoriste",
+        accessory_color => "asusteiden väri"
+    )
+    .into_iter()
+    .filter_map(|(differs, label)| differs.then_some(label))
+    .collect()
+}
+
 impl Studio {
+    /// Start comparing the episode with the cast (or episode) file at `path`.
+    pub(crate) fn check_cast(&mut self, path: &Path) {
+        let loaded = motion_project::load(path)
+            .map_err(|e| e.to_string())
+            .and_then(|file| {
+                let cast = motion_script::parse(&file.source).map_err(|e| e.to_string())?;
+                if cast.characters.is_empty() {
+                    return Err("Tiedostossa ei ole yhtään hahmoa.".into());
+                }
+                Ok(Check {
+                    name: path
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned(),
+                    cast,
+                    recipes: file.character_recipes,
+                })
+            });
+        match loaded {
+            Ok(check) => {
+                self.cast_check = Some(check);
+                let count = self.cast_differences().len();
+                self.set_status(
+                    format!("Jatkuvuus tarkistettu: {count} eroa näyttelijätiedostoon."),
+                    status::Severity::Info,
+                );
+            }
+            Err(error) => self.set_error(format!("Jatkuvuutta ei voitu tarkistaa: {error}")),
+        }
+    }
+
+    /// Current differences, with the changed builder parts named when both
+    /// looks come from the character builder.
+    pub(crate) fn cast_differences(&self) -> Vec<CastDifference> {
+        let (Some(check), Some(script)) = (&self.cast_check, &self.script) else {
+            return Vec::new();
+        };
+        let mut found = motion_script::compare_cast(script, &check.cast, &self.source);
+        if found.iter().any(|d| d.aspect == CastAspect::Appearance) {
+            let own = self.character_builder.recipes_for(script);
+            for difference in &mut found {
+                let id = &difference.actor;
+                if difference.aspect != CastAspect::Appearance {
+                    continue;
+                }
+                // A recipe only describes a look that it still builds.
+                let builds = |recipe: &Recipe, script: &Script| {
+                    build_character(id, recipe)
+                        .ok()
+                        .is_some_and(|built| script.characters[id].rig.as_ref() == Some(&built))
+                };
+                let (Some(a), Some(b)) = (own.get(id), check.recipes.get(id)) else {
+                    continue;
+                };
+                let parts = changed_parts(a, b);
+                if !parts.is_empty() && builds(a, script) && builds(b, &check.cast) {
+                    difference
+                        .message
+                        .push_str(&format!(" Muuttunut: {}.", parts.join(", ")));
+                }
+            }
+        }
+        found
+    }
+
+    /// Mark `difference` intentional, or withdraw that, as one undo step.
+    pub(crate) fn set_cast_exception(&mut self, difference: &CastDifference, intentional: bool) {
+        if !self.editing_idle() {
+            return;
+        }
+        let source = if intentional {
+            motion_script::allow_cast_difference(&self.source, difference)
+        } else {
+            motion_script::withdraw_cast_exception(
+                &self.source,
+                &difference.actor,
+                difference.aspect,
+            )
+        };
+        self.apply_structure(Ok(source.clone()));
+        if self.source == source {
+            let done = if intentional {
+                "Ero merkitty tarkoitukselliseksi."
+            } else {
+                "Poikkeus poistettu."
+            };
+            self.set_status(
+                format!("{done} Kumoa palauttaa edellisen."),
+                status::Severity::Success,
+            );
+        }
+    }
+
+    pub(crate) fn cast_check_ui(&mut self, ui: &mut egui::Ui) {
+        let Some(check) = &self.cast_check else {
+            return;
+        };
+        let heading = format!("Jatkuvuus: vertailu tiedostoon {}", check.name);
+        let compared = self.script.as_ref().map(|script| {
+            script
+                .characters
+                .keys()
+                .filter(|id| check.cast.characters.contains_key(*id))
+                .count()
+        });
+        let differences = self.cast_differences();
+        let mut close = false;
+        let mut choice = None;
+        ui.group(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(heading);
+                close = ui.button("Sulje tarkistus").clicked();
+            });
+            match compared {
+                None => {
+                    ui.label("Korjaa ensin käsikirjoituksen virheet.");
+                }
+                Some(0) => {
+                    ui.label("Jaksossa ja tiedostossa ei ole yhtään samannimistä hahmoa.");
+                }
+                Some(count) if differences.is_empty() => {
+                    ui.label(format!("Ei eroja ({count} hahmoa verrattu)."));
+                }
+                Some(_) => {}
+            }
+            for difference in &differences {
+                let intentional = difference.intentional();
+                let (mark, action) = if intentional {
+                    ("Tarkoituksellinen", "Peru poikkeus")
+                } else {
+                    ("Varoitus", "Merkitse tarkoitukselliseksi")
+                };
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("{mark}. {}", difference.message));
+                    let name = format!(
+                        "{action}: {} {}",
+                        difference.actor,
+                        difference.aspect.label().to_lowercase()
+                    );
+                    if ui.button(action).named(name).clicked() {
+                        choice = Some((difference.clone(), !intentional));
+                    }
+                });
+            }
+        });
+        if let Some((difference, intentional)) = choice {
+            self.set_cast_exception(&difference, intentional);
+        }
+        if close {
+            self.cast_check = None;
+        }
+    }
+
     pub(crate) fn cast_buttons_ui(&mut self, ui: &mut egui::Ui) {
         if ui
             .button("Tallenna näyttelijät…")
@@ -216,6 +404,18 @@ impl Studio {
             let current = self.script_path.clone();
             if let Some(path) = self.pick_cast(Purpose::Open, &current) {
                 self.import_cast(&path);
+            }
+        }
+        if ui
+            .button("Tarkista jatkuvuus…")
+            .on_hover_text(
+                "Vertaa jakson hahmojen ulkoasua ja ääniä näyttelijätiedostoon. Ei muuta jaksoa.",
+            )
+            .clicked()
+        {
+            let folder = Path::new(&self.script_path).with_file_name(CAST_FILE);
+            if let Some(path) = self.pick_cast(Purpose::Open, &folder.to_string_lossy()) {
+                self.check_cast(&path);
             }
         }
     }
