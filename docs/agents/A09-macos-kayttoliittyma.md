@@ -309,6 +309,15 @@ kompositorilla ja arvioijalla; lähdettä, historiaa ja toistopäätä ei muutet
 säilyttää luonnoksen. Ei projektimuodon muutosta. Fyysistä kameraa, kamera-apuohjelmaa ja oikeaa
 ikkunaa ei kokeiltu. Tarkistukset ovat PR:n kuvauksessa.
 
+Ulkoasun läpikäynti (haara `fix/ulkoasu-lapikaynti`): näkymät piirrettiin ikkunatta PNG-kuviksi
+uudella, ohitetulla testillä `ui_snapshot` (oma CPU-rasteroija, ei GPU-piirtäjä) koossa 1280 × 720 ja
+1440 × 900, tumma ja vaalea teema. Korjattu: sivupaneelien leikkautuvat rivit, aikajanan
+ääniosion peittäneet hahmoraidat, kohtaus- ja hahmolistat luontityökalujen yläpuolelle,
+näyttämön otsikkorivi, dialogien sijainti, kenttien tekstin keskitys ja "-0 s". Avoinna: vaalean
+teeman tummat estetyt painikkeet (nykyinen 4,5:1-vaatimus estää vaalennuksen), aikajanan pieni
+raitakorkeus 1280 × 720 -ikkunassa ja esimerkin hahmot päällekkäin hetkellä 0 s. Oikeaa ikkunaa
+ei avattu.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A09. Lue `AGENTS.md`, `docs/agents/README.md` ja

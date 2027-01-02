@@ -110,6 +110,8 @@ mod tooltip_audit;
 mod tour;
 mod ui_levels;
 mod ui_metrics;
+#[cfg(test)]
+mod ui_snapshot;
 mod unsaved_guard;
 mod viseme_lane;
 mod voice_availability;
@@ -287,6 +289,8 @@ struct PendingStoryJob {
     input: String,
 }
 struct Studio {
+    /// The timeline's audio section is open, so the timeline takes more height.
+    audio_section_open: bool,
     framing_warnings: framing_warnings::Warnings,
     story_worker: story_worker::Worker,
     story_generation: u64,
@@ -602,6 +606,7 @@ impl Default for Studio {
             onion_skin: Default::default(),
             set_dressing: Default::default(),
             room_panel: Default::default(),
+            audio_section_open: false,
             framing_warnings: Default::default(),
             background_panel: Default::default(),
             world_panel: Default::default(),
@@ -2559,6 +2564,7 @@ impl Studio {
     }
     fn scene_audio_ui(&mut self, ui: &mut egui::Ui) {
         let Some(preview) = &self.scene_preview else {
+            ui.weak("Valmistele kohtauksen ääni, niin aaltomuoto näkyy tässä.");
             return;
         };
         ui.label(format!(
@@ -3435,18 +3441,7 @@ impl Studio {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("+ Uusi kohtaus").on_hover_text("Lisää tyhjän 10 sekunnin kohtauksen nykyiseen projektiin").clicked() { self.create_empty_scene(); }
                 if ui.button("+ Uusi jakso").on_hover_text("Aloittaa uuden, tyhjän projektin. Kumoa palauttaa edellisen.").clicked() { self.confirm_new_episode = true; }
-                if ui.button("Tikku-ukkostudio")
-                    .on_hover_text("Avaa kuusi alkuperäistä nivelhahmoa, taustat ja esineet. Tallentamattomista muutoksista kysytään ensin. Kumoa palauttaa edellisen sisällön.")
-                    .clicked() { self.request_discard(unsaved_guard::Action::StickStudio); }
-                if ui.button("Hahmonrakentaja")
-                    .on_hover_text("Rakenna oma hahmo vartalosta, päästä, hiuksista, vaatteista ja väreistä.")
-                    .clicked() { self.character_builder.open = true; }
-                if ui.button("Tuo SVG nukeksi…")
-                    .on_hover_text("Tuo kerroksellinen SVG-kuvitus muokattavaksi nukeksi. Ryhmien nimet kertovat osat.")
-                    .clicked() { self.svg_import.choose(self.svg_picker); }
-                self.cast_buttons_ui(ui);
             });
-            self.cast_check_ui(ui);
             if self.confirm_new_episode {
                 ui.label("Aloitetaanko uusi jakso? Tallenna nykyinen projekti ensin, jos haluat siitä erillisen tiedoston.");
                 ui.label("Uuden jakson nimi");
@@ -3466,6 +3461,25 @@ impl Studio {
             }
         });
         ui.separator();
+    }
+    /// Ways to make and move characters, below the scene and character lists
+    /// so that those stay visible in a short window.
+    fn character_tools_ui(&mut self, ui: &mut egui::Ui) {
+        ui.add_enabled_ui(self.editing_idle(), |ui| {
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Tikku-ukkostudio")
+                    .on_hover_text("Avaa kuusi alkuperäistä nivelhahmoa, taustat ja esineet. Tallentamattomista muutoksista kysytään ensin. Kumoa palauttaa edellisen sisällön.")
+                    .clicked() { self.request_discard(unsaved_guard::Action::StickStudio); }
+                if ui.button("Hahmonrakentaja")
+                    .on_hover_text("Rakenna oma hahmo vartalosta, päästä, hiuksista, vaatteista ja väreistä.")
+                    .clicked() { self.character_builder.open = true; }
+                if ui.button("Tuo SVG nukeksi…")
+                    .on_hover_text("Tuo kerroksellinen SVG-kuvitus muokattavaksi nukeksi. Ryhmien nimet kertovat osat.")
+                    .clicked() { self.svg_import.choose(self.svg_picker); }
+                self.cast_buttons_ui(ui);
+            });
+            self.cast_check_ui(ui);
+        });
     }
     fn drag_current(
         &self,
@@ -5585,13 +5599,11 @@ impl Studio {
                 }
             }
             let previous_voice = self.setup_voice.clone();
-            ui.horizontal(|ui| {
-                ui.label("Englanninkielinen testiääni");
+            ui.label("Englanninkielinen testiääni");
                 egui::ComboBox::from_id_salt("kokoro-test-voice").selected_text(&self.setup_voice).show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.setup_voice, "af_heart".into(), "af_heart");
                     ui.selectable_value(&mut self.setup_voice, "am_michael".into(), "am_michael");
                 }).named("Englanninkielinen testiääni");
-            });
             if self.setup_voice != previous_voice { self.test_audio = None; self.stop_playback(); }
             if ui.add_enabled(self.setup_profile.is_some(), egui::Button::new("Testaa englanninkielinen puhe")).clicked() {
                 if let Some(profile) = self.setup_profile.clone() {
@@ -5741,7 +5753,7 @@ impl Studio {
                     "Tauolla tai pysäytetty"
                 });
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button("Toista toistopäästä").clicked() {
                     self.sequence_panel.stop_transport();
                     self.scene_audio_active = false;
@@ -7735,7 +7747,8 @@ impl Studio {
         }
     }
 
-    /// Zoom buttons and the multi-selection actions above the tracks.
+    /// Zoom buttons and the multi-selection actions. They continue the
+    /// transport row, which wraps them when the window is narrow.
     fn timeline_tools_ui(&mut self, ui: &mut egui::Ui) {
         let Some(duration) = self
             .script
@@ -7748,95 +7761,94 @@ impl Studio {
         self.timeline_view.clamp(duration);
         let selected = self.selected_events().len();
         let editable = !self.busy && !self.diagnostics_busy && !self.export_busy;
-        ui.horizontal_wrapped(|ui| {
-            ui.small("Zoomaus");
-            let anchor = self.playhead;
-            if ui
-                .add_enabled(self.timeline_view.zoom > 1.0, egui::Button::new("Loitonna"))
-                .named("Loitonna aikajanaa")
-                .on_hover_text("Näytä pidempi aikaväli (Cmd+-, Cmd+vieritys tai nipistys)")
-                .clicked()
-            {
-                self.timeline_view
-                    .zoom_by(1.0 / timeline_view::ZOOM_STEP, anchor, duration);
+        ui.separator();
+        ui.small("Zoomaus");
+        let anchor = self.playhead;
+        if ui
+            .add_enabled(self.timeline_view.zoom > 1.0, egui::Button::new("Loitonna"))
+            .named("Loitonna aikajanaa")
+            .on_hover_text("Näytä pidempi aikaväli (Cmd+-, Cmd+vieritys tai nipistys)")
+            .clicked()
+        {
+            self.timeline_view
+                .zoom_by(1.0 / timeline_view::ZOOM_STEP, anchor, duration);
+        }
+        ui.monospace(fmt_ui::scale(self.timeline_view.zoom));
+        if ui
+            .add_enabled(
+                self.timeline_view.zoom < timeline_view::MAX_ZOOM,
+                egui::Button::new("Lähennä"),
+            )
+            .named("Lähennä aikajanaa")
+            .on_hover_text(
+                "Näytä tarkemmin toistopään ympäriltä (Cmd+=, Cmd+vieritys tai nipistys)",
+            )
+            .clicked()
+        {
+            self.timeline_view
+                .zoom_by(timeline_view::ZOOM_STEP, anchor, duration);
+        }
+        if ui
+            .add_enabled(self.timeline_view.zoom > 1.0, egui::Button::new("Sovita"))
+            .named("Sovita koko kohtaus aikajanalle")
+            .on_hover_text("Näytä koko kohtaus (Cmd+0)")
+            .clicked()
+        {
+            self.timeline_view.fit();
+        }
+        if self.timeline_view.zoom > 1.0 {
+            let visible = self.timeline_view.visible(duration);
+            let mut start = self.timeline_view.start;
+            ui.add(
+                egui::Slider::new(&mut start, 0.0..=(duration - visible).max(0.0))
+                    .show_value(false)
+                    .text(fmt_ui::sec_range(
+                        self.timeline_view.start,
+                        self.timeline_view.start + visible,
+                        2,
+                    )),
+            )
+            .named("Aikajanan näkyvä kohta");
+            if start != self.timeline_view.start {
+                self.timeline_view.start = start;
+                self.timeline_view.clamp(duration);
             }
-            ui.monospace(fmt_ui::scale(self.timeline_view.zoom));
-            if ui
-                .add_enabled(
-                    self.timeline_view.zoom < timeline_view::MAX_ZOOM,
-                    egui::Button::new("Lähennä"),
-                )
-                .named("Lähennä aikajanaa")
-                .on_hover_text(
-                    "Näytä tarkemmin toistopään ympäriltä (Cmd+=, Cmd+vieritys tai nipistys)",
-                )
-                .clicked()
-            {
-                self.timeline_view
-                    .zoom_by(timeline_view::ZOOM_STEP, anchor, duration);
-            }
-            if ui
-                .add_enabled(self.timeline_view.zoom > 1.0, egui::Button::new("Sovita"))
-                .named("Sovita koko kohtaus aikajanalle")
-                .on_hover_text("Näytä koko kohtaus (Cmd+0)")
-                .clicked()
-            {
-                self.timeline_view.fit();
-            }
-            if self.timeline_view.zoom > 1.0 {
-                let visible = self.timeline_view.visible(duration);
-                let mut start = self.timeline_view.start;
-                ui.add(
-                    egui::Slider::new(&mut start, 0.0..=(duration - visible).max(0.0))
-                        .show_value(false)
-                        .text(fmt_ui::sec_range(
-                            self.timeline_view.start,
-                            self.timeline_view.start + visible,
-                            2,
-                        )),
-                )
-                .named("Aikajanan näkyvä kohta");
-                if start != self.timeline_view.start {
-                    self.timeline_view.start = start;
-                    self.timeline_view.clamp(duration);
+        }
+        if selected > 1 {
+            ui.separator();
+            ui.label(format!("{selected} tapahtumaa valittu"));
+            if self.pending_group_delete.is_some() {
+                if ui
+                    .add_enabled(
+                        editable,
+                        components::ActionButton::danger("Vahvista poisto"),
+                    )
+                    .named(format!("Vahvista {selected} tapahtuman poisto"))
+                    .clicked()
+                {
+                    self.confirm_group_delete();
+                }
+                if ui.button("Peru").clicked() {
+                    self.pending_group_delete = None;
+                    self.set_status("Poisto peruttiin.", status::Severity::Info);
+                }
+            } else {
+                if ui
+                    .add_enabled(editable, egui::Button::new("Poista valitut"))
+                    .named(format!("Poista {selected} valittua tapahtumaa"))
+                    .clicked()
+                {
+                    self.request_group_delete();
+                }
+                if ui
+                    .button("Poista valinta")
+                    .on_hover_text("Jätä vain tarkastimen tapahtuma valituksi (Esc)")
+                    .clicked()
+                {
+                    self.collapse_timeline_selection();
                 }
             }
-            if selected > 1 {
-                ui.separator();
-                ui.label(format!("{selected} tapahtumaa valittu"));
-                if self.pending_group_delete.is_some() {
-                    if ui
-                        .add_enabled(
-                            editable,
-                            components::ActionButton::danger("Vahvista poisto"),
-                        )
-                        .named(format!("Vahvista {selected} tapahtuman poisto"))
-                        .clicked()
-                    {
-                        self.confirm_group_delete();
-                    }
-                    if ui.button("Peru").clicked() {
-                        self.pending_group_delete = None;
-                        self.set_status("Poisto peruttiin.", status::Severity::Info);
-                    }
-                } else {
-                    if ui
-                        .add_enabled(editable, egui::Button::new("Poista valitut"))
-                        .named(format!("Poista {selected} valittua tapahtumaa"))
-                        .clicked()
-                    {
-                        self.request_group_delete();
-                    }
-                    if ui
-                        .button("Poista valinta")
-                        .on_hover_text("Jätä vain tarkastimen tapahtuma valituksi (Esc)")
-                        .clicked()
-                    {
-                        self.collapse_timeline_selection();
-                    }
-                }
-            }
-        });
+        }
     }
 
     /// One sentence and one button when the timeline has nothing to show yet.
@@ -7948,6 +7960,7 @@ impl Studio {
                     response.on_hover_text(format!("{name}: aikajanan palkeissa merkki {marker}"));
                 }
             }
+            self.timeline_tools_ui(ui);
         });
         if let Some(error) = &self.playback_error {
             ui.colored_label(
@@ -7955,7 +7968,6 @@ impl Studio {
                 format!("Virhe: {error}"),
             );
         }
-        self.timeline_tools_ui(ui);
         let Some(script) = &self.script else {
             ui.weak("Paina Tarkista, jotta hahmojen raidat näkyvät aikajanalla.");
             return;
@@ -8113,7 +8125,6 @@ impl Studio {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.label(egui::RichText::new("PALIKAT").strong());
-                        ui.weak("Vedä palikka hahmon raidalle, tai valitse palikka nuolinäppäimillä ja paina Enter: se lisätään valitulle hahmolle toistopään kohtaan.");
                         for (heading, blocks) in motion_blocks::builtin() {
                             ui.add_space(4.0);
                             ui.small(heading);
@@ -8134,6 +8145,8 @@ impl Studio {
                                 }
                             });
                         }
+                        ui.add_space(4.0);
+                        ui.weak("Vedä palikka hahmon raidalle, tai valitse palikka nuolinäppäimillä ja paina Enter: se lisätään valitulle hahmolle toistopään kohtaan.");
                         ui.add_space(4.0);
                         ui.small("Omat liikkeet");
                         if saved_blocks.is_empty() {
@@ -8172,27 +8185,31 @@ impl Studio {
         }
         ui.add_space(4.0);
         self.timeline_empty_state_ui(ui);
-        // The audio section is a nested bottom panel, so the tracks below only get
+        // The audio section is a nested bottom panel, so the tracks above only get
         // the height that is left. Content taller than the resizable timeline panel
         // would otherwise grow the panel a few pixels every frame.
-        let audio_max = (ui.available_height() * 0.6).max(40.0);
+        let row = 28.0 * dock::text_scale(ui.style());
+        // One track row stays above the open section.
+        let audio_max = (ui.available_height() - 2.0 * row - 8.0).max(24.0);
         egui::TopBottomPanel::bottom("timeline_audio_section")
             .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
             .show_separator_line(false)
             .show_inside(ui, |ui| {
-                egui::CollapsingHeader::new("Kohtauksen ääni ja yhdistetty aaltomuoto").show(
-                    ui,
-                    |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("timeline_audio_scroll")
-                            .max_height(audio_max)
-                            .show(ui, |ui| {
-                                ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
-                                    self.scene_audio_ui(ui);
-                                });
+                let section = egui::CollapsingHeader::new(
+                    "Kohtauksen ääni ja yhdistetty aaltomuoto",
+                )
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("timeline_audio_scroll")
+                        .max_height(audio_max)
+                        .min_scrolled_height(audio_max)
+                        .show(ui, |ui| {
+                            ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
+                                self.scene_audio_ui(ui);
                             });
-                    },
-                );
+                        });
+                });
+                self.audio_section_open = section.body_returned.is_some();
             });
         let Some(script) = &self.script else {
             return;
@@ -8325,10 +8342,6 @@ impl Studio {
                         .as_ref()
                         .filter(|p| p.scene == scene.id)
                         .map(|p| p.manifest.as_ref()),
-                    scene
-                        .events
-                        .iter()
-                        .any(|e| matches!(e, motion_script::Event::Speak { .. })),
                     &view,
                     duration,
                     script.project.fps,
@@ -8338,7 +8351,10 @@ impl Studio {
                 (ik_action, viseme_action)
             })
             .inner;
-        egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(ui.available_height().max(48.0)).show(ui, |ui| {
+        // The tracks take the height that is left and never more: egui's
+        // default minimum would push them past the panel.
+        let tracks_height = ui.available_height().max(24.0);
+        egui::ScrollArea::vertical().id_salt("actor_tracks").max_height(tracks_height).min_scrolled_height(tracks_height).show(ui, |ui| {
             let width = ui.available_width().max(180.0);
             let label_width = 112.0 * ts;
             let track_left_estimate = ui.max_rect().left() + label_width;
@@ -8573,6 +8589,15 @@ impl Studio {
                         response.on_hover_text(format!("{actor} · {label}\n{}{}\nMuokkaa napsauttamalla. Cmd-napsautus lisää valintaan, Shift-napsautus valitsee välin. Siirrä aikaa vetämällä, muuta kestoa oikeasta reunasta; Esc peruu.", fmt_ui::sec(*at, 3), if *length > 0.0 { format!(" · kesto {}", fmt_ui::sec(*length, 3)) } else { " · pistemerkki / kesto valmistelematta".into() }));
                     }
                 }
+            }
+            if viseme_lane::awaits_audio(
+                scene,
+                self.scene_preview
+                    .as_ref()
+                    .filter(|p| p.scene == scene.id)
+                    .map(|p| p.manifest.as_ref()),
+            ) {
+                ui.weak("Suun muodot näkyvät, kun kohtauksen ääni on valmisteltu.");
             }
         });
         // Follow the playhead while playing so it never runs off a zoomed view.

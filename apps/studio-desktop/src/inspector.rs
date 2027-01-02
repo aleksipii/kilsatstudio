@@ -31,6 +31,10 @@ impl Studio {
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+        // egui's default field is 280 points wide: more than an indented section
+        // of a narrow panel has, which would widen everything under it.
+        let field = (body.width() - 56.0 * dock::text_scale(body_ui.style())).clamp(120.0, 280.0);
+        body_ui.spacing_mut().text_edit_width = field;
         // Scrolling both ways keeps a wide editor (curve editor,
         // rule tables) inside the panel instead of widening it.
         egui::ScrollArea::both()

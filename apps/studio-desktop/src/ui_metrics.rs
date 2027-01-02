@@ -78,7 +78,7 @@ impl Metrics {
                     .unwrap_or(0.0)
             ));
         }
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui.button("Kopioi ajoitusraportti").clicked() {
                 ui.ctx().copy_text(self.report().to_string());
             }

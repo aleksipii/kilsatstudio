@@ -343,7 +343,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
             ui.weak("Ei näyttömuutoksia: näytöt näyttävät hahmon oman piirroksen.");
         }
         panel.slot_index = panel.slot_index.min(slots.len() - 1);
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             egui::ComboBox::from_id_salt("screen_cue_slot")
                 .selected_text(format!(
                     "{}.{}",
@@ -367,7 +367,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                 Some(i) => format!("Muokkaa näyttömuutosta {}", i + 1),
                 None => "Uusi näyttömuutos".into(),
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 egui::ComboBox::from_id_salt("screen_cue_draft_slot")
                     .selected_text(format!("{}.{}", draft.actor, draft.slot))
                     .show_ui(ui, |ui| {
@@ -391,7 +391,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                         .range(0.0..=scene.duration),
                 ).named("Alkaa (s)");
             });
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.label("Sisältö");
                 ui.selectable_value(&mut draft.kind, Kind::Off, "Sammutettu");
                 ui.selectable_value(&mut draft.kind, Kind::Image, "Kuva");
@@ -419,11 +419,11 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                     }
                 }
                 Kind::Video => {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label("Video");
                         ui.add(crate::a11y::line(&mut draft.video)).named("Video");
                     });
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label("fps");
                         ui.add(egui::DragValue::new(&mut draft.fps).speed(0.1).range(0.001..=240.0)).named("Videon fps");
                         ui.label("kesto (s)");
@@ -442,7 +442,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                             ui.selectable_value(&mut draft.fit, fit, fit_label(fit));
                         }
                     }).named("Sovitus");
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Kirkkaus");
                     ui.add(
                         egui::DragValue::new(&mut draft.brightness)
@@ -453,7 +453,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                     ui.add(egui::Slider::new(&mut draft.glow, 0.0..=1.0)).named("Hehku");
                 });
                 if draft.glow > 0.0 {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         let mut custom = draft.glow_radius.is_some();
                         if ui.checkbox(&mut custom, "Hehkun säde (näytön pituuksina)").changed() {
                             draft.glow_radius = custom.then_some(DEFAULT_SCREEN_GLOW_RADIUS);
@@ -469,7 +469,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                 }
             }
             if matches!(draft.kind, Kind::Video | Kind::Sequence) {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Rajaus alku (s)");
                     ui.add(egui::DragValue::new(&mut draft.trim_start).speed(0.05).range(0.0..=3600.0)).named("Rajaus alku (s)");
                     let mut has_end = draft.trim_end.is_some();
@@ -484,17 +484,17 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
                         ui.add(egui::DragValue::new(end).speed(0.05).range(0.0..=3600.0)).named("Rajaus loppu (s)");
                     }
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Nopeus");
                     ui.add(egui::DragValue::new(&mut draft.speed).speed(0.05).range(0.01..=16.0)).named("Nopeus");
                     ui.checkbox(&mut draft.looping, "Toista silmukkana");
                 });
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label("Napautukset (lähteen s)");
                     ui.add(crate::a11y::line(&mut draft.taps)).named("Napautukset (lähteen s)");
                 });
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .button(if draft.editing.is_some() {
                         "Tallenna muutos"
@@ -519,7 +519,7 @@ pub fn ui(ui: &mut egui::Ui, panel: &mut Panel, view: View<'_>) -> Option<Action
         }
         ui.separator();
         ui.label("Tuo video (.mp4, .mov, .m4v) projektin kansioon assets/screens");
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if !view.choose_file {
                 ui.add(crate::a11y::line(&mut panel.import_path)).named("Tuotavan videon polku");
             }

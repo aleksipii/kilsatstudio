@@ -524,7 +524,7 @@ impl State {
                 .show(ui, |ui| {
                     set_ui(ui, name, set, rig);
                     let entry = self.new_variant.entry(name.clone()).or_default();
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.add(
                             crate::a11y::line(entry)
                                 .char_limit(MAX_SWAP_NAME)
@@ -660,7 +660,7 @@ impl State {
         }
         let mut result = None;
         let mut discard = false;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(check.is_ok(), egui::Button::new("Käytä"))
                 .clicked()
@@ -822,7 +822,7 @@ fn set_ui(
     match set {
         SwapSet::Expression { variants } => {
             for (name, value) in variants.iter_mut() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(name.as_str());
                     combo(
                         ui,
@@ -843,7 +843,7 @@ fn set_ui(
         }
         SwapSet::Pose { variants } => {
             for (name, value) in variants.iter_mut() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(name.as_str());
                     combo(
                         ui,
@@ -865,7 +865,7 @@ fn set_ui(
         SwapSet::HandShape { hand, variants } => {
             hand_combo(ui, set_name, hand);
             for (name, value) in variants.iter_mut() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(name.as_str());
                     combo(
                         ui,
@@ -890,7 +890,7 @@ fn set_ui(
                 .map(|c| c.items.iter().map(|i| i.id.clone()).collect())
                 .unwrap_or_default();
             for (name, item) in variants.iter_mut() {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     ui.label(name.as_str());
                     egui::ComboBox::from_id_salt(("swap_v", set_name, name.as_str()))
                         .selected_text(item.as_deref().unwrap_or("(tyhjä käsi)"))
@@ -977,7 +977,7 @@ fn set_ui(
                 if let Some(part) = drop_part {
                     picks.remove(&part);
                 }
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .small_button(format!("Lisää osa vaihtoehtoon {name}"))
                         .clicked()
