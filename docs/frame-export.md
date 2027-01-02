@@ -219,3 +219,53 @@ REAL_FFMPEG=/opt/homebrew/bin/ffmpeg KOETA_LONG=65,1920,1080 \
 Real dialogue episodes: `measure_episode_export` with
 `KOETA_EPISODE=24,1,mp4` (or `streaming`) under `/usr/bin/time -l`;
 `KOETA_KEEP=NEW_PATH` keeps the output for ffprobe.
+
+## K34 · Explicit UHD streaming
+
+`StreamingProfile::uhd_24()` accepts projects authored up to 3840 × 2160 or
+2160 × 3840 at up to 24 fps; `production_export --uhd` selects it. The desktop
+application and the Full HD profile are unchanged, and nothing is scaled. The
+profile defaults to a 2 GiB output cap (at most 4 GiB), allows an estimated
+384 MiB working set and refuses to start on Unix when the destination volume has
+less than the output cap free. That check does not reserve the space.
+
+`tests/uhd_export.rs` is both the check and the measurement command. It needs a
+local FFmpeg and ffprobe in the same directory; `Export QA` runs it on macOS.
+
+```sh
+REAL_FFMPEG=/opt/homebrew/bin/ffmpeg cargo test --locked --release \
+    -p motion-export --test uhd_export -- --ignored --nocapture --test-threads=1
+```
+
+`KOETA_UHD=65` gives the longer run. The load is the first scene of the stick
+studio project (two rigged characters and vector background art, joint tracks in
+the first 5 s) on a 3840 × 2160 canvas with a camera that zooms and pans
+throughout. It has silent audio, no dialogue, captions or bitmap images.
+
+Measured 2027-01-02 at `7da0c8b` plus this change: Mac17,5 (Apple A18 Pro,
+6 cores, 8 GiB), macOS 27.2.1, rustc 1.100.1, FFmpeg 9.0.2, release build.
+The machine was not isolated (1-minute load average 2.6–4.2 at the start of each
+run). FFprobe confirmed 3840 × 2160 and every frame.
+
+| Run | Frames | Export time | Frames/s | Exporter peak footprint | Encoder peak RSS | MP4 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 5 s, three runs | 120 | 21.6–22.1 s | 5.4–5.6 | 358–359 MiB | 1229–1318 MiB | 1.17 MB |
+| 65 s, one run | 1560 | 414.3 s | 3.8 | 363 MiB | 1281 MiB | 9.62 MB |
+
+Exporter memory did not grow with length. FFmpeg is the larger process: plan for
+about 1.7 GiB for both together (the two peaks are not sampled at the same
+instant). The encoder figure is the largest resident size of any finished child
+of the test process.
+
+Cancellation, five points in each of the three 5 s runs (after the first, a
+quarter, half, three quarters and the last frame): 3–159 ms from the request to
+the return, with no staging or output directory left. Cancellation is checked
+between frames, so a slower frame raises the bound; an unoptimized build can
+take many seconds.
+
+At 3.8 frames per second a five-minute episode (7200 frames) would take about 32
+minutes, within the one-hour deadline; a heavier scene or slower machine may not
+fit. That is an
+extrapolation, not a run. Not measured: more than 65 s, portrait 2160 × 3840,
+dialogue or captions, bitmap art, `production_export --uhd` end to end, and
+playback of the file in a player.

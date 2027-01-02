@@ -73,6 +73,13 @@ impl Screen {
             self.frame(studio, vec![]);
             std::thread::sleep(Duration::from_millis(40));
         }
+        // Artwork is composed on a worker; wait for its picture.
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        while studio.waits_for_stage_picture() && std::time::Instant::now() < deadline {
+            self.frame(studio, vec![]);
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        self.frame(studio, vec![]);
     }
 
     fn update_texture(&mut self, id: egui::TextureId, delta: &epaint::ImageDelta) {
@@ -442,5 +449,17 @@ fn the_timeline_audio_section_opens_in_short_windows() {
         assert!(screen.click(&mut studio, "Kohtauksen ääni ja yhdistetty aaltomuoto"));
         screen.settle(&mut studio);
         screen.save_if_asked(&format!("open-audio-{}x{}.png", size.x, size.y));
+    }
+}
+
+impl Studio {
+    fn waits_for_stage_picture(&self) -> bool {
+        matches!(
+            self.stage,
+            crate::shell::Stage::Cast | crate::shell::Stage::Preview | crate::shell::Stage::Export
+        ) && self
+            .native_canvas
+            .as_ref()
+            .is_some_and(|canvas| canvas.texture.is_none() && canvas.failed.is_none())
     }
 }
