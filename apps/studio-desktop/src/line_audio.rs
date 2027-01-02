@@ -216,19 +216,8 @@ impl Studio {
         let Some(source) = picker(file_dialog::Purpose::Audio, "") else {
             return;
         };
-        let used: Vec<&str> = self
-            .project_document
-            .iter()
-            .flat_map(|document| &document.assets)
-            .map(|asset| asset.id.as_str())
-            .collect();
-        let base = format!("repliikki-{}-{}", self.scene_index + 1, event + 1);
-        let mut asset_id = base.clone();
-        let mut n = 2;
-        while used.contains(&asset_id.as_str()) {
-            asset_id = format!("{base}-{n}");
-            n += 1;
-        }
+        let asset_id =
+            self.free_asset_id(format!("repliikki-{}-{}", self.scene_index + 1, event + 1));
         let pending = PendingLine {
             scene: self.scene_index,
             event,
@@ -241,6 +230,23 @@ impl Studio {
         if self.asset_pending.is_some() {
             self.line_audio_pending = Some(pending);
         }
+    }
+
+    /// `base`, or `base-2`, `base-3`… when the project already uses it.
+    pub(crate) fn free_asset_id(&self, base: String) -> String {
+        let used: Vec<&str> = self
+            .project_document
+            .iter()
+            .flat_map(|document| &document.assets)
+            .map(|asset| asset.id.as_str())
+            .collect();
+        let mut asset_id = base.clone();
+        let mut n = 2;
+        while used.contains(&asset_id.as_str()) {
+            asset_id = format!("{base}-{n}");
+            n += 1;
+        }
+        asset_id
     }
 
     /// Point the line at the imported file, as one undo step.
@@ -281,6 +287,7 @@ impl Studio {
         self.status =
             "Äänite liitettiin repliikkiin. Valmistele kohtauksen ääni ja tallenna projekti."
                 .into();
+        self.take_attached(&line.asset_id);
         Ok(())
     }
 }

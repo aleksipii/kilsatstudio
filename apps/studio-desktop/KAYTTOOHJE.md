@@ -258,6 +258,23 @@ eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
 kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
 vielä ole.
 
+Samat näyttelijät toisessa jaksossa:
+
+1. Avaa jakso, jonka hahmot ja äänet haluat, ja paina Tallenna näyttelijät….
+2. Avaa toinen jakso, valitse kohtaus ja paina Tuo näyttelijät…. Voit valita
+   näyttelijätiedoston tai suoraan toisen jakson `.kilsat`-projektin.
+
+Hahmotunnukset säilyvät. Samanniminen hahmo saa tuodun ulkoasun ja äänen, mutta
+pitää repliikkinsä ja liikkeensä. Uusi hahmo näkyy valitussa kohtauksessa. Yksi
+Kumoa peruu koko tuonnin. Sanojen ääntämiset tulevat mukana; jos jaksolla on jo
+oma ääntämys samalle sanalle, se säilyy.
+
+Tuonti on kopio, joten muut jaksot eivät muutu. Kun tallennat vanhan
+näyttelijätiedoston päälle, aiempi säilyy samassa kansiossa nimellä
+`näyttelijät (versio 1).kilsat`. Näyttelijätiedosto ei korvaa jaksoa.
+Kuvatiedostoihin perustuvia hahmoja ei voi vielä siirtää, eivätkä hahmoihin
+kiinnitetyt kuvitustasot, äänitteet tai lavastus tule mukana.
+
 ## 4. Animoi hahmo hiirellä
 
 Valitse näyttämön Hahmot-tila. Napsauta hahmoa tai sen nimeä vasemmalla.
@@ -437,6 +454,19 @@ kuvataso ja valitse sille tuotu kuvatunnus.
 Resurssiviitteen poistaminen säilyttää alkuperäisen tiedoston. .kilsat-projektin
 kansio ja siihen suhteutetut resurssit on pidettävä yhdessä siirrettäessä.
 
+### Sama huone toisessa jaksossa
+
+1. Lavasta kohtaus (Lavastus ja vuorokaudenaika tai Taustarakentaja).
+2. Avaa saman paneelin kohta Huone toiseen jaksoon, paina Tallenna huone… ja
+   anna tiedostolle nimi.
+3. Avaa toinen jakso, valitse kohtaus, paina Tuo huone… ja valitse tiedosto.
+4. Valitse Vuorokaudenaika, esimerkiksi Ilta. Kalusteet pysyvät paikoillaan.
+
+Tuonti korvaa kohtauksen aiemman lavastuksen, ja yksi Kumoa palauttaa sen.
+Hahmoihin kiinnitetyt ja ajastetut tasot eivät kuulu huoneeseen. Jaksojen on
+oltava samankokoisia. Kuvatiedostoihin perustuvia tai ryhmiteltyjä tasoja
+huoneeseen ei voi vielä tallentaa.
+
 ## 9. Vie video tai kohtauskooste
 
 Kohtauksen vienti äänen kanssa tarvitsee valmistellun äänen. Paina vaiheen 4 Vienti
@@ -444,6 +474,14 @@ näkymässä Valmistele kohtauksen ääni (sama painike on vaiheen 3 Puhe-välil
 Jos repliikin puheääntä ei voi käyttää, näkymä kertoo syyn ja tarjoaa painikkeen
 Tuo WAV… (24 kHz, mono, 16-bittinen). Äänite kopioidaan projektiin ja liitetään
 repliikkiin; Kumoa poistaa liitoksen. Äänetön liike näkyy näyttämöllä ilman valmistelua.
+
+Voit myös äänittää repliikin itse (vain macOS): avaa Vienti-näkymässä Äänitä repliikki
+mikrofonilla, paina repliikin Äänitä-painiketta ja lopeta painikkeella Lopeta otto.
+Kuuntele otto ja valitse Hyväksy otto tai Hylkää otto. Repliikki muuttuu vasta
+hyväksynnässä, yhtenä kumottavana muutoksena, ja aiempi äänite säilyy projektissa.
+Otto kestää enintään 60 sekuntia, ja äänitys loppuu myös, jos poistut Vienti-näkymästä. macOS kysyy ensimmäisellä kerralla luvan mikrofoniin;
+jos estit sen, salli Koeta Studio kohdassa Järjestelmäasetukset > Tietosuoja ja suojaus >
+Mikrofoni.
 
 Jos puhe (tehty tai tuotu WAV) on pidempi kuin sille varattu aika, valmistelu pysähtyy
 ja Vienti-näkymä tarjoaa painikkeen Sovita ajoitus puheeseen. Se pidentää kohtauksen
