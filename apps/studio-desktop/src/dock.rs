@@ -36,7 +36,7 @@ pub(crate) struct Dock {
 impl Default for Dock {
     fn default() -> Self {
         Self {
-            left: 250.0,
+            left: 230.0,
             right: 290.0,
             timeline: 150.0,
         }

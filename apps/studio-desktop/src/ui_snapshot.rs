@@ -401,3 +401,30 @@ fn overflow(screen: &Screen, studio: &Studio, view: test_views::View, clipped: &
         }
     }
 }
+
+/// The character tracks end above the audio section: they once grew past the
+/// timeline panel and covered its header, which then could not be clicked.
+#[test]
+fn the_timeline_audio_section_opens_in_short_windows() {
+    for size in [egui::vec2(1280.0, 720.0), egui::vec2(1440.0, 900.0)] {
+        let mut studio = example();
+        let mut screen = Screen::new(size, settings::ThemeChoice::Dark);
+        screen.settle(&mut studio);
+        let shows = |screen: &Screen| {
+            let output = screen.output.as_ref().expect("a frame ran");
+            let update = output.platform_output.accesskit_update.as_ref().unwrap();
+            update.nodes.iter().any(|(_, node)| {
+                node.label()
+                    .or(node.value())
+                    .is_some_and(|text| text.starts_with("Valmistele kohtauksen ääni, niin"))
+            })
+        };
+        assert!(!shows(&screen));
+        assert!(screen.click(&mut studio, "Kohtauksen ääni ja yhdistetty aaltomuoto"));
+        screen.settle(&mut studio);
+        assert!(
+            shows(&screen),
+            "{size:?}: the click did not open the section"
+        );
+    }
+}

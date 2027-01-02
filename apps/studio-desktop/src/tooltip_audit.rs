@@ -49,6 +49,7 @@ fn buttons(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
 /// inside a section is audited.
 pub(crate) const SECTION_HEADERS: &[&str] = &[
     "Aiemmat tallennukset",
+    "Kohtauksen ääni ja yhdistetty aaltomuoto",
     "Animaatioperiaatteiden vihjeet",
     "Kuvitus ja tasot",
     "Lavastus ja vuorokaudenaika",
@@ -117,7 +118,11 @@ fn silent_buttons(mut studio: Studio) -> Vec<String> {
             .last_rects
             .and_then(|rects| rects.right)
             // A button half under the panel's edge counts as scrolled away too.
-            .is_some_and(|panel| panel.x_range().contains(at.x) && at.y > panel.bottom() - 8.0);
+            .is_some_and(|panel| panel.x_range().contains(at.x) && at.y > panel.bottom() - 8.0)
+            || studio
+                .last_rects
+                .and_then(|rects| rects.timeline)
+                .is_some_and(|panel| panel.contains(at) && at.y > panel.bottom() - 8.0);
         if scrolled_away || SECTION_HEADERS.contains(&label.as_str()) {
             continue;
         }
