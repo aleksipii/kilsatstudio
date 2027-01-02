@@ -9,6 +9,14 @@ item includes work in progress until integration and relevant checks succeed.
 The parent integrator owns completion marking and evidence. Never replace a
 hardware, real-model or perceptual gate with mocked success.
 
+## Quality assignments — PR #336 (2026-12-29)
+
+Merged at `4225605`. The [quality queue](quality/README.md) assigns K01–K40 to A01–A10
+and links a shared acceptance record. Local checks covered the 40 unique IDs,
+relative links and `git diff --check`. No PR workflows ran for the Markdown-only
+change. Application tests, hardware checks and user acceptance remain separate.
+The authorized merge agent checks eligible work against the current main branch.
+
 ## Open work (verified 2026-12-26)
 
 Verified against `origin/main` at `054f92d` (#293) and `gh pr list --state open`; the table was then updated after #294, #296, #299, #302, #303, #305 and #306 merged. "PR" marks an
