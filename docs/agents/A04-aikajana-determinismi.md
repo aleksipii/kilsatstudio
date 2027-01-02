@@ -75,6 +75,22 @@ rajatapaustestit sekä ajan muunnossäännöt A07/A10:lle.
 
 ### Toteutunut lopputulema
 
+### A04 / kävelyn lopun raajahyppy — 2.1.2027
+- Tila: review
+- Omistaja: A04
+- Tehty: haara `fix/kavely-kasi-hyppy`. Askelluskerros poistui kesken syklin, kun liike
+  päättyi, joten kädet, jalat ja vartalo siirtyivät yhdessä näytteessä lepoasentoon.
+  Uusi `crates/motion-scene/src/gait_blend.rs` häivyttää kävelypainon nollaan liikkeen
+  lopussa ja sisäänrakennetulla hahmolla myös alussa (muut askellukset kuin `walk`).
+  Sopimus: [editable-timeline.md](../editable-timeline.md).
+- Tarkistettu (macOS, paikallisesti): uusi `tests/gait_ends.rs` epäonnistui ennen korjausta ja
+  läpäisee sen jälkeen; `cargo fmt --all --check`, `cargo check --workspace`,
+  `cargo clippy --workspace --all-targets -- -D warnings` ok;
+  `cargo test --workspace --no-fail-fast` 2174 läpäisi, 0 epäonnistui, 20 ohitettu.
+- Tekemättä: `foot_lock`-kävelyssä polvet siirtyvät yhä noin 3 px, kun IK ottaa jalat
+  haltuun ja vapauttaa ne (lepoasennon polvet osoittavat eri suuntiin).
+  Liikettä ei ole katsottu sovelluksessa.
+
 ### A04 / KS-002g — 27.10.2026
 - Tila: yhdistetty (alun perin review; PR #114)
 - Omistaja: A04
