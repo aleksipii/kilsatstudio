@@ -47,7 +47,7 @@ fn buttons(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
 /// Collapsing section headers. They open and close a section named by their
 /// own title, and AccessKit reports them as buttons; every action button
 /// inside a section is audited.
-const SECTION_HEADERS: &[&str] = &[
+pub(crate) const SECTION_HEADERS: &[&str] = &[
     "Aiemmat tallennukset",
     "Animaatioperiaatteiden vihjeet",
     "Kuvitus ja tasot",

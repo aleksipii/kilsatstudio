@@ -195,7 +195,7 @@ impl WorldPanel {
         egui::CollapsingHeader::new("Maailmapaikka")
             .default_open(false)
             .show(ui, |ui| {
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if let Some(picker) = self.picker {
                         if ui.button("Valitse kirjastokansio…").clicked() {
                             if let Some(folder) = picker(Purpose::Folder, &self.path) {

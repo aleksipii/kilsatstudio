@@ -45,7 +45,7 @@ fn built(
 }
 
 fn color_row(ui: &mut egui::Ui, label: &str, color: &mut Color) {
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         let mut rgb = [color.r, color.g, color.b];
         if ui.color_edit_button_srgb(&mut rgb).named(label).changed() {
             [color.r, color.g, color.b] = rgb;
@@ -70,7 +70,7 @@ impl BackgroundPanel {
                 ui.separator();
                 let exists = background::has_background(art, scene_id);
                 let mut result = None;
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     let label = if exists {
                         "Rakenna uudelleen"
                     } else {

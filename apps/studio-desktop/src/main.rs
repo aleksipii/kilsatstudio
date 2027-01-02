@@ -110,6 +110,8 @@ mod tooltip_audit;
 mod tour;
 mod ui_levels;
 mod ui_metrics;
+#[cfg(test)]
+mod ui_snapshot;
 mod unsaved_guard;
 mod viseme_lane;
 mod voice_availability;
@@ -5585,13 +5587,11 @@ impl Studio {
                 }
             }
             let previous_voice = self.setup_voice.clone();
-            ui.horizontal(|ui| {
-                ui.label("Englanninkielinen testiääni");
+            ui.label("Englanninkielinen testiääni");
                 egui::ComboBox::from_id_salt("kokoro-test-voice").selected_text(&self.setup_voice).show_ui(ui, |ui| {
                     ui.selectable_value(&mut self.setup_voice, "af_heart".into(), "af_heart");
                     ui.selectable_value(&mut self.setup_voice, "am_michael".into(), "am_michael");
                 }).named("Englanninkielinen testiääni");
-            });
             if self.setup_voice != previous_voice { self.test_audio = None; self.stop_playback(); }
             if ui.add_enabled(self.setup_profile.is_some(), egui::Button::new("Testaa englanninkielinen puhe")).clicked() {
                 if let Some(profile) = self.setup_profile.clone() {
@@ -5741,7 +5741,7 @@ impl Studio {
                     "Tauolla tai pysäytetty"
                 });
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui.button("Toista toistopäästä").clicked() {
                     self.sequence_panel.stop_transport();
                     self.scene_audio_active = false;

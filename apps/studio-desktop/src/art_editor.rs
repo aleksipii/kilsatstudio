@@ -756,7 +756,7 @@ fn compositing_controls(ui: &mut egui::Ui, layer: &mut Layer, duration: f64, ima
         _ => layer.clip.as_mut(),
     };
     if let Some(rect) = rect {
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             for (name, value) in [
                 ("X", &mut rect.x),
                 ("Y", &mut rect.y),
@@ -1011,7 +1011,7 @@ impl Editor {
    ui.weak("Piirrä vetämällä näyttämöllä. Taustatasot näkyvät hahmojen takana ja etualan tasot niiden edessä. Tallenna .kilsat-muodossa, jotta kuvitus säilyy.");
    self.group_controls(ui, document, scene_id);
    let mut next=document.clone();
-   for layer in next.layers.iter_mut().filter(|l|l.scene_id==scene_id) { ui.horizontal(|ui| {ui.checkbox(&mut layer.visible,"");if ui.selectable_label(self.selected.as_deref()==Some(&layer.id),&layer.name).clicked(){self.selected=Some(layer.id.clone());}}); }
+   for layer in next.layers.iter_mut().filter(|l|l.scene_id==scene_id) { ui.horizontal_wrapped(|ui| {ui.checkbox(&mut layer.visible,"");if ui.selectable_label(self.selected.as_deref()==Some(&layer.id),&layer.name).clicked(){self.selected=Some(layer.id.clone());}}); }
    if let Some(index)=next.layers.iter().position(|l|l.scene_id==scene_id && Some(&l.id)==self.selected.as_ref()) {
     let layer=&mut next.layers[index];
     ui.add(crate::a11y::line(&mut layer.name)).named("Tason nimi");
@@ -1026,10 +1026,10 @@ impl Editor {
         });
     let mut timed=layer.active.is_some();
     if ui.checkbox(&mut timed,"Näkyvissä aikavälillä").changed(){layer.active=timed.then_some(TimeRange{start:0.0,end:scene.duration});}
-    if let Some(active)=&mut layer.active {ui.horizontal(|ui|{ui.label("Alku (s)");ui.add(egui::DragValue::new(&mut active.start).speed(0.1)).named("Näkyvyyden alku (s)");ui.label("Loppu (s)");ui.add(egui::DragValue::new(&mut active.end).speed(0.1)).named("Näkyvyyden loppu (s)");});ui.weak(format!("Kohtaus: {:.2} s. Alkuhetki kuuluu aikaväliin, loppuhetki ei.",scene.duration));if !active.start.is_finite() || !active.end.is_finite() || active.start<0.0 || active.end<=active.start || active.end>scene.duration {ui.colored_label(crate::settings::error_color(ui.visuals()),"Käytä aikoja 0 ≤ alku < loppu ≤ kohtauksen kesto.");}}
+    if let Some(active)=&mut layer.active {ui.horizontal_wrapped(|ui|{ui.label("Alku (s)");ui.add(egui::DragValue::new(&mut active.start).speed(0.1)).named("Näkyvyyden alku (s)");ui.label("Loppu (s)");ui.add(egui::DragValue::new(&mut active.end).speed(0.1)).named("Näkyvyyden loppu (s)");});ui.weak(format!("Kohtaus: {:.2} s. Alkuhetki kuuluu aikaväliin, loppuhetki ei.",scene.duration));if !active.start.is_finite() || !active.end.is_finite() || active.start<0.0 || active.end<=active.start || active.end>scene.duration {ui.colored_label(crate::settings::error_color(ui.visuals()),"Käytä aikoja 0 ≤ alku < loppu ≤ kohtauksen kesto.");}}
 
     ui.add(egui::Slider::new(&mut layer.opacity,0.0..=1.0).text("Peittävyys"));
-    if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
+    if let Content::Image{rect,..}|Content::Rectangle{rect,..}|Content::Ellipse{rect,..}=&mut layer.content {ui.horizontal_wrapped(|ui|{for(name,value)in[("X",&mut rect.x),("Y",&mut rect.y),("Leveys",&mut rect.width),("Korkeus",&mut rect.height)]{ui.label(name);ui.add(egui::DragValue::new(value).speed(1.0)).named(name);}});rect.width=rect.width.max(1.0);rect.height=rect.height.max(1.0);}
     let follow_before = (layer.attachment.clone(), layer.bone.clone());
     egui::ComboBox::from_label("Seuraa hahmon siirtoa").selected_text(layer.attachment.as_deref().unwrap_or("Kiinteä sijainti")).show_ui(ui,|ui| {ui.selectable_value(&mut layer.attachment,None,"Kiinteä sijainti");for (actor, _) in actors {ui.selectable_value(&mut layer.attachment,Some(actor.clone()),actor);}});
     if let Some(warning) = missing_actor_warning(layer, actors) {
@@ -1040,7 +1040,7 @@ impl Editor {
     keep_stage_placement(layer, follow_before, scene.evaluated);
     let image_ids: Vec<&str> = assets.iter().filter(|a| a.kind == motion_project::AssetKind::Image).map(|a| a.id.as_str()).collect();
     compositing_controls(ui, layer, scene.duration, &image_ids);
-    ui.horizontal(|ui| {if ui.add_enabled(index>0 && next.groups.is_empty() && next.order.is_empty(),egui::Button::new("Vie taakse")).clicked() { next.layers.swap(index,index-1); }
+    ui.horizontal_wrapped(|ui| {if ui.add_enabled(index>0 && next.groups.is_empty() && next.order.is_empty(),egui::Button::new("Vie taakse")).clicked() { next.layers.swap(index,index-1); }
    if ui.add_enabled(index+1<next.layers.len() && next.groups.is_empty() && next.order.is_empty(),egui::Button::new("Tuo eteen")).clicked(){ next.layers.swap(index,index+1); }
    if ui.button("Poista taso").clicked(){let id=next.layers[index].id.clone(); if let Err(error)=next.apply(motion_art::Command::Remove{id}) {self.error=Some(error.to_string());} self.selected=None;}});
    }
@@ -1049,7 +1049,7 @@ impl Editor {
     ui.label(format!("Kuvaresurssit ({})", images.len()));
     egui::ScrollArea::vertical().id_salt("art-image-inventory").max_height(256.0).show_rows(ui, 76.0, images.len(), |ui, rows| {
      for row in rows {let asset = images[row];
-      ui.push_id(&asset.id, |ui| {ui.horizontal(|ui| {
+      ui.push_id(&asset.id, |ui| {ui.horizontal_wrapped(|ui| {
        asset_thumbnail(ui, textures.get(&asset.id));
        ui.vertical(|ui| {ui.add(egui::Label::new(&asset.id).truncate()).on_hover_text(&asset.path);
         ui.vertical(|ui| {for (plane,label) in [(Plane::Foreground,"Lisää etualalle"),(Plane::Background,"Lisää taustalle")] {if ui.button(label).clicked(){let id=self.id(&next);self.selected=Some(id.clone());next.layers.push(Layer{id,name:asset.id.clone(),scene_id:scene_id.into(),visible:true,plane,active:None,opacity:1.0,attachment:None, bone: None,clip_shape: None, blend: motion_art::BlendMode::Normal, clip:None,content:Content::Image{asset_id:asset.id.clone(),rect:if plane==Plane::Background {Rect{x:0.0,y:0.0,width:scene.width as f64,height:scene.height as f64}}else{Rect{x:50.0,y:50.0,width:250.0,height:250.0}}}, angle: new_layer_angle(scene.angle) });}}});
