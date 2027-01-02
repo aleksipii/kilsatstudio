@@ -258,6 +258,15 @@ eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
 kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
 vielä ole.
 
+Pysty- ja neliöprojektissa (9:16, 1:1) **Pidä puhuja kuvassa** käy kaikki
+kohtaukset läpi ja lisää kameran avainruudut vain niihin kohtiin, joissa
+puhujan kasvot jäävät kuvan ulkopuolelle tai leikkautuvat. Puhuja on viimeisin
+repliikin aloittanut hahmo, kunnes seuraava repliikki alkaa. Lukittuja kameroita
+ei muuteta, ja painikkeen alle listataan, mitä ei voitu rajata. Yksi **Kumoa**
+peruu kaiken. Avaimet ovat projektissa myös, jos vaihdat koon takaisin
+16:9:ään, joten tallenna pystyversio eri tiedostoon, jos haluat säilyttää
+vaakaversion.
+
 Samat näyttelijät toisessa jaksossa:
 
 1. Avaa jakso, jonka hahmot ja äänet haluat, ja paina Tallenna näyttelijät….
@@ -474,6 +483,14 @@ näkymässä Valmistele kohtauksen ääni (sama painike on vaiheen 3 Puhe-välil
 Jos repliikin puheääntä ei voi käyttää, näkymä kertoo syyn ja tarjoaa painikkeen
 Tuo WAV… (24 kHz, mono, 16-bittinen). Äänite kopioidaan projektiin ja liitetään
 repliikkiin; Kumoa poistaa liitoksen. Äänetön liike näkyy näyttämöllä ilman valmistelua.
+
+Voit myös äänittää repliikin itse (vain macOS): avaa Vienti-näkymässä Äänitä repliikki
+mikrofonilla, paina repliikin Äänitä-painiketta ja lopeta painikkeella Lopeta otto.
+Kuuntele otto ja valitse Hyväksy otto tai Hylkää otto. Repliikki muuttuu vasta
+hyväksynnässä, yhtenä kumottavana muutoksena, ja aiempi äänite säilyy projektissa.
+Otto kestää enintään 60 sekuntia, ja äänitys loppuu myös, jos poistut Vienti-näkymästä. macOS kysyy ensimmäisellä kerralla luvan mikrofoniin;
+jos estit sen, salli Koeta Studio kohdassa Järjestelmäasetukset > Tietosuoja ja suojaus >
+Mikrofoni.
 
 Jos puhe (tehty tai tuotu WAV) on pidempi kuin sille varattu aika, valmistelu pysähtyy
 ja Vienti-näkymä tarjoaa painikkeen Sovita ajoitus puheeseen. Se pidentää kohtauksen

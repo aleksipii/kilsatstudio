@@ -190,6 +190,20 @@ viseemikuvaus ja esimerkit.
   sovelluksen ikkunassa; suun ajoitusta ei mitattu; lukuja ei taivuteta eikä
   järjestyslukuja muodosteta ([finnish-speech.md](../finnish-speech.md)).
 
+### A07 / K21 mikrofoniotto — 30.12.2026
+- Tila: review (kokeilu oikealla mikrofonilla auki)
+- Omistaja: A07
+- Tehty: haara `feat/koeta-k21-mikrofoni`. `apps/studio-desktop/src/line_recording.rs`:
+  Vienti-näkymässä repliikkikohtainen Äänitä, Lopeta otto, Kuuntele, Hyväksy ja Hylkää.
+  Äänitys ja muunnos 24 kHz mono PCM16:ksi omassa säikeessä, enintään 60 s. Hyväksyntä
+  käyttää Tuo WAV -polkua (yksi kumoamisaskel). Laite `rodio::cpal`in kautta (ei uutta
+  riippuvuutta). `NSMicrophoneUsageDescription` ja allekirjoituksen
+  `com.apple.security.device.audio-input`.
+- Tarkistettu: ks. PR:n kuvaus. Testit käyttävät syötettyä äänilähdettä ja soitinta;
+  oikeaa mikrofonia ei avattu.
+- Tekemättä: äänitystä, macOS:n lupakyselyä, evättyä lupaa, laitteen irrotusta ja oton
+  kuuntelua ei ole kokeiltu oikealla laitteella eikä paketoidussa sovelluksessa.
+
 ## Tarkistukset
 
 ```sh
