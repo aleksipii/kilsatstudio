@@ -22,7 +22,7 @@ thiserror.workspace = true
 [dev-dependencies]
 serde_yaml = "0.9"
 motion-project = { path = "../motion-project" }
-sha2 = "0.10"
+sha2 = "0.11"
 motion-animation = { path = "../motion-animation" }
 serde_json.workspace = true
 
