@@ -1,0 +1,114 @@
+[
+ {
+  "id": "fi-01-tidy",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"kahvila\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Kuka söi viimeisen korvapuustin?\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"En minä ainakaan.\"},\n  {\"kind\": \"pause\", \"seconds\": 1.5},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Sinulla on sokeria viiksissä.\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"Ai missä?\"}\n]}",
+  "seconds": 8.24,
+  "prompt_tokens": 458,
+  "output_tokens": 154
+ },
+ {
+  "id": "fi-02-loose-tags",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Raportti piti olla valmis eilen!\"},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"Eilen? Luulin että ensi viikolla.\"},\n  {\"kind\": \"pause\", \"seconds\": 3},\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"No, kahvi on sentään vielä kuumaa.\"},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"Minä haen kupit!\"}\n]}",
+  "seconds": 9.14,
+  "prompt_tokens": 490,
+  "output_tokens": 148
+ },
+ {
+  "id": "fi-03-screenplay",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"puisto\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Näitkö sinä minun sateenvarjoni?\"},\n  {\"kind\": \"line\", \"speaker\": \"KIPINA\", \"text\": \"Näin! Se lähti juuri bussilla.\", \"emotion\": \"happy\"},\n  {\"kind\": \"scene\", \"set\": \"pysakki\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Se ei edes vilkuttanut.\", \"emotion\": \"sad\"}\n]}",
+  "seconds": 9.98,
+  "prompt_tokens": 473,
+  "output_tokens": 151
+ },
+ {
+  "id": "fi-04-quotes",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"kahvila\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"emotion\": \"angry\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"Kone söi taas minun tiedostoni!\"},\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Oletko kokeillut sammuttaa sen ja käynnistää uudelleen?\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"Olen. Nyt se söi myös varmuuskopion\", \"emotion\": \"sad\"}\n]}",
+  "seconds": 11.2,
+  "prompt_tokens": 471,
+  "output_tokens": 159
+ },
+ {
+  "id": "fi-05-dashes",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"tori\"},\n  {\"kind\": \"line\", \"speaker\": \"NOUTAJA\", \"text\": \"Toin sinulle paketin.\"},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"En ole tilannut mitään\"},\n  {\"kind\": \"line\", \"speaker\": \"NOUTAJA\", \"text\": \"Siinä lukee sinun nimesi\"},\n  {\"kind\": \"line\", \"speaker\": \"NOUTAJA\", \"text\": \"Noutaja vastaa iloisesti\"},\n  {\"kind\": \"pause\", \"seconds\": 2},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"Se on minun entinen nimeni\"}\n]}",
+  "seconds": 10.93,
+  "prompt_tokens": 477,
+  "output_tokens": 184
+ },
+ {
+  "id": "fi-06-actions",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"action\", \"actor\": \"VEIKKO\", \"emotion\": \"neutral\"},\n  {\"kind\": \"action\", \"actor\": \"VEIKKO\", \"move_to\": \"right\"},\n  {\"kind\": \"action\", \"actor\": \"VEIKKO\", \"look\": \"SISU\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"emotion\": \"surprised\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"Mitä sinä tuijotat?\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Lounastasi.\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"move_to\": \"left\"}\n]}",
+  "seconds": 11.54,
+  "prompt_tokens": 447,
+  "output_tokens": 181
+ },
+ {
+  "id": "fi-07-unknown",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Palaveri alkaa.\"},\n  {\"kind\": \"line\", \"speaker\": \"MIKKO\", \"text\": \"Minäkin tulin.\"},\n  {\"kind\": \"line\", \"speaker\": \"KIPINA\", \"text\": \"Hienoa, olet pöytäkirjan pitäjä!\"},\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Aloitetaan.\"}\n]}",
+  "seconds": 8.33,
+  "prompt_tokens": 439,
+  "output_tokens": 123
+ },
+ {
+  "id": "en-01-tidy",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"kahvila\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Who ate the last cinnamon bun?\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"It was not me.\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"You have sugar on your whiskers.\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"Where exactly?\"}\n]}",
+  "seconds": 8.01,
+  "prompt_tokens": 439,
+  "output_tokens": 130
+ },
+ {
+  "id": "en-02-loose-tags",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"The report was due yesterday!\", \"emotion\": \"angry\"},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"Yesterday? I thought you said next week.\", \"emotion\": \"surprised\"},\n  {\"kind\": \"pause\", \"seconds\": 3},\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Well, at least the coffee is still hot.\", \"emotion\": \"sad\"},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"I will get the cups!\", \"emotion\": \"happy\"}\n]}",
+  "seconds": 11.14,
+  "prompt_tokens": 461,
+  "output_tokens": 161
+ },
+ {
+  "id": "en-03-screenplay",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"puisto\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Have you seen my umbrella?\"},\n  {\"kind\": \"line\", \"speaker\": \"KIPINA\", \"text\": \"Yes! It just left on the bus.\"},\n  {\"kind\": \"scene\", \"set\": \"pysakki\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"It did not even wave.\"},\n  {\"kind\": \"pause\", \"seconds\": 0}\n]}",
+  "seconds": 8.78,
+  "prompt_tokens": 449,
+  "output_tokens": 141
+ },
+ {
+  "id": "en-04-quotes",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"kahvila\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"emotion\": \"angry\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"The computer ate my file again!\"},\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Have you tried turning it off and on again?\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"emotion\": \"sad\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"I have. Now it ate the backup too\"}\n]}",
+  "seconds": 9.51,
+  "prompt_tokens": 443,
+  "output_tokens": 156
+ },
+ {
+  "id": "en-05-dashes",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"scene\", \"set\": \"tori\"},\n  {\"kind\": \"line\", \"speaker\": \"NOUTAJA\", \"text\": \"I brought you a parcel.\"},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"I have not ordered anything,\"},\n  {\"kind\": \"line\", \"speaker\": \"NOUTAJA\", \"text\": \"It has your name on it,\"},\n  {\"kind\": \"line\", \"speaker\": \"NOUTAJA\", \"text\": \"happily\"},\n  {\"kind\": \"pause\", \"seconds\": 2},\n  {\"kind\": \"line\", \"speaker\": \"KIIRE\", \"text\": \"That is my old name,\"}\n]}",
+  "seconds": 9.43,
+  "prompt_tokens": 460,
+  "output_tokens": 173
+ },
+ {
+  "id": "en-06-actions",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"action\", \"actor\": \"VEIKKO\", \"emotion\": \"neutral\"},\n  {\"kind\": \"action\", \"actor\": \"VEIKKO\", \"move_to\": \"right\"},\n  {\"kind\": \"action\", \"actor\": \"VEIKKO\", \"look\": \"SISU\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"emotion\": \"surprised\"},\n  {\"kind\": \"line\", \"speaker\": \"SISU\", \"text\": \"What are you staring at?\"},\n  {\"kind\": \"line\", \"speaker\": \"VEIKKO\", \"text\": \"Your lunch.\"},\n  {\"kind\": \"action\", \"actor\": \"SISU\", \"move_to\": \"left\"}\n]}",
+  "seconds": 8.85,
+  "prompt_tokens": 436,
+  "output_tokens": 176
+ },
+ {
+  "id": "en-07-unknown",
+  "finish_reason": "stop",
+  "content": "{\"items\": [\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"The meeting starts now.\"},\n  {\"kind\": \"line\", \"speaker\": \"MIKKO\", \"text\": \"I came too.\"},\n  {\"kind\": \"line\", \"speaker\": \"KIPINA\", \"text\": \"Great, you take the minutes!\"},\n  {\"kind\": \"line\", \"speaker\": \"PASMA\", \"text\": \"Let us begin.\"}\n]}",
+  "seconds": 5.42,
+  "prompt_tokens": 429,
+  "output_tokens": 113
+ }
+]
