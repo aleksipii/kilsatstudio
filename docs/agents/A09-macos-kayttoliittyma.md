@@ -326,6 +326,16 @@ reunassa on jokaisessa vaiheessa yksi korostettu seuraavan askeleen painike (`ne
 osioina. Yksikkö-, ikkunattomat egui-testit ja `ui_snapshot`-kuvat; oikeaa ikkunaa, VoiceOveria
 tai näppäimistöä ei kokeiltu eikä käyttäjäkoetta pidetty. Tarkistukset ovat PR:n kuvauksessa.
 
+Helppokäyttöisyys, erä 2 (haara `feat/helppokayttoisyys-2`): kun kohtauksen puhetta ei voi tehdä,
+Vienti-vaiheen "Seuraava: valmistele ääni" -painikkeen vieressä ovat "Vie ilman ääntä" ja "Tuo
+äänite" (ensimmäiselle äänittömälle repliikille). Aikajanan hahmoraidalla eri lajit jakavat rivin
+ja uusi rivi tehdään vain päällekkäisille palkeille; esimerkin molemmat hahmot näkyvät koossa
+1280 × 720 ja 1440 × 900, kun puhetta ei ole valmisteltu. Tervetuloikkunan ja Puhe-välilehden
+pitkät tekstit ovat lyhyitä rivejä, joiden koko teksti on vihjeessä ja ruudunlukijalla. Kun puhe on
+valmisteltu, päällekkäiset palkit voivat vaatia raitojen vierittämistä; tätä ei ole nähty oikealla
+puheella. Yksikkö-, ikkunattomat egui-testit ja `ui_snapshot`-kuvat; oikeaa ikkunaa, VoiceOveria
+tai näppäimistöä ei kokeiltu. Tarkistukset ovat PR:n kuvauksessa.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A09. Lue `AGENTS.md`, `docs/agents/README.md` ja

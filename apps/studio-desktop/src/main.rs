@@ -8191,7 +8191,8 @@ impl Studio {
         if self.script.is_none() {
             return;
         }
-        ui.add_space(4.0);
+        // Tight rows below the transport: two characters fit in a short window.
+        ui.spacing_mut().item_spacing.y = 1.0;
         self.timeline_empty_state_ui(ui);
         // The audio section is a nested bottom panel, so the tracks above only get
         // the height that is left. Content taller than the resizable timeline panel
@@ -8200,7 +8201,7 @@ impl Studio {
         // One track row stays above the open section.
         let audio_max = (ui.available_height() - 2.0 * row - 8.0).max(24.0);
         egui::TopBottomPanel::bottom("timeline_audio_section")
-            .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
+            .frame(egui::Frame::NONE)
             .show_separator_line(false)
             .show_inside(ui, |ui| {
                 let section = egui::CollapsingHeader::new(
@@ -8244,8 +8245,8 @@ impl Studio {
         // The time ruler stays above the character tracks while they scroll;
         // clicking or dragging it moves the playhead.
         let ts = dock::text_scale(ui.style());
-        let header = 4.0_f32;
-        let row = 18.0 * ts;
+        let header = 2.0_f32;
+        let row = TIMELINE_ROW * ts;
         {
             let label_width = 112.0 * ts;
             let width = ui.available_width().max(180.0);
@@ -8415,10 +8416,10 @@ impl Studio {
             }
             for (track, actor) in actor_ids.iter().enumerate() {
                 let y = track_top(track);
-                painter.text(egui::pos2(rect.left()+10.0, y+8.0), egui::Align2::LEFT_TOP, actor, egui::FontId::proportional(13.0 * ts), if self.selected_actor.as_ref() == Some(actor) { ACCENT } else { egui::Color32::from_gray(210) });
+                painter.text(egui::pos2(rect.left()+10.0, y+2.0), egui::Align2::LEFT_TOP, actor, egui::FontId::proportional(13.0 * ts), if self.selected_actor.as_ref() == Some(actor) { ACCENT } else { egui::Color32::from_gray(210) });
                 painter.line_segment([egui::pos2(rect.left(),y+track_height(track)), egui::pos2(rect.right(),y+track_height(track))], egui::Stroke::new(1.0_f32, egui::Color32::from_gray(47)));
             }
-            let bar_y = |slot: usize, track: usize| track_top(track) + layout.rows[slot] as f32 * row + 3.0;
+            let bar_y = |slot: usize, track: usize| track_top(track) + layout.rows[slot] as f32 * row + 2.0;
             let mut hit_boxes = Vec::new();
             // Bars whose real end is on screen; a bar cut off by the zoomed view
             // has no draggable end edge.
@@ -8426,8 +8427,8 @@ impl Studio {
             for (slot, (index, track, _, at, length, _, label, color)) in events.iter().enumerate() {
                 let y = bar_y(slot, *track);
                 let start = x_at(*at);
-                let end = x_at(*at+*length).max(start+8.0);
-                let bar = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y), egui::pos2(end,y+15.0*ts));
+                let end = x_at(*at+*length).max(start+TIMELINE_MIN_BAR);
+                let bar = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y), egui::pos2(end,y+TIMELINE_BAR*ts));
                 // Bars outside the zoomed window are neither drawn nor hit.
                 let visible = bar.intersect(lanes_clip);
                 if visible.width() <= 0.0 {
@@ -8550,8 +8551,8 @@ impl Studio {
                             let length = if length.is_nan() { *old_length } else { *length };
                             let y = bar_y(slot, *track);
                             let start = x_at(*at);
-                            let end = x_at(at + length).max(start + 8.0);
-                            let ghost = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y),egui::pos2(end,y+15.0*ts));
+                            let end = x_at(at + length).max(start + TIMELINE_MIN_BAR);
+                            let ghost = egui::Rect::from_min_max(egui::pos2(start.min(end-2.0),y),egui::pos2(end,y+TIMELINE_BAR*ts));
                             bars.rect_filled(ghost,3.0,ACCENT.gamma_multiply(0.25));
                             bars.rect_stroke(ghost,3.0,egui::Stroke::new(2.0_f32,ACCENT),egui::StrokeKind::Inside);
                         }
@@ -8653,6 +8654,11 @@ const ACCENT: egui::Color32 = theme::ACCENT_ON_DARK;
 /// Accessible name of the timeline; it also lists its keyboard commands.
 /// Timeline bar ids from here up are the pending recorded take, not scene events.
 const TIMELINE_PENDING_BASE: usize = usize::MAX / 2;
+/// Shortest bar: a point event still has room for its kind letter.
+const TIMELINE_MIN_BAR: f32 = 15.0;
+/// Row and bar height of the character tracks at 100 % text.
+const TIMELINE_ROW: f32 = 16.0;
+const TIMELINE_BAR: f32 = 14.0;
 const TIMELINE_NAME: &str = "Aikajana. Vasen- ja oikeanuoli siirtää toistopäätä ruudun (Shift: 10 ruutua), Home/End alkuun/loppuun, ylös- ja alasnuoli valitsee edellisen/seuraavan tapahtuman, Shift+ylös- tai alasnuoli lisää sen valintaan, Cmd+A valitsee kaikki, Esc jättää vain yhden valituksi, Alt+vasen- tai oikeanuoli siirtää valittuja tapahtumia, Delete poistaa ne vahvistuksen jälkeen, Cmd+= ja Cmd+- lähentävät ja loitontavat, Cmd+0 sovittaa koko kohtauksen, välilyönti toistaa tai pysäyttää.";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -8859,9 +8865,9 @@ struct TimelineLayout {
     total_height: f32,
 }
 
-/// Lay out `events` (index, track, actor, start, length, kind lane, …): the
-/// four kind lanes keep their order, and bars of one kind that would overlap
-/// on screen stack into extra rows instead of covering each other's names.
+/// Lay out `events` (index, track, actor, start, length, …): a character's
+/// bars share rows and take a new one only when they would overlap on screen.
+/// The colour and the marker letter tell the kinds apart.
 #[allow(clippy::type_complexity)]
 fn timeline_layout(
     events: &[(usize, usize, String, f64, f64, usize, String, egui::Color32)],
@@ -8869,50 +8875,28 @@ fn timeline_layout(
     row_height: f32,
     x_at: impl Fn(f64) -> f32,
 ) -> TimelineLayout {
-    const LANES: usize = 4;
-    let scale = row_height / 18.0;
-    let min_track = 82.0 * scale;
-    let mut sub_rows = vec![0; events.len()];
-    let mut lane_rows = vec![[1usize; LANES]; tracks];
-    for (track, lanes) in lane_rows.iter_mut().enumerate() {
-        for (lane, lane_count) in lanes.iter_mut().enumerate() {
-            let members: Vec<usize> = events
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| e.1 == track && e.5 == lane)
-                .map(|(slot, _)| slot)
-                .collect();
-            let spans: Vec<(f32, f32)> = members
-                .iter()
-                .map(|slot| {
-                    let (_, _, _, at, length, ..) = &events[*slot];
-                    let start = x_at(*at);
-                    (start, x_at(at + length).max(start + 8.0))
-                })
-                .collect();
-            let rows = timeline_view::stack_rows(&spans, 2.0);
-            for (slot, row) in members.iter().zip(&rows) {
-                sub_rows[*slot] = *row;
-            }
-            *lane_count = rows.iter().max().map_or(1, |max| max + 1);
-        }
-    }
-    let rows = events
-        .iter()
-        .zip(&sub_rows)
-        .map(|(event, row)| {
-            let lane = event.5.min(LANES - 1);
-            lane_rows
-                .get(event.1)
-                .map_or(0, |lanes| lanes[..lane].iter().sum::<usize>())
-                + row
-        })
-        .collect();
+    let mut rows = vec![0; events.len()];
     let mut track_tops = Vec::with_capacity(tracks);
     let mut track_heights = Vec::with_capacity(tracks);
     let mut top = 0.0;
-    for lanes in &lane_rows {
-        let height = (lanes.iter().sum::<usize>() as f32 * row_height + 10.0).max(min_track);
+    for track in 0..tracks {
+        let members: Vec<usize> = (0..events.len())
+            .filter(|slot| events[*slot].1 == track)
+            .collect();
+        let spans: Vec<(f32, f32)> = members
+            .iter()
+            .map(|slot| {
+                let (_, _, _, at, length, ..) = &events[*slot];
+                let start = x_at(*at);
+                (start, x_at(at + length).max(start + TIMELINE_MIN_BAR))
+            })
+            .collect();
+        let stacked = timeline_view::stack_rows(&spans, 2.0);
+        for (slot, row) in members.iter().zip(&stacked) {
+            rows[*slot] = *row;
+        }
+        let count = stacked.iter().max().map_or(1, |max| max + 1);
+        let height = count as f32 * row_height + 4.0;
         track_tops.push(top);
         track_heights.push(height);
         top += height;
@@ -15445,19 +15429,25 @@ mod timeline_selection_and_status_tests {
             gesture_row(1, 1.0, 1.0),
             (2, 0, "A".into(), 2.0, 0.0, 1, String::new(), EMOTION),
         ];
-        let layout = timeline_layout(&events, 1, 18.0, x);
-        // Kind lanes 0 and 1 come first; the two gestures stack below them.
-        assert_eq!(layout.rows, vec![2, 3, 1]);
-        // One extra gesture row: the track grows by one row (18 px) from 82 px.
-        assert_eq!(layout.track_heights, vec![100.0]);
-        // Separate gestures share a row.
+        let layout = timeline_layout(&events, 1, TIMELINE_ROW, x);
+        // Kinds share rows; only the overlapping gesture needs a second one.
+        assert_eq!(layout.rows, vec![0, 1, 0]);
+        assert_eq!(layout.track_heights, vec![36.0]);
+        // Separate gestures share a row, and two such tracks stay low.
         let separate = vec![gesture_row(0, 0.5, 1.0), gesture_row(3, 3.0, 0.5)];
-        assert_eq!(timeline_layout(&separate, 1, 18.0, x).rows, vec![2, 2]);
+        assert_eq!(
+            timeline_layout(&separate, 1, TIMELINE_ROW, x).rows,
+            vec![0, 0]
+        );
+        assert_eq!(
+            timeline_layout(&separate, 2, TIMELINE_ROW, x).total_height,
+            40.0
+        );
         // Many overlapping bars grow the track instead of hiding names.
         let crowd: Vec<Row> = (0..6).map(|i| gesture_row(i, 1.0, 1.0)).collect();
-        let layout = timeline_layout(&crowd, 1, 18.0, x);
-        assert_eq!(layout.rows, (2..8).collect::<Vec<_>>());
-        assert!(layout.track_heights[0] > 82.0);
+        let layout = timeline_layout(&crowd, 1, TIMELINE_ROW, x);
+        assert_eq!(layout.rows, (0..6).collect::<Vec<_>>());
+        assert_eq!(layout.track_heights, vec![100.0]);
         assert_eq!(layout.total_height, layout.track_heights[0]);
         assert_eq!(timeline_tick_decimals(&[0.0, 0.05, 0.1]), 2);
         assert_eq!(timeline_tick_decimals(&[0.0, 1.0, 2.0]), 1);

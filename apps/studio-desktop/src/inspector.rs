@@ -235,7 +235,11 @@ impl Studio {
             }
             InspectorTab::Speech => {
                 ui.heading("Puhe ja äänet");
-                ui.weak("1. Valitse Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite. 2. Valmistele kohtauksen ääni. 3. Kuuntele aikajanan Toista ääni -painikkeella.");
+                components::note(
+                    ui,
+                    egui::RichText::new("Valitse ääni, valmistele ja kuuntele.").weak(),
+                    "1. Valitse Piper suomeksi, Kokoro englanniksi tai oma WAV-äänite. 2. Valmistele kohtauksen ääni. 3. Kuuntele aikajanan Toista ääni -painikkeella.",
+                );
                 if self.expert {
                     let mut piper_path = self.piper_config_path.clone();
                     field(
@@ -244,7 +248,11 @@ impl Studio {
                         &mut piper_path,
                     );
                     self.set_piper_profile(piper_path);
-                    ui.weak("Suomi: valitse hahmolle Piper / fi-fi. Malli ja ohjelma asennetaan erikseen; asetus ei lataa niitä. Suun automaattinen liike on nimetty arvio, ei mitattu huulisynkka.");
+                    components::note(
+                        ui,
+                        egui::RichText::new("Suomi: Piper / fi-fi. Suun liike on arvio.").weak(),
+                        "Suomi: valitse hahmolle Piper / fi-fi. Malli ja ohjelma asennetaan erikseen; asetus ei lataa niitä. Suun automaattinen liike on nimetty arvio, ei mitattu huulisynkka.",
+                    );
                     let profile_idle = self.editing_idle() && !self.setup_busy;
                     ui.add_enabled_ui(profile_idle, |ui| {
                         if let Some(path) = self.piper_profile_editor.ui(ui) {
@@ -252,7 +260,11 @@ impl Studio {
                         }
                     });
                 } else {
-                    ui.weak("Suun automaattinen liike on nimetty arvio, ei mitattu huulisynkka.");
+                    components::note(
+                        ui,
+                        egui::RichText::new("Suun liike on arvio.").weak(),
+                        "Suun automaattinen liike on nimetty arvio, ei mitattu huulisynkka.",
+                    );
                 }
                 if let Some(preset) = self.system_inventory.ui(ui) {
                     if let Some(draft) = &mut self.voice_draft {
@@ -301,7 +313,11 @@ impl Studio {
                     egui::CollapsingHeader::new("Kokoron asennus · englanninkielinen puhe")
                         .show(ui, |ui| self.kokoro_setup_ui(ui));
                 } else {
-                    ui.weak("Ääni valitaan kohdasta Hahmon puheääni. Puhemoottorien asennus on asiantuntijatyökaluissa.");
+                    components::note(
+                        ui,
+                        egui::RichText::new("Ääni: Hahmon puheääni.").weak(),
+                        "Ääni valitaan kohdasta Hahmon puheääni. Puhemoottorien asennus on asiantuntijatyökaluissa.",
+                    );
                     if ui
                         .add(components::ActionButton::secondary("Näytä puheen asennus"))
                         .on_hover_text("Ottaa asiantuntijatyökalut käyttöön")

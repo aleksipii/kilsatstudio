@@ -170,6 +170,14 @@ impl egui::Widget for ActionButton<'_> {
     }
 }
 
+/// A short visible line for a longer explanation, which stays available on
+/// hover and is what screen readers read.
+pub(crate) fn note(ui: &mut egui::Ui, short: impl Into<egui::WidgetText>, full: &str) {
+    ui.add(egui::Label::new(short).wrap())
+        .on_hover_text(full)
+        .named(full);
+}
+
 fn paint_check(painter: &egui::Painter, rect: egui::Rect, colour: Color32) {
     let at = |x: f32, y: f32| rect.min + egui::vec2(rect.width() * x, rect.height() * y);
     painter.add(egui::Shape::line(
