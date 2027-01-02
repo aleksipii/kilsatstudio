@@ -131,6 +131,18 @@ paikannetut virheet, esimerkit ja SceneSpec-sopimus A04:lle.
 - Seuraavaksi: käyttäjän katselmus ja yhdistämislupa; sen jälkeen A03 (EventLog v1,
   `pub mod event_log;` `lib.rs`iin) ja A04 (TrackSpec `motion-scene`ssä).
 
+### A02 / K40 — 2.1.2027
+- Tila: review (haara `feat/koeta-k40-kielimalli`; ei yhdistetty)
+- Omistaja: A02
+- Tehty: toistettava vertailu sääntöpohjaisen tulkinnan ja paikallisen mallin välillä:
+  aineisto, kehote, ajoskripti, tallennetut vastaukset ja tulokset `examples/k40/`,
+  pisteytys `crates/motion-script/tests/k40_eval.rs`. Mallia ei kytketty sovellukseen.
+- Tarkistettu: malliajo tehty paikallisesti (Apple A18 Pro, 8 GiB, Metal); tulokset ja
+  rajaukset [examples/k40/README.md](../../examples/k40/README.md). Testi toimii ilman mallia.
+- Tekemättä: ihmisen korjausaika (`examples/k40/human-time-sheet.md`); K40:n
+  hyväksyminen odottaa sitä.
+- Seuraavaksi: sääntöjen laajennus README:n suosituksen mukaan ja vertailun uusinta.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A02. Lue `AGENTS.md`, `docs/agents/README.md` ja
