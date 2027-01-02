@@ -58,6 +58,13 @@ composition:
   playback and export.
 - The desktop waveform views show the sample peak in dBFS and warn above 0 dBFS, where
   PCM16 writing clips. This is not true-peak or loudness (LUFS) measurement.
+- The desktop's device preview clips at full scale by the same rule as the WAV
+  (`motion_audio::clip_sample`), so an over-range mix sounds the same in both.
+- Ducking is per scene: during a crossfade, speech in one scene does not lower the
+  other scene's music.
+- Preview/export parity is tested sample for sample in
+  `apps/studio-desktop/src/mixer_parity_tests.rs` (macOS, rodio mixer at 24 kHz,
+  no sound card). Device resampling and listening are outside that test.
 - With none of these settings the mix is bit-for-bit what it was before them.
 - Mixer settings are not part of `AudioTimeline` v1, which describes dialogue only.
 
