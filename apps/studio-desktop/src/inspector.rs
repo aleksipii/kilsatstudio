@@ -349,7 +349,6 @@ impl Studio {
 
     fn export_stage_ui(&mut self, ui: &mut egui::Ui) {
         ui.heading("Vie video");
-        ui.weak("Valittu kohtaus: valitse muoto. Kaikki kohtaukset: avaa alempana Koko projekti / kohtauskooste.");
         self.export_ui(ui);
         self.subtitle_export_ui(ui);
         ui.separator();

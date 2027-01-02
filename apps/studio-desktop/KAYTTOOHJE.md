@@ -47,6 +47,12 @@ kansion Dokumentit-kansion Koeta Studio -kansioon; mitään ei korvata. Tallenna
 nimellä… antaa valita nimen ja paikan. Esimerkkiä ja uutta projektia ei ole
 tallennettu, ennen kuin teet tämän. Kumoa peruu viimeisen muutoksen.
 
+**Seuraava askel.** Alapalkin oikeassa reunassa on jokaisessa vaiheessa yksi
+korostettu painike, joka vie työtä eteenpäin: Tee jakso, Seuraava: hahmot ja
+paikat, Seuraava: esikatselu, Seuraava: vie video, Seuraava: valmistele ääni ja
+lopuksi Vie kohtaus. Jos käsikirjoitus pitää tarkistaa, painike on Tarkista
+käsikirjoitus.
+
 **Näin viet videon.** Valitse ylhäältä vaihe 4 Vienti. Jos kohtauksessa on
 repliikkejä ja haluat niille äänen, paina Valmistele kohtauksen ääni ja sen
 valmistuttua Vie kohtaus. Jos puheääntä ei ole asennettu, samassa näkymässä

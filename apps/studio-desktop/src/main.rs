@@ -62,6 +62,7 @@ mod mixer_parity_tests;
 mod model_sheet_panel;
 mod motion_blocks;
 mod native_compositor;
+mod next_step;
 mod offline_check;
 mod onion_skin;
 mod playback;
@@ -2925,12 +2926,20 @@ impl Studio {
     /// Replace the project with a new, unsaved one built from `source`; one
     /// undo step restores the previous project.
     fn adopt_new_document(&mut self, source: String) {
+        self.adopt_document(source, None);
+    }
+    /// Replaces the project as one undo step, with its artwork when it has any.
+    fn adopt_document(
+        &mut self,
+        source: String,
+        document: Option<motion_project::ProjectDocument>,
+    ) {
         self.flush_text_edit();
         let before = self.replacement_snapshot();
         self.stop_playback();
         self.line_editor.forget_edits();
         self.source = source;
-        self.project_document = None;
+        self.project_document = document;
         self.production = Default::default();
         self.character_builder.set_recipes(Default::default());
         self.drag_recorder.clear();
@@ -5507,6 +5516,16 @@ impl Studio {
     }
     /// Hint and picker shown in the export tab while MP4 cannot run.
     fn ffmpeg_help_ui(&mut self, ui: &mut egui::Ui) {
+        if matches!(
+            self.export_format,
+            export_worker::Format::Mp4 | export_worker::Format::StreamingMp4
+        ) && ui
+            .button("Vie PNG-kuvasarjana")
+            .on_hover_text("Vaihtaa muodon: kuvat ja WAV-ääni ilman FFmpegiä")
+            .clicked()
+        {
+            self.export_format = export_worker::Format::Png;
+        }
         ui.weak(if self.automatic_paths() {
             "MP4-video ei onnistu tässä asennuksessa, koska videokooderia (FFmpeg) ei löytynyt. Käytä Koeta Studion versiota, jossa se on mukana, tai valitse jo asennettu ohjelma. PNG- ja SVG-kuvasarjat toimivat ilman sitä."
         } else {
@@ -6909,13 +6928,7 @@ impl Studio {
     fn export_actions_height(&self, ui: &egui::Ui) -> f32 {
         let spacing = ui.spacing();
         let line = ui.text_style_height(&egui::TextStyle::Body);
-        // Two buttons share a row when the inspector is wide enough.
-        let rows = if ui.available_width() >= 330.0 * dock::text_scale(ui.style()) {
-            1.0
-        } else {
-            2.0
-        };
-        spacing.interact_size.y * rows + spacing.item_spacing.y * (rows + 2.0) + line * 2.0 + 8.0
+        spacing.interact_size.y + spacing.item_spacing.y * 3.0 + line * 2.0 + 8.0
     }
 
     /// The export buttons. They are always enabled together with a short
@@ -6924,22 +6937,9 @@ impl Studio {
         let prepared = self.prepared_for_export();
         let path_ok = !self.export_path.trim().is_empty() || self.projects_dir.is_some();
         let tool_ok = self.export_tool_ready();
-        let mut start = None;
+        let mut start = false;
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add(components::ActionButton::primary("Vie kohtaus")
-                        .disabled(self.script.is_none().then_some(if self.stale_preview().is_some() {
-                            "Esikatselu on vanhentunut. Tarkista käsikirjoitus ennen vientiä."
-                        } else {
-                            "Tarkista ensin käsikirjoitus."
-                        }))
-                        .busy(self.export_busy))
-                    .on_hover_text("Kuva ja valmisteltu ääni: repliikit, äänitehosteet ja suun ajoitus")
-                    .clicked()
-                {
-                    start = Some(false);
-                }
                 let silent = ui
                     .add_enabled(
                         self.script.is_some(),
@@ -6949,15 +6949,15 @@ impl Studio {
                     .on_disabled_hover_text(self.export_blocked_reason(true, path_ok, tool_ok));
                 self.tour.mark(ui, tour::Target::ExportButton, &silent);
                 if silent.clicked() {
-                    start = Some(true);
+                    start = true;
                 }
             });
         });
         if let Some(reason) = self.export_blocked_note(prepared, path_ok, tool_ok) {
             ui.add(egui::Label::new(egui::RichText::new(reason).weak()).wrap());
         }
-        if let Some(silent) = start {
-            self.start_export(silent);
+        if start {
+            self.start_export(true);
         }
     }
 
@@ -7042,9 +7042,11 @@ impl Studio {
     }
 
     fn export_ui(&mut self, ui: &mut egui::Ui) {
-        ui.weak(
-            "Vie valittu kohtaus. Valmistele ensin ääni, tai vie pelkkä liike ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.",
-        );
+        egui::CollapsingHeader::new("Viennin ohje").show(ui, |ui| {
+            ui.label("Valitse muoto, valmistele ääni ja paina alhaalla Vie kohtaus. Pelkän liikkeen voi viedä ilman ääntä. MP4:n mukana säilyvät myös PNG-kuvat ja WAV-ääni.");
+            ui.label("Koko jakso kerralla: avaa alempana Koko projekti / kohtauskooste.");
+            ui.label("Vienti käyttää valmisteltua suun ajoitusta; tekstistä tehty liike on arvio. Jos ajoitusta ei synny, suu pysyy lepoasennossa.");
+        });
         self.export_audio_ui(ui);
         self.line_recording_ui(ui);
         let prepared = self.prepared_for_export();
@@ -7063,6 +7065,13 @@ impl Studio {
             });
         if let Some(problem) = self.mp4_size_problem() {
             ui.colored_label(ui.visuals().warn_fg_color, problem);
+            if ui
+                .button("Muuta kuvan kokoa")
+                .on_hover_text("Avaa projektin asetukset, jossa kuvan koko vaihdetaan")
+                .clicked()
+            {
+                self.project_settings_open = true;
+            }
         }
         ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -7186,7 +7195,6 @@ impl Studio {
                 }
             }
         }
-        ui.weak("Vienti käyttää valmisteltua suun ajoitusta; tekstistä tehty liike on arvio. Jos ajoitusta ei synny, suu pysyy lepoasennossa.");
     }
 
     /// The prepared scene audio belongs to the selected scene.
@@ -13486,7 +13494,7 @@ mod finnish_workspace_tests {
         for (stage, tab, label) in [
             (shell::Stage::Preview, InspectorTab::Edit, "Valitse hahmo"),
             (shell::Stage::Preview, InspectorTab::Speech, "Puhe ja äänet"),
-            (shell::Stage::Export, InspectorTab::Edit, "Valittu kohtaus"),
+            (shell::Stage::Export, InspectorTab::Edit, "Viennin ohje"),
             (
                 shell::Stage::Preview,
                 InspectorTab::Advanced,
@@ -14676,22 +14684,31 @@ mod workspace_layout_tests {
                     }
                     let rects = studio.last_rects.unwrap();
                     let inspector = rects.right.expect("inspector region");
-                    for label in ["Vie kohtaus", "Vie pelkkä liike (äänetön)"] {
-                        let found = nodes_named(&output, label);
-                        assert_eq!(
-                            found.len(),
-                            1,
-                            "{w}x{h} text {text} zoom {zoom}: {label} {found:?}"
-                        );
-                        let b = found[0];
-                        assert!(
-                            b.y0 as f32 >= inspector.top() - 0.5
-                                && b.y1 as f32 <= inspector.bottom() + 0.5
-                                && b.x0 as f32 >= inspector.left() - 0.5
-                                && b.x1 as f32 <= inspector.right() + 0.5,
-                            "{w}x{h} text {text} zoom {zoom}: {label} {b:?} outside {inspector:?}"
-                        );
-                    }
+                    // The next step is in the status bar, whatever the size.
+                    let next = nodes_named(&output, "Seuraava: valmistele ääni");
+                    assert_eq!(next.len(), 1, "{w}x{h} text {text} zoom {zoom}");
+                    assert!(
+                        next[0].y0 as f32 >= rects.status.top() - 0.5
+                            && next[0].x1 as f32 <= rects.status.right() + 0.5,
+                        "{w}x{h} text {text} zoom {zoom}: {:?} {:?}",
+                        next[0],
+                        rects.status
+                    );
+                    let label = "Vie pelkkä liike (äänetön)";
+                    let found = nodes_named(&output, label);
+                    assert_eq!(
+                        found.len(),
+                        1,
+                        "{w}x{h} text {text} zoom {zoom}: {label} {found:?}"
+                    );
+                    let b = found[0];
+                    assert!(
+                        b.y0 as f32 >= inspector.top() - 0.5
+                            && b.y1 as f32 <= inspector.bottom() + 0.5
+                            && b.x0 as f32 >= inspector.left() - 0.5
+                            && b.x1 as f32 <= inspector.right() + 0.5,
+                        "{w}x{h} text {text} zoom {zoom}: {label} {b:?} outside {inspector:?}"
+                    );
                 }
             }
         }

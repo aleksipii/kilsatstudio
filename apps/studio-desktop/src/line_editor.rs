@@ -66,6 +66,10 @@ pub(crate) struct State {
     paste_errors: Vec<RowError>,
     /// The replace question is open.
     confirm: bool,
+    /// The question was just opened from outside; bring it into view.
+    reveal_question: bool,
+    /// The list the last episode was made from.
+    built: Option<Draft>,
     worker: Option<story_worker::Worker>,
     generation: u64,
     pending: Option<Pending>,
@@ -171,6 +175,17 @@ impl State {
 
     pub(crate) fn forget_edits(&mut self) {
         self.edits.clear();
+    }
+
+    /// Lines that are not yet an episode: making it is the next step.
+    pub(crate) fn has_unbuilt_lines(&self) -> bool {
+        !self.draft.rows.is_empty()
+            && (self.built.as_ref() != Some(&self.draft) || !self.build_errors.is_empty())
+    }
+
+    pub(crate) fn ask_to_make(&mut self) {
+        self.confirm = true;
+        self.reveal_question = true;
     }
 
     fn keep_for_restore(&mut self, restore: Restore) {
@@ -582,12 +597,14 @@ impl Studio {
         ui.label(format!(
             "{lines} repliikkiä, {speakers}/{MAX_STORY_CAST} hahmoa, puhetta ja taukoja arviolta {seconds:.0} s."
         ));
-        ui.weak(format!(
-            "Rajat: {MAX_STORY_BEATS} repliikkiä ja taukoa ({MAX_SCENE_BEATS} kohtauksessa), {MAX_STORY_SCENES} kohtausta, {MAX_STORY_CAST} hahmoa ({} kohtauksessa), {MAX_LINE_CHARS} merkkiä repliikissä, kohtaus {:.0} min, jakso {:.0} min. Koko jakson vienti: enintään 10 min, suoratoisto-MP4 5 min.",
-            dialogue::STAGE_ORDER.len(),
-            MAX_SCENE_SECONDS / 60.0,
-            MAX_STORY_SECONDS / 60.0,
-        ));
+        egui::CollapsingHeader::new("Jakson rajat").show(ui, |ui| {
+            ui.weak(format!(
+                "Rajat: {MAX_STORY_BEATS} repliikkiä ja taukoa ({MAX_SCENE_BEATS} kohtauksessa), {MAX_STORY_SCENES} kohtausta, {MAX_STORY_CAST} hahmoa ({} kohtauksessa), {MAX_LINE_CHARS} merkkiä repliikissä, kohtaus {:.0} min, jakso {:.0} min. Koko jakson vienti: enintään 10 min, suoratoisto-MP4 5 min.",
+                dialogue::STAGE_ORDER.len(),
+                MAX_SCENE_SECONDS / 60.0,
+                MAX_STORY_SECONDS / 60.0,
+            ));
+        });
         if seconds > 300.0 {
             ui.colored_label(
                 settings::warning_color(ui.visuals()),
@@ -595,11 +612,7 @@ impl Studio {
             );
         }
         let planned = self.planned_episode(characters, sets);
-        let reason = match &planned {
-            _ if !idle => Some("Odota, että käynnissä oleva työ valmistuu."),
-            Err(_) => Some("Korjaa ensin alla luetellut kohdat."),
-            Ok(_) => None,
-        };
+        let reason = self.episode_reason(idle, planned.is_ok());
         if let Err(errors) = &planned {
             if !self.line_editor.draft.rows.is_empty() {
                 let errors: Vec<String> = errors.iter().map(|e| error_line("Rivi", e)).collect();
@@ -607,15 +620,8 @@ impl Studio {
             }
         }
         error_list(ui, &self.line_editor.build_errors);
-        if ui
-            .add(components::ActionButton::primary("Tee jakso").disabled(reason))
-            .on_hover_text(
-                "Tekee repliikeistä toistettavan jakson arvioiduilla kestoilla · Cmd+Return",
-            )
-            .clicked()
-            || (shortcut && reason.is_none())
-        {
-            self.line_editor.confirm = true;
+        if shortcut && reason.is_none() {
+            self.line_editor.ask_to_make();
         }
         if self.line_editor.pending.is_some() {
             ui.horizontal(|ui| {
@@ -632,10 +638,13 @@ impl Studio {
             .as_ref()
             .map(|s| format!(" \"{}\"", s.project.title))
             .unwrap_or_default();
-        ui.colored_label(
+        let question = ui.colored_label(
             settings::warning_color(ui.visuals()),
             format!("Uusi jakso korvaa avoimen projektin{current} kokonaan, myös käsin tehdyt muutokset. Levyllä olevaa tiedostoa ei muuteta. Kumoa palauttaa nykyisen projektin yhdellä askeleella."),
         );
+        if std::mem::take(&mut self.line_editor.reveal_question) {
+            question.scroll_to_me(Some(egui::Align::Center));
+        }
         let speech_reason = self
             .model_policy
             .is_strict()
@@ -649,6 +658,7 @@ impl Studio {
                 .clicked()
             {
                 self.line_editor.confirm = false;
+                self.line_editor.built = Some(self.line_editor.draft.clone());
                 self.start_episode_build(text.clone());
             }
             if ui
@@ -662,6 +672,7 @@ impl Studio {
                 .clicked()
             {
                 self.line_editor.confirm = false;
+                self.line_editor.built = Some(self.line_editor.draft.clone());
                 self.line_editor.build_errors.clear();
                 self.flush_text_edit();
                 self.stop_playback();
@@ -675,6 +686,25 @@ impl Studio {
                 self.line_editor.confirm = false;
             }
         });
+    }
+
+    fn episode_reason(&self, idle: bool, planned: bool) -> Option<&'static str> {
+        match planned {
+            _ if !idle => Some("Odota, että käynnissä oleva työ valmistuu."),
+            false => Some("Korjaa ensin alla luetellut kohdat."),
+            true => None,
+        }
+    }
+
+    /// Why "Tee jakso" cannot be pressed now.
+    pub(crate) fn episode_blocked(&mut self) -> Option<&'static str> {
+        let (characters, sets, _) = story_import::choices(
+            self.script.as_ref(),
+            self.project_document.as_ref().map(|d| &d.art),
+        );
+        let idle = self.editing_idle() && !self.setup_busy && self.line_editor.pending.is_none();
+        let planned = self.planned_episode(&characters, &sets).is_ok();
+        self.episode_reason(idle, planned)
     }
 
     fn start_episode_build(&mut self, text: String) {

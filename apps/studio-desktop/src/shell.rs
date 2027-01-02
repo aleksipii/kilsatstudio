@@ -490,31 +490,57 @@ impl Studio {
         self.line_editor.save_later(ctx);
     }
 
-    /// Status bar: severity dot, message, and progress with cancel while a job runs.
+    /// Status bar: severity dot and message on the left; progress with cancel
+    /// and the stage's next step on the right.
     pub(crate) fn status_bar_ui(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal(|ui| {
-            // Painted, not a text glyph: the bundled fonts have no U+25CF.
-            let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
-            ui.painter().circle_filled(
-                dot.center(),
-                4.0,
-                if let Some(color) = self
-                    .status_tracker
-                    .severity(&self.status)
-                    .color(ui.visuals())
-                {
-                    color
-                } else if self.script.is_some() {
-                    theme::tokens_of(ui.visuals()).rule
-                } else {
-                    settings::warning_color(ui.visuals())
-                },
-            );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(theme::SPACE_1);
+            self.next_step_ui(ui);
+            ui.separator();
             // Long jobs report and cancel here, so the toolbar never reflows.
-            let busy = self.busy || self.diagnostics_busy;
-            let reserve = if busy { 260.0 } else { 0.0 };
-            let text_width = (ui.available_width() - reserve).max(40.0);
-            ui.allocate_ui(egui::vec2(text_width, ui.available_height()), |ui| {
+            if self.busy || self.diagnostics_busy {
+                if let Some(cancel) = &self.active_cancel {
+                    if cancel.is_cancelled() {
+                        ui.label("Pysäytetään…");
+                    } else if ui
+                        .button(if self.export_busy {
+                            "Peru vienti"
+                        } else {
+                            "Peru valmistelu"
+                        })
+                        .clicked()
+                    {
+                        cancel.cancel();
+                        self.status = "Peruutusta pyydetty…".into();
+                    }
+                }
+                if let Some(progress) = self.export_progress.filter(|_| self.export_busy) {
+                    ui.monospace(format!(
+                        "{} / {}",
+                        progress.completed_frames, progress.total_frames
+                    ));
+                }
+                ui.spinner();
+            }
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add_space(theme::SPACE_1);
+                // Painted, not a text glyph: the bundled fonts have no U+25CF.
+                let (dot, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+                ui.painter().circle_filled(
+                    dot.center(),
+                    4.0,
+                    if let Some(color) = self
+                        .status_tracker
+                        .severity(&self.status)
+                        .color(ui.visuals())
+                    {
+                        color
+                    } else if self.script.is_some() {
+                        theme::tokens_of(ui.visuals()).rule
+                    } else {
+                        settings::warning_color(ui.visuals())
+                    },
+                );
                 let severity = self.status_tracker.severity(&self.status);
                 let shown = status::display_text(&self.status, severity);
                 let mut text = egui::RichText::new(&shown);
@@ -528,32 +554,6 @@ impl Studio {
                     .named(spoken.clone())
                     .on_hover_text(spoken);
             });
-            if busy {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(cancel) = &self.active_cancel {
-                        if cancel.is_cancelled() {
-                            ui.label("Pysäytetään…");
-                        } else if ui
-                            .small_button(if self.export_busy {
-                                "Peru vienti"
-                            } else {
-                                "Peru valmistelu"
-                            })
-                            .clicked()
-                        {
-                            cancel.cancel();
-                            self.status = "Peruutusta pyydetty…".into();
-                        }
-                    }
-                    if let Some(progress) = self.export_progress.filter(|_| self.export_busy) {
-                        ui.monospace(format!(
-                            "{} / {}",
-                            progress.completed_frames, progress.total_frames
-                        ));
-                    }
-                    ui.spinner();
-                });
-            }
         });
     }
 
@@ -615,7 +615,7 @@ impl Studio {
                         self.timeline_ui(ui)
                     });
                 }
-                region(ui, rects.status, "dock_status", side, 3.0, |ui| {
+                region(ui, rects.status, "dock_status", side, 0.5, |ui| {
                     self.status_bar_ui(ui)
                 });
                 self.previous_focus = ui

@@ -27,23 +27,14 @@ impl Studio {
         if self.script.is_none() {
             components::card(ui, false, |ui| {
                 ui.label("Käsikirjoitusta ei ole tarkistettu, joten kohtaukset eivät näy.");
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add(components::ActionButton::secondary("Tarkista käsikirjoitus"))
-                        .on_hover_text("Sama kuin yläpalkin Tarkista")
+                if !self.expert
+                    && ui
+                        .add(components::ActionButton::secondary("Näytä käsikirjoitusteksti"))
+                        .on_hover_text("Ottaa asiantuntijatyökalut käyttöön ja avaa tekstin virhekohdan korjaamista varten")
                         .clicked()
-                    {
-                        self.validate();
-                    }
-                    if !self.expert
-                        && ui
-                            .add(components::ActionButton::secondary("Näytä käsikirjoitusteksti"))
-                            .on_hover_text("Ottaa asiantuntijatyökalut käyttöön ja avaa tekstin virhekohdan korjaamista varten")
-                            .clicked()
-                    {
-                        self.open_screenplay_text();
-                    }
-                });
+                {
+                    self.open_screenplay_text();
+                }
             });
             ui.add_space(theme::SPACE_3);
         }
@@ -62,32 +53,16 @@ impl Studio {
             ui.set_width(ui.available_width());
             self.story_ui(ui);
         });
-        ui.add_space(theme::SPACE_3);
-        ui.horizontal_wrapped(|ui| {
-            ui.weak("Seuraavaksi:");
-            if ui
-                .add(components::ActionButton::secondary(
-                    "Valitse hahmot ja paikat",
-                ))
-                .on_hover_text("Siirry vaiheeseen 2 · Cmd+2")
-                .clicked()
-            {
-                self.set_stage(shell::Stage::Cast);
-            }
-            if ui
-                .add(components::ActionButton::secondary("Katso esikatselussa"))
-                .on_hover_text("Siirry vaiheeseen 3 · Cmd+3")
-                .clicked()
-            {
-                self.set_stage(shell::Stage::Preview);
-            }
-        });
     }
 
     pub(crate) fn quick_start_ui(&mut self, ui: &mut egui::Ui) {
         egui::CollapsingHeader::new("Luo animaatio vuorosanoista")
             .default_open(false)
             .show(ui, |ui| {
+                if let Some(script) = &self.script {
+                    let names: Vec<_> = script.characters.keys().cloned().collect();
+                    self.quick_start.match_characters(&names);
+                }
                 ui.label("1. Kirjoita yksi vuorosana riville");
                 let actors = self.script.as_ref().map(|script| {
                     script.characters.keys().cloned().collect::<Vec<_>>().join(", ")
