@@ -196,3 +196,19 @@ alkuperäisellä seitsennivelrigillä.
   `holds`-esineen).
 - Laatu (rytmi, rajaukset, huulisynkka, ääni) vaatii ihmisen arvion; testit osoittavat vain
   determinismin, validoinnin ja rajat.
+
+## Liitetty vuoropuhelu (repliikkilista)
+
+`dialogue::parse_rows` muuntaa liitetyn tekstin riveiksi ilman mallia. Hahmojen ja
+paikkojen kirjainkoolla ei ole väliä.
+
+| Mitä | Muodot |
+| --- | --- |
+| Repliikki yhdellä rivillä | `NIMI: teksti`, `NIMI (vihainen): teksti`, `NIMI - teksti` |
+| Nimi omalla rivillään | `NIMI` (myös `NIMI:`), valinnainen `(iloisena)`, sitten teksti; tyhjä rivi päättää |
+| Puhuja lauseen lopussa tai alussa | `– Teksti, Nimi sanoo.`, `”Teksti,” Nimi kysyi.`, `Nimi says, "Text."` |
+| Kohtaus | `== kahvila ==`, `KOHTAUS 1 – PUISTO`, `INT. PARK - DAY`, `ULKO. PUISTO`, `Paikka: puisto` |
+| Tauko | `(tauko 1,5)`, `(pause 2 s)`, `Kahden sekunnin hiljaisuus.` |
+
+Rivi, jonka puhuja ei ole selvä, jää virheeksi eikä mitään lisätä. Kerrontaa ja
+liikkeitä ei tueta. Otsikon vuorokaudenaikaa (`- DAY`, `– ILTA`) ei siirretä.

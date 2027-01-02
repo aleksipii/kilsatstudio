@@ -1,0 +1,551 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "id": "fi-01-tidy",
+   "language": "fi",
+   "style": "tidy",
+   "cast": [
+    "VEIKKO",
+    "SISU"
+   ],
+   "default_set": "kahvila",
+   "text": "== kahvila ==\nVEIKKO (vihainen): Kuka söi viimeisen korvapuustin?\nSISU: En minä ainakaan.\n(tauko 1,5)\nVEIKKO: Sinulla on sokeria viiksissä.\nSISU (yllättynyt): Ai missä?\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "kahvila"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Kuka söi viimeisen korvapuustin?",
+     "emotion": "angry"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "En minä ainakaan."
+    },
+    {
+     "kind": "pause",
+     "seconds": 1.5
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Sinulla on sokeria viiksissä."
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "Ai missä?",
+     "emotion": "surprised"
+    }
+   ]
+  },
+  {
+   "id": "fi-02-loose-tags",
+   "language": "fi",
+   "style": "loose-tags",
+   "cast": [
+    "PASMA",
+    "KIIRE"
+   ],
+   "default_set": "toimisto",
+   "text": "PASMA (kiukkuisesti): Raportti piti olla valmis eilen!\nKIIRE (hätääntyneenä ja yllättyneenä): Eilen? Luulin että ensi viikolla.\n(pitkä tauko, noin kolme sekuntia)\nPASMA (surullisesti): No, kahvi on sentään vielä kuumaa.\nKIIRE (iloisesti): Minä haen kupit!\n",
+   "expected": [
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Raportti piti olla valmis eilen!",
+     "emotion": "angry"
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "Eilen? Luulin että ensi viikolla.",
+     "emotion": "surprised"
+    },
+    {
+     "kind": "pause",
+     "seconds": 3
+    },
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "No, kahvi on sentään vielä kuumaa.",
+     "emotion": "sad"
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "Minä haen kupit!",
+     "emotion": "happy"
+    }
+   ]
+  },
+  {
+   "id": "fi-03-screenplay",
+   "language": "fi",
+   "style": "screenplay-layout",
+   "cast": [
+    "VEIKKO",
+    "KIPINA"
+   ],
+   "default_set": "toimisto",
+   "text": "KOHTAUS 1 – PUISTO\n\nVEIKKO\nNäitkö sinä minun sateenvarjoni?\n\nKIPINA\n(iloisena)\nNäin! Se lähti juuri bussilla.\n\nKOHTAUS 2 – PYSÄKKI\n\nVEIKKO\n(surullisena)\nSe ei edes vilkuttanut.\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "puisto"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Näitkö sinä minun sateenvarjoni?"
+    },
+    {
+     "kind": "line",
+     "speaker": "KIPINA",
+     "text": "Näin! Se lähti juuri bussilla.",
+     "emotion": "happy"
+    },
+    {
+     "kind": "scene",
+     "set": "pysakki"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Se ei edes vilkuttanut.",
+     "emotion": "sad"
+    }
+   ]
+  },
+  {
+   "id": "fi-04-quotes",
+   "language": "fi",
+   "style": "prose",
+   "cast": [
+    "SISU",
+    "PASMA"
+   ],
+   "default_set": "toimisto",
+   "text": "Sisu tuli kahvilaan ja huokaisi. ”Kone söi taas minun tiedostoni!” hän sanoi vihaisesti.\n”Oletko kokeillut sammuttaa sen ja käynnistää uudelleen?” Pasma kysyi.\n”Olen. Nyt se söi myös varmuuskopion”, Sisu vastasi surullisena.\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "kahvila"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "Kone söi taas minun tiedostoni!",
+     "emotion": "angry"
+    },
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Oletko kokeillut sammuttaa sen ja käynnistää uudelleen?"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "Olen. Nyt se söi myös varmuuskopion.",
+     "emotion": "sad"
+    }
+   ]
+  },
+  {
+   "id": "fi-05-dashes",
+   "language": "fi",
+   "style": "prose",
+   "cast": [
+    "NOUTAJA",
+    "KIIRE"
+   ],
+   "default_set": "kahvila",
+   "text": "Noutaja ja Kiire tapaavat torilla.\nNoutaja: – Toin sinulle paketin.\n– En ole tilannut mitään, Kiire sanoo.\n– Siinä lukee sinun nimesi, Noutaja vastaa iloisesti.\nKahden sekunnin hiljaisuus.\n– Se on minun entinen nimeni, Kiire sanoo.\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "tori"
+    },
+    {
+     "kind": "line",
+     "speaker": "NOUTAJA",
+     "text": "Toin sinulle paketin."
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "En ole tilannut mitään."
+    },
+    {
+     "kind": "line",
+     "speaker": "NOUTAJA",
+     "text": "Siinä lukee sinun nimesi.",
+     "emotion": "happy"
+    },
+    {
+     "kind": "pause",
+     "seconds": 2
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "Se on minun entinen nimeni."
+    }
+   ]
+  },
+  {
+   "id": "fi-06-actions",
+   "language": "fi",
+   "style": "actions",
+   "cast": [
+    "VEIKKO",
+    "SISU"
+   ],
+   "default_set": "toimisto",
+   "text": "Veikko kävelee oikealle.\nVeikko katsoo Sisua.\nSisu on yllättynyt.\nSISU: Mitä sinä tuijotat?\nVeikko: Lounastasi.\nSisu kävelee vasemmalle.\n",
+   "expected": [
+    {
+     "kind": "action",
+     "actor": "VEIKKO",
+     "move_to": "right"
+    },
+    {
+     "kind": "action",
+     "actor": "VEIKKO",
+     "look": "SISU"
+    },
+    {
+     "kind": "action",
+     "actor": "SISU",
+     "emotion": "surprised"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "Mitä sinä tuijotat?"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Lounastasi."
+    },
+    {
+     "kind": "action",
+     "actor": "SISU",
+     "move_to": "left"
+    }
+   ]
+  },
+  {
+   "id": "fi-07-unknown",
+   "language": "fi",
+   "style": "unknown-speaker",
+   "cast": [
+    "PASMA",
+    "KIPINA"
+   ],
+   "default_set": "toimisto",
+   "text": "PASMA: Palaveri alkaa.\nMIKKO: Minäkin tulin.\nKIPINA (iloinen): Hienoa, olet pöytäkirjan pitäjä!\nPasma: Aloitetaan.\n",
+   "expected": [
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Palaveri alkaa."
+    },
+    {
+     "kind": "line",
+     "speaker": "MIKKO",
+     "text": "Minäkin tulin."
+    },
+    {
+     "kind": "line",
+     "speaker": "KIPINA",
+     "text": "Hienoa, olet pöytäkirjan pitäjä!",
+     "emotion": "happy"
+    },
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Aloitetaan."
+    }
+   ]
+  },
+  {
+   "id": "en-01-tidy",
+   "language": "en",
+   "style": "tidy",
+   "cast": [
+    "VEIKKO",
+    "SISU"
+   ],
+   "default_set": "kahvila",
+   "text": "== kahvila ==\nVEIKKO (angry): Who ate the last cinnamon bun?\nSISU: It was not me.\nVEIKKO: You have sugar on your whiskers.\nSISU (surprised): Where exactly?\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "kahvila"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Who ate the last cinnamon bun?",
+     "emotion": "angry"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "It was not me."
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "You have sugar on your whiskers."
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "Where exactly?",
+     "emotion": "surprised"
+    }
+   ]
+  },
+  {
+   "id": "en-02-loose-tags",
+   "language": "en",
+   "style": "loose-tags",
+   "cast": [
+    "PASMA",
+    "KIIRE"
+   ],
+   "default_set": "toimisto",
+   "text": "PASMA (furious): The report was due yesterday!\nKIIRE (completely taken aback): Yesterday? I thought you said next week.\n(long pause, about three seconds)\nPASMA (sadly): Well, at least the coffee is still hot.\nKIIRE (cheerfully): I will get the cups!\n",
+   "expected": [
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "The report was due yesterday!",
+     "emotion": "angry"
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "Yesterday? I thought you said next week.",
+     "emotion": "surprised"
+    },
+    {
+     "kind": "pause",
+     "seconds": 3
+    },
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Well, at least the coffee is still hot.",
+     "emotion": "sad"
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "I will get the cups!",
+     "emotion": "happy"
+    }
+   ]
+  },
+  {
+   "id": "en-03-screenplay",
+   "language": "en",
+   "style": "screenplay-layout",
+   "cast": [
+    "VEIKKO",
+    "KIPINA"
+   ],
+   "default_set": "toimisto",
+   "text": "EXT. PARK - DAY\n\nVEIKKO\nHave you seen my umbrella?\n\nKIPINA\n(delighted)\nYes! It just left on the bus.\n\nEXT. BUS STOP - DAY\n\nVEIKKO\n(sadly)\nIt did not even wave.\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "puisto"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Have you seen my umbrella?"
+    },
+    {
+     "kind": "line",
+     "speaker": "KIPINA",
+     "text": "Yes! It just left on the bus.",
+     "emotion": "happy"
+    },
+    {
+     "kind": "scene",
+     "set": "pysakki"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "It did not even wave.",
+     "emotion": "sad"
+    }
+   ]
+  },
+  {
+   "id": "en-04-quotes",
+   "language": "en",
+   "style": "prose",
+   "cast": [
+    "SISU",
+    "PASMA"
+   ],
+   "default_set": "toimisto",
+   "text": "Sisu walked into the cafe and sighed. \"The computer ate my file again!\" he said angrily.\n\"Have you tried turning it off and on again?\" Pasma asked.\n\"I have. Now it ate the backup too,\" Sisu answered sadly.\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "kahvila"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "The computer ate my file again!",
+     "emotion": "angry"
+    },
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Have you tried turning it off and on again?"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "I have. Now it ate the backup too.",
+     "emotion": "sad"
+    }
+   ]
+  },
+  {
+   "id": "en-05-dashes",
+   "language": "en",
+   "style": "prose",
+   "cast": [
+    "NOUTAJA",
+    "KIIRE"
+   ],
+   "default_set": "kahvila",
+   "text": "Noutaja and Kiire meet at the market square.\nNoutaja: - I brought you a parcel.\n- I have not ordered anything, Kiire says.\n- It has your name on it, Noutaja replies happily.\nTwo seconds of silence.\n- That is my old name, Kiire says.\n",
+   "expected": [
+    {
+     "kind": "scene",
+     "set": "tori"
+    },
+    {
+     "kind": "line",
+     "speaker": "NOUTAJA",
+     "text": "I brought you a parcel."
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "I have not ordered anything."
+    },
+    {
+     "kind": "line",
+     "speaker": "NOUTAJA",
+     "text": "It has your name on it.",
+     "emotion": "happy"
+    },
+    {
+     "kind": "pause",
+     "seconds": 2
+    },
+    {
+     "kind": "line",
+     "speaker": "KIIRE",
+     "text": "That is my old name."
+    }
+   ]
+  },
+  {
+   "id": "en-06-actions",
+   "language": "en",
+   "style": "actions",
+   "cast": [
+    "VEIKKO",
+    "SISU"
+   ],
+   "default_set": "toimisto",
+   "text": "Veikko walks to the right.\nVeikko looks at Sisu.\nSisu is surprised.\nSISU: What are you staring at?\nVeikko: Your lunch.\nSisu walks to the left.\n",
+   "expected": [
+    {
+     "kind": "action",
+     "actor": "VEIKKO",
+     "move_to": "right"
+    },
+    {
+     "kind": "action",
+     "actor": "VEIKKO",
+     "look": "SISU"
+    },
+    {
+     "kind": "action",
+     "actor": "SISU",
+     "emotion": "surprised"
+    },
+    {
+     "kind": "line",
+     "speaker": "SISU",
+     "text": "What are you staring at?"
+    },
+    {
+     "kind": "line",
+     "speaker": "VEIKKO",
+     "text": "Your lunch."
+    },
+    {
+     "kind": "action",
+     "actor": "SISU",
+     "move_to": "left"
+    }
+   ]
+  },
+  {
+   "id": "en-07-unknown",
+   "language": "en",
+   "style": "unknown-speaker",
+   "cast": [
+    "PASMA",
+    "KIPINA"
+   ],
+   "default_set": "toimisto",
+   "text": "PASMA: The meeting starts now.\nMIKKO: I came too.\nKIPINA (happy): Great, you take the minutes!\nPasma: Let us begin.\n",
+   "expected": [
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "The meeting starts now."
+    },
+    {
+     "kind": "line",
+     "speaker": "MIKKO",
+     "text": "I came too."
+    },
+    {
+     "kind": "line",
+     "speaker": "KIPINA",
+     "text": "Great, you take the minutes!",
+     "emotion": "happy"
+    },
+    {
+     "kind": "line",
+     "speaker": "PASMA",
+     "text": "Let us begin."
+    }
+   ]
+  }
+ ]
+}
