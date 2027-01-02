@@ -116,6 +116,16 @@ authored `Rel` or `Revert` move yet; adding one is a schema request to A02. The
 other rows keep their existing evaluators; the table records their semantics so
 consumers can rely on them.
 
+### Gait layer at the ends of a move
+
+A gait cycle rarely ends on the rest pose, so the walk weight is smoothstepped to
+zero over the last half cycle of a move (at least 0.25 s, at most half the move).
+The built-in figure also eases in over the same span for every gait except `walk`,
+which already starts on the rest pose; custom rigs ease in inside `rig_gait`.
+A leap follows move progress and is not blended. The factor is a pure function of
+the move span and scene time, and is exactly one between the two blends. Two
+back-to-back moves therefore meet at the rest pose.
+
 ### General overlap order
 
 For resolved tracks: spans are ordered by start time (`f64::total_cmp`), then by
