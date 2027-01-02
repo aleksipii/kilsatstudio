@@ -289,6 +289,8 @@ struct PendingStoryJob {
     input: String,
 }
 struct Studio {
+    /// The timeline's audio section is open, so the timeline takes more height.
+    audio_section_open: bool,
     framing_warnings: framing_warnings::Warnings,
     story_worker: story_worker::Worker,
     story_generation: u64,
@@ -604,6 +606,7 @@ impl Default for Studio {
             onion_skin: Default::default(),
             set_dressing: Default::default(),
             room_panel: Default::default(),
+            audio_section_open: false,
             framing_warnings: Default::default(),
             background_panel: Default::default(),
             world_panel: Default::default(),
@@ -8182,27 +8185,31 @@ impl Studio {
         }
         ui.add_space(4.0);
         self.timeline_empty_state_ui(ui);
-        // The audio section is a nested bottom panel, so the tracks below only get
+        // The audio section is a nested bottom panel, so the tracks above only get
         // the height that is left. Content taller than the resizable timeline panel
         // would otherwise grow the panel a few pixels every frame.
-        let audio_max = (ui.available_height() * 0.6).max(40.0);
+        let row = 28.0 * dock::text_scale(ui.style());
+        // One track row stays above the open section.
+        let audio_max = (ui.available_height() - 2.0 * row - 8.0).max(24.0);
         egui::TopBottomPanel::bottom("timeline_audio_section")
             .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(0, 2)))
             .show_separator_line(false)
             .show_inside(ui, |ui| {
-                egui::CollapsingHeader::new("Kohtauksen ääni ja yhdistetty aaltomuoto").show(
-                    ui,
-                    |ui| {
-                        egui::ScrollArea::vertical()
-                            .id_salt("timeline_audio_scroll")
-                            .max_height(audio_max)
-                            .show(ui, |ui| {
-                                ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
-                                    self.scene_audio_ui(ui);
-                                });
+                let section = egui::CollapsingHeader::new(
+                    "Kohtauksen ääni ja yhdistetty aaltomuoto",
+                )
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("timeline_audio_scroll")
+                        .max_height(audio_max)
+                        .min_scrolled_height(audio_max)
+                        .show(ui, |ui| {
+                            ui.add_enabled_ui(!self.busy && !self.diagnostics_busy, |ui| {
+                                self.scene_audio_ui(ui);
                             });
-                    },
-                );
+                        });
+                });
+                self.audio_section_open = section.body_returned.is_some();
             });
         let Some(script) = &self.script else {
             return;

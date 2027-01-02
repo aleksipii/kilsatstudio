@@ -461,9 +461,6 @@ fn drag_proposal(drag: &BarDrag, row: &Row, delta: i64, fps: u32, precise: bool)
     result.unwrap_or_else(|_| drag.original.clone())
 }
 
-/// Draw the lane for the open scene and return the requested edit or seek.
-/// `edited` is the manifest preview and export use; nothing is drawn without it.
-#[allow(clippy::too_many_arguments)]
 /// The scene has lines but no prepared mouth shapes to show yet.
 pub(crate) fn awaits_audio(scene: &motion_script::Scene, edited: Option<&SceneManifest>) -> bool {
     edited.is_none_or(|m| m.dialogue.is_empty())
@@ -473,6 +470,9 @@ pub(crate) fn awaits_audio(scene: &motion_script::Scene, edited: Option<&SceneMa
             .any(|e| matches!(e, motion_script::Event::Speak { .. }))
 }
 
+/// Draw the lane for the open scene and return the requested edit or seek.
+/// `edited` is the manifest preview and export use; nothing is drawn without it.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn lane_ui(
     ui: &mut egui::Ui,
     lane: &mut VisemeLane,

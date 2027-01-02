@@ -132,6 +132,12 @@ impl Screen {
         true
     }
 
+    fn save_if_asked(&mut self, name: &str) {
+        if let Some(root) = std::env::var_os("KOETA_UI_SNAPSHOTS") {
+            self.save(&Path::new(&root).join(name));
+        }
+    }
+
     fn save(&mut self, path: &Path) {
         let output = self.output.as_ref().expect("a frame ran");
         let scale = output.pixels_per_point;
@@ -150,7 +156,7 @@ impl Screen {
             let min_y = (clip.min.y * scale).round().max(0.0) as usize;
             let max_x = ((clip.max.x * scale).round().max(0.0) as usize).min(width);
             let max_y = ((clip.max.y * scale).round().max(0.0) as usize).min(height);
-            for triangle in mesh.indices.chunks_exact(3) {
+            for triangle in mesh.indices.as_chunks::<3>().0 {
                 let v = [0, 1, 2].map(|i| mesh.vertices[triangle[i] as usize]);
                 let p = v.map(|v| (v.pos.x * scale, v.pos.y * scale));
                 let area =
@@ -426,5 +432,15 @@ fn the_timeline_audio_section_opens_in_short_windows() {
             shows(&screen),
             "{size:?}: the click did not open the section"
         );
+        // Open, the header is still on top and closes the section again.
+        assert!(screen.click(&mut studio, "Kohtauksen ääni ja yhdistetty aaltomuoto"));
+        screen.settle(&mut studio);
+        assert!(
+            !shows(&screen),
+            "{size:?}: the open section cannot be closed"
+        );
+        assert!(screen.click(&mut studio, "Kohtauksen ääni ja yhdistetty aaltomuoto"));
+        screen.settle(&mut studio);
+        screen.save_if_asked(&format!("open-audio-{}x{}.png", size.x, size.y));
     }
 }

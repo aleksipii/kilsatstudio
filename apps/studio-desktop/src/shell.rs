@@ -14,6 +14,9 @@ pub(crate) enum Stage {
     Export,
 }
 
+/// Timeline height asked for while its audio section is open; the layout still
+/// keeps the stage's own minimum.
+const OPEN_AUDIO_TIMELINE: f32 = 270.0;
 /// Extra width of the right panel in the stages whose work is the form in it.
 const FORM_STAGE_EXTRA_WIDTH: f32 = 70.0;
 
@@ -565,6 +568,9 @@ impl Studio {
                 let mut dock = self.dock;
                 if matches!(self.stage, Stage::Cast | Stage::Export) {
                     dock.right += FORM_STAGE_EXTRA_WIDTH;
+                }
+                if self.audio_section_open {
+                    dock.timeline = dock.timeline.max(OPEN_AUDIO_TIMELINE);
                 }
                 let rects = dock::layout(ui.max_rect(), &dock, self.dock_view, scale, parts);
                 self.last_rects = Some(rects);
