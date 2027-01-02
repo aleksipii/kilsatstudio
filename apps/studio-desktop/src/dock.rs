@@ -13,7 +13,7 @@
 use eframe::egui::{self, pos2, vec2, Rect};
 
 /// Height of the status bar at 100 % text size.
-const STATUS_HEIGHT: f32 = 27.0;
+const STATUS_HEIGHT: f32 = 29.0;
 /// Width of the draggable gap between two regions.
 pub(crate) const GAP: f32 = 6.0;
 const MIN_LEFT: f32 = 170.0;

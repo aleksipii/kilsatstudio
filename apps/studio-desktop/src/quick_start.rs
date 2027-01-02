@@ -16,6 +16,21 @@ impl Default for Draft {
     }
 }
 
+impl Draft {
+    /// The untouched sample names characters the open project may not have;
+    /// rewrite it with the project's own, so it can be used as it is.
+    pub fn match_characters(&mut self, characters: &[String]) {
+        if self.dialogue != Draft::default().dialogue || characters.iter().any(|c| c == "EMMA") {
+            return;
+        }
+        let Some(first) = characters.first() else {
+            return;
+        };
+        let second = characters.get(1).unwrap_or(first);
+        self.dialogue = format!("{first}: Hei!\n{second}: Tehdään animaatio.");
+    }
+}
+
 pub fn append_scene(source: &str, draft: &Draft) -> Result<(String, usize), String> {
     if draft.dialogue.len() > 16_000 {
         return Err("Vuorosanojen enimmäiskoko on 16 KB.".into());
@@ -128,6 +143,19 @@ mod tests {
         assert!(script.project.title.contains("esimerkki englanniksi"));
         // Spoken lines and voices stay English: the Kokoro voices are English.
         assert!(SOURCE.contains("preset: af_heart") && SOURCE.contains("language: en-us"));
+    }
+
+    #[test]
+    fn the_sample_lines_follow_the_characters_of_the_project() {
+        let mut draft = Draft::default();
+        draft.match_characters(&["AINO".into(), "MIKKO".into()]);
+        assert_eq!(draft.dialogue, "AINO: Hei!\nMIKKO: Tehdään animaatio.");
+        let mut own = Draft {
+            dialogue: "OMA: teksti".into(),
+            ..Draft::default()
+        };
+        own.match_characters(&["AINO".into()]);
+        assert_eq!(own.dialogue, "OMA: teksti");
     }
 
     #[test]

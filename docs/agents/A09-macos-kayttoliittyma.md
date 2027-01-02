@@ -318,6 +318,14 @@ teeman tummat estetyt painikkeet (nykyinen 4,5:1-vaatimus estää vaalennuksen),
 raitakorkeus 1280 × 720 -ikkunassa ja esimerkin hahmot päällekkäin hetkellä 0 s. Oikeaa ikkunaa
 ei avattu.
 
+Helppokäyttöisyys, erä 1 (haara `feat/helppokayttoisyys-1`): ensikäynnistyksen esimerkki on nyt
+`examples/tervetuloa.kilsat` (tuottaa `scripts/generate_welcome_example.py`): kaksi Tikku-ukkostudion
+hahmoa erillään kahvilataustalla, äänetön lähde ja suomenkieliset repliikit. Alapalkin oikeassa
+reunassa on jokaisessa vaiheessa yksi korostettu seuraavan askeleen painike (`next_step.rs`);
+"Tee jakso" ja "Vie kohtaus" siirtyivät siihen. Jakson rajat ja viennin ohje ovat suljettuina
+osioina. Yksikkö-, ikkunattomat egui-testit ja `ui_snapshot`-kuvat; oikeaa ikkunaa, VoiceOveria
+tai näppäimistöä ei kokeiltu eikä käyttäjäkoetta pidetty. Tarkistukset ovat PR:n kuvauksessa.
+
 ## Kopioitava tehtävänanto
 
 > Toimi agenttina A09. Lue `AGENTS.md`, `docs/agents/README.md` ja

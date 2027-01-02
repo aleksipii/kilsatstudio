@@ -48,6 +48,8 @@ fn buttons(output: &egui::FullOutput) -> Vec<(String, egui::Pos2)> {
 /// own title, and AccessKit reports them as buttons; every action button
 /// inside a section is audited.
 pub(crate) const SECTION_HEADERS: &[&str] = &[
+    "Jakson rajat",
+    "Viennin ohje",
     "Aiemmat tallennukset",
     "Kohtauksen ääni ja yhdistetty aaltomuoto",
     "Animaatioperiaatteiden vihjeet",
