@@ -260,6 +260,16 @@ Tila alun perin `review` (PR #123 sittemmin yhdistetty); ORK päättää hyväks
   `cargo clippy --workspace --all-targets -- -D warnings` läpi; `cargo test --workspace`
   2216 läpäisi, 0 epäonnistui, 23 ohitettu.
 
+**Vientijonon lukko — 2.1.2027**, haara `fix/vientijono-lukko`.
+
+- Epävakaat testit ("Toinen vientijono käyttää tätä kansiota") johtuivat tuotevirheestä:
+  `flock` vapautui vain tiedoston sulkeutuessa, ja toisen säikeen käynnistämä prosessi pitää
+  kahvan kopiota exec-kutsuun asti. Lukko vapautetaan nyt erikseen (`FolderLock`,
+  `apps/studio-desktop/src/batch_export.rs`, käyttäjän tehtävänannolla; A09:n alue).
+- Mitattu samalla Macilla: ennen 1/7 koko testiajoa ja 2/210 rajattua ajoa
+  (`batch_export kokoro_setup runtime_check gpu_check`) kaatui lukkoon; jälkeen 0/11 ja
+  0/1076. Uusi testi kaatuu ilman vapautusta.
+
 ## Tarkistukset
 
 ```sh
