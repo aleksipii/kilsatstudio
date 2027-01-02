@@ -258,6 +258,15 @@ eivät muuta mitään. Puheesta tarkistetaan ensimmäinen sekunti, eivätkä
 kuvitustasot tai tekstitykset kuulu peittotarkistukseen. Kameran lukitusta ei
 vielä ole.
 
+Pysty- ja neliöprojektissa (9:16, 1:1) **Pidä puhuja kuvassa** käy kaikki
+kohtaukset läpi ja lisää kameran avainruudut vain niihin kohtiin, joissa
+puhujan kasvot jäävät kuvan ulkopuolelle tai leikkautuvat. Puhuja on viimeisin
+repliikin aloittanut hahmo, kunnes seuraava repliikki alkaa. Lukittuja kameroita
+ei muuteta, ja painikkeen alle listataan, mitä ei voitu rajata. Yksi **Kumoa**
+peruu kaiken. Avaimet ovat projektissa myös, jos vaihdat koon takaisin
+16:9:ään, joten tallenna pystyversio eri tiedostoon, jos haluat säilyttää
+vaakaversion.
+
 Samat näyttelijät toisessa jaksossa:
 
 1. Avaa jakso, jonka hahmot ja äänet haluat, ja paina Tallenna näyttelijät….
